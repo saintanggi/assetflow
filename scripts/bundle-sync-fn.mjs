@@ -18,7 +18,8 @@ function stripImports(src) {
       }
       const local = /from "\.\/(xlsx|shippingUpload|googleSheet)\.ts"/.test(stmt);
       const xlsx = /from "npm:xlsx/.test(stmt);
-      if (local || xlsx) continue;
+      const sb = /from "npm:@supabase\/supabase-js/.test(stmt);
+      if (local || xlsx || sb) continue;
       kept.push(stmt);
       continue;
     }
@@ -46,6 +47,7 @@ const out = `// ================================================================
 //
 // Isi: helper unduh Google Sheet + parser dokumen pengiriman + handler HTTP.
 // =============================================================================
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import * as XLSX from "npm:xlsx@0.18.5";
 
 // ============================== googleSheet.ts ==============================
