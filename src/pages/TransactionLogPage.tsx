@@ -10,7 +10,7 @@ import { cn } from "../lib/utils";
 import { badgeDarkClass } from "../lib/statusColors";
 import { useAuth } from "../context/AuthContext";
 import { formatDate, formatQty } from "../lib/format";
-import { exportToCsv } from "../lib/csv";
+import { exportToExcel } from "../lib/excel";
 import { parseProofUrls } from "../lib/proofUrls";
 import { PageHeader } from "../components/PageHeader";
 import { ProofImage } from "../components/ProofImage";
@@ -44,6 +44,7 @@ interface LogRow {
   ticket: string;
   notes: string;
   sku: string;
+  barcode: string;
   itemName: string;
   resi: string;
   gerai: string;
@@ -139,7 +140,7 @@ export function TransactionLogPage() {
         created_at: string;
         transaction_id: string;
         inventory_transactions: { doc_number: string; transaction_date: string; type: string; reference: string | null; notes: string | null; created_by: string | null; surat_jalan_url: string | null } | { doc_number: string; transaction_date: string; type: string; reference: string | null; notes: string | null; created_by: string | null; surat_jalan_url: string | null }[];
-        inventory_items: { sku: string; name: string } | { sku: string; name: string }[];
+        inventory_items: { sku: string; name: string; barcode: string | null } | { sku: string; name: string; barcode: string | null }[];
         locations: { code: string; name: string; warehouses: { name: string }[] | null } | { code: string; name: string; warehouses: { name: string }[] | null }[];
       }>(
         (from, to) =>
@@ -148,7 +149,7 @@ export function TransactionLogPage() {
             .select(
               "id, item_id, qty_change, qty_after, created_at, transaction_id, " +
                 "inventory_transactions!inner(doc_number, transaction_date, type, reference, notes, created_by, surat_jalan_url), " +
-                "inventory_items!inner(sku, name), " +
+                "inventory_items!inner(sku, name, barcode), " +
                 "locations!inner(code, name, warehouses(name))"
             )
             .order("created_at", { ascending: false })
@@ -273,6 +274,7 @@ export function TransactionLogPage() {
           ticket,
           notes: tx?.notes ?? "",
           sku: it?.sku ?? "",
+          barcode: it?.barcode ?? "",
           itemName: it?.name ?? "",
           resi: det.resi,
           gerai: det.gerai,
@@ -476,21 +478,26 @@ export function TransactionLogPage() {
       toast.error("Tidak ada data untuk diekspor.");
       return;
     }
-    exportToCsv(
+    exportToExcel(
       "log-transaksi",
       filtered.map((r) => ({
-        Tanggal: formatDate(r.txnDate),
+        Tanggal: r.txnDate,
         Ticket: r.ticket,
         "No Dokumen": r.docNumber,
+        Tipe: txnTypeLabel(r.txnType),
         "No Resi": r.resi,
-        Kode: r.sku,
+        Gerai: r.gerai,
+        SKU: r.sku,
+        Barcode: r.barcode,
         Barang: r.itemName,
         IN: r.qtyChange > 0 ? r.qtyChange : "",
         OUT: r.qtyChange < 0 ? Math.abs(r.qtyChange) : "",
+        "Stok Setelah": r.qtyAfter,
         "Jenis Stok": r.jenisStokLabel,
-        Gerai: r.gerai,
-        "Foto Surat Jalan": parseProofUrls(r.suratJalanUrl).join(" | "),
+        "Status Asset": r.statusAset,
         Lokasi: r.location,
+        Referensi: r.reference,
+        "Bukti Surat Jalan": parseProofUrls(r.suratJalanUrl).join(" | "),
         Keterangan: r.notes,
         User: r.userName,
       }))
@@ -504,7 +511,7 @@ export function TransactionLogPage() {
         description="Buku kas pergerakan barang — setiap baris IN/OUT tercatat detail."
         actions={
           <Button variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={handleExport}>
-            <Download className="mr-1 h-4 w-4" /> Export CSV
+            <Download className="mr-1 h-4 w-4" /> Download Excel
           </Button>
         }
       />
