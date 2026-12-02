@@ -12,7 +12,7 @@ export function exportToExcel(
   const worksheet = XLSX.utils.json_to_sheet(rows, { header: headers });
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1");
 
-  worksheet["!cols"] = headers.map((header, columnIndex) => {
+  worksheet["!cols"] = headers.map((header) => {
     const maxCellWidth = rows.reduce((maxWidth, row) => {
       const value = row[header];
       return Math.max(maxWidth, String(value ?? "").length);
