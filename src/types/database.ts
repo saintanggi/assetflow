@@ -154,7 +154,10 @@ export interface InventoryItem {
   model: string | null;
   unit_id: string | null;
   barcode: string | null;
+  /** Reorder point: 14-day supplier lead-time demand + safety stock. */
   min_stock: number | null;
+  /** Urgent reserve stock, recalculated monthly. */
+  safety_stock: number;
   location_id: string | null;
   supplier_id: string | null;
   purchase_price: number | null;
