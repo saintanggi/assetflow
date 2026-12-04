@@ -68,7 +68,8 @@ interface StokRow {
   openingBaseline: number;
   /** false = riwayat tidak sinkron (saldo ≠ stok awal dasar + ledger). */
   reconciled: boolean;
-  buffer: number;
+  safetyStock: number;
+  reorderPoint: number;
   status: "AMAN" | "KRITIS" | "HABIS";
 }
 
@@ -130,11 +131,12 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
         id: string;
         name: string;
         min_stock: number | null;
+        safety_stock: number | null;
         units: { code: string } | { code: string }[] | null;
       }>((from, to) =>
         supabase
           .from("inventory_items")
-          .select("id, name, min_stock, units(code)")
+          .select("id, name, min_stock, safety_stock, units(code)")
           .eq("is_active", true)
           .order("name")
           .order("id")
@@ -177,11 +179,12 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
         const stokAwal = rep?.opening ?? 0;
         const totalIn = rep?.totalIn ?? 0;
         const totalOut = rep?.totalOut ?? 0;
-        const buffer = Number(it.min_stock ?? 0);
+        const reorderPoint = Number(it.min_stock ?? 0);
+        const safetyStock = Number(it.safety_stock ?? 0);
         const units = Array.isArray(it.units) ? it.units[0] : it.units;
         let status: StokRow["status"] = "AMAN";
         if (stokAkhir <= 0) status = "HABIS";
-        else if (buffer > 0 && stokAkhir <= buffer) status = "KRITIS";
+        else if (safetyStock > 0 && stokAkhir <= safetyStock) status = "KRITIS";
         return {
           id: it.id,
           no: idx + 1,
@@ -193,7 +196,8 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
           stokAkhir,
           openingBaseline: openingMap.get(it.id) ?? 0,
           reconciled: rep?.reconciled ?? true,
-          buffer,
+          safetyStock,
+          reorderPoint,
           status,
         };
       });
@@ -236,7 +240,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
     // Akhir bergerak sebesar selisihnya (set_opening_stock) tanpa mengubah
     // riwayat IN/OUT. Simpan tanpa ubah angka = tidak ada perubahan.
     setEditQty(String(row.openingBaseline));
-    setEditBuffer(String(row.buffer));
+    setEditBuffer(String(row.reorderPoint));
     setEditOpen(true);
   };
 
@@ -393,9 +397,14 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       ),
     },
     {
-      header: "BUFFER MINIMUM",
-      accessorKey: "buffer",
-      cell: ({ row }) => <span className="tnum">{formatQty(row.original.buffer)}</span>,
+      header: "STOK AMAN URGENT",
+      accessorKey: "safetyStock",
+      cell: ({ row }) => <span className="tnum">{formatQty(row.original.safetyStock)}</span>,
+    },
+    {
+      header: "BATAS PO",
+      accessorKey: "reorderPoint",
+      cell: ({ row }) => <span className="tnum">{formatQty(row.original.reorderPoint)}</span>,
     },
     {
       header: "STATUS",
@@ -452,7 +461,8 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
         "TOTAL IN": r.totalIn,
         "TOTAL OUT": r.totalOut,
         "STOK AKHIR": r.stokAkhir,
-        "BUFFER MINIMUM": r.buffer,
+        "STOK AMAN URGENT": r.safetyStock,
+        "BATAS PO (REORDER POINT)": r.reorderPoint,
         STATUS: r.status,
       }))
     );
@@ -471,7 +481,8 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       "TOTAL IN",
       "TOTAL OUT",
       "STOK AKHIR",
-      "BUFFER MINIMUM",
+      "STOK AMAN URGENT",
+      "BATAS PO (REORDER POINT)",
       "STATUS",
     ];
     const sheetRows = [
@@ -484,7 +495,8 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
         r.totalIn,
         r.totalOut,
         r.stokAkhir,
-        r.buffer,
+        r.safetyStock,
+        r.reorderPoint,
         r.status,
       ]),
     ];
@@ -613,7 +625,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
                   </span>
                 </div>
                 <div className="text-xs text-ink-300">
-                  Buffer minimum: <span className="tnum">{formatQty(row.buffer)}</span>
+                  Stok aman urgent: <span className="tnum">{formatQty(row.safetyStock)}</span> • Batas PO: <span className="tnum">{formatQty(row.reorderPoint)}</span>
                 </div>
                 {(isSuperAdmin || (kondisi === "unready" && canTransfer)) && (
                   <div className="flex gap-2">
@@ -682,7 +694,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
             )}
           </div>
           <div className="space-y-1.5">
-            <Label>Buffer Minimum</Label>
+            <Label>Batas PO / Reorder Point</Label>
             <Input
               type="number"
               min="0"

@@ -27,7 +27,8 @@ interface AlertRow {
   readyStock: number;
   /** Seluruh kondisi (Baru + Retur + Unready) untuk konteks. */
   totalStock: number;
-  minStock: number;
+  safetyStock: number;
+  reorderPoint: number;
   level: AlertLevel;
   locations: string;
 }
@@ -80,9 +81,14 @@ const alertColumns: ColumnDef<AlertRow, unknown>[] = [
     cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.totalStock)}</span>,
   },
   {
-    header: "Stok Min",
-    accessorKey: "minStock",
-    cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.minStock)}</span>,
+    header: "Stok Aman Urgent",
+    accessorKey: "safetyStock",
+    cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.safetyStock)}</span>,
+  },
+  {
+    header: "Batas PO",
+    accessorKey: "reorderPoint",
+    cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.reorderPoint)}</span>,
   },
   {
     header: "Status",
@@ -113,10 +119,11 @@ export function StockAlertsPage() {
             name: string;
             brand: string | null;
             min_stock: number;
+            safety_stock: number;
           }>((from, to) =>
             supabase
               .from("inventory_items")
-              .select("id, sku, name, brand, min_stock")
+              .select("id, sku, name, brand, min_stock, safety_stock")
               .eq("is_active", true)
               .gt("min_stock", 0)
               .order("name")
@@ -169,10 +176,11 @@ export function StockAlertsPage() {
           const e = byItem.get(it.id);
           const total = e?.qty ?? 0;
           const ready = e?.ready ?? 0;
-          const min = Number(it.min_stock);
+          const safety = Number(it.safety_stock ?? 0);
+          const reorder = Number(it.min_stock ?? 0);
           let level: AlertLevel | null = null;
-          if (ready <= min) level = "kritis";
-          else if (ready <= min * 2) level = "waspada";
+          if (safety > 0 && ready <= safety) level = "kritis";
+          else if (reorder > 0 && ready <= reorder) level = "waspada";
           if (!level) continue;
           alerts.push({
             id: it.id,
@@ -181,7 +189,8 @@ export function StockAlertsPage() {
             brand: it.brand,
             readyStock: ready,
             totalStock: total,
-            minStock: min,
+            safetyStock: safety,
+            reorderPoint: reorder,
             level,
             locations: e && e.locs.size > 0 ? [...e.locs].join(", ") : "—",
           });
@@ -231,8 +240,9 @@ export function StockAlertsPage() {
         Lokasi: r.locations,
         "Stok Siap (Baru)": r.readyStock,
         "Total Semua": r.totalStock,
-        "Stok Min": r.minStock,
-        Status: r.level === "kritis" ? "Kritis" : "Waspada",
+        "Stok Aman Urgent": r.safetyStock,
+        "Batas PO": r.reorderPoint,
+        Status: r.level === "kritis" ? "Kritis (urgent)" : "Waspada (siapkan PO)",
       }))
     );
   };
@@ -241,7 +251,7 @@ export function StockAlertsPage() {
     <div>
       <PageHeader
         title="Peringatan Stok"
-        description="Berbasis stok SIAP PAKAI (lokasi Baru): kritis (≤ stok minimum) dan waspada (≤ 2× stok minimum). Stok Retur/Unready ditampilkan sebagai total, bukan pengganti stok siap."
+        description="Berbasis stok SIAP PAKAI (lokasi Baru): Kritis saat menyentuh stok aman untuk kebutuhan urgent; Waspada saat mencapai batas reorder point untuk mulai menyiapkan PO. Stok Retur/Unready tidak dihitung sebagai siap pakai."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -319,7 +329,10 @@ export function StockAlertsPage() {
                   Total: <span className="tnum">{fmt(row.totalStock)}</span>
                 </span>
                 <span>
-                  Min: <span className="tnum">{fmt(row.minStock)}</span>
+                  Aman urgent: <span className="tnum">{fmt(row.safetyStock)}</span>
+                </span>
+                <span>
+                  Batas PO: <span className="tnum">{fmt(row.reorderPoint)}</span>
                 </span>
               </div>
             </div>
