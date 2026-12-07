@@ -99,6 +99,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
   const [locationId, setLocationId] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [itemSearch, setItemSearch] = useState("");
 
   // Edit inline (superadmin): nama & qty stok awal.
   const [editOpen, setEditOpen] = useState(false);
@@ -214,8 +215,16 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kondisi, dateFrom, dateTo]);
 
+  const filteredRows = useMemo(() => {
+    const query = itemSearch.trim().toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "");
+    if (!query) return rows;
+    return rows.filter((row) =>
+      row.itemName.toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "").includes(query)
+    );
+  }, [rows, itemSearch]);
+
   const totals = useMemo(() => {
-    return rows.reduce(
+    return filteredRows.reduce(
       (s, r) => ({
         awal: s.awal + r.stokAwal,
         in: s.in + r.totalIn,
@@ -224,7 +233,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       }),
       { awal: 0, in: 0, out: 0, akhir: 0 }
     );
-  }, [rows]);
+  }, [filteredRows]);
 
   const statusBadge = (s: StokRow["status"]) => (
     <Badge variant={kondisiStatusVariant[s]} className={kondisiStatusDarkClass[s]}>
@@ -600,8 +609,10 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
           </div>
           <DataTable
             columns={columns}
-            data={rows}
+            data={filteredRows}
             loading={loading}
+            searchValue={itemSearch}
+            onSearchChange={setItemSearch}
             searchPlaceholder="Cari nama barang…"
             pageSize={15}
             variant="dark"
