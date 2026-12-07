@@ -118,6 +118,7 @@ export function TransactionLogPage() {
     return v === "in" || v === "out" ? v : "";
   });
   const [jenisStok, setJenisStok] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   // Koreksi jenis stok (khusus super admin).
   const [editRow, setEditRow] = useState<LogRow | null>(null);
   const [editJenis, setEditJenis] = useState("");
@@ -312,9 +313,20 @@ export function TransactionLogPage() {
       if (jenisStok === "baru" && !r.locationCode.toUpperCase().includes("BARU")) return false;
       if (jenisStok === "retur" && !r.locationCode.toUpperCase().includes("RETUR")) return false;
       if (jenisStok === "unready" && !r.locationCode.toUpperCase().includes("UNREADY")) return false;
+      const query = searchQuery.trim().toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "");
+      if (query) {
+        const searchable = [
+          r.txnDate, r.ticket, r.docNumber, r.resi, r.sku, r.barcode, r.itemName,
+          r.gerai, r.notes, r.reference, r.location, r.locationCode,
+          r.jenisStokLabel, r.statusAset, r.userName,
+        ].some((value) =>
+          String(value ?? "").toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "").includes(query)
+        );
+        if (!searchable) return false;
+      }
       return true;
     });
-  }, [rows, dateFrom, dateTo, jenis, jenisStok]);
+  }, [rows, dateFrom, dateTo, jenis, jenisStok, searchQuery]);
 
   const totalIn = useMemo(
     () => filtered.filter((r) => r.qtyChange > 0).reduce((s, r) => s + r.qtyChange, 0),
@@ -594,6 +606,8 @@ export function TransactionLogPage() {
             columns={columns}
             data={filtered}
             loading={loading}
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
             compact
             onRowClick={setDetailRow}
             searchPlaceholder="Cari tanggal, tiket, resi, barang, gerai, jenis stok…"
