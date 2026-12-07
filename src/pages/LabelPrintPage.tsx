@@ -182,7 +182,7 @@ export function LabelPrintPage() {
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
               activeTab === "standard"
-                ? "bg-white text-ink-900 shadow-sm"
+                ? "bg-white/20 text-white shadow-sm"
                 : "text-ink-200 hover:text-white"
             )}
           >
@@ -194,7 +194,7 @@ export function LabelPrintPage() {
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
               activeTab === "serial"
-                ? "bg-white text-ink-900 shadow-sm"
+                ? "bg-white/20 text-white shadow-sm"
                 : "text-ink-200 hover:text-white"
             )}
           >
