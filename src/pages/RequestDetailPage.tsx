@@ -1549,7 +1549,7 @@ export function RequestDetailPage() {
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm text-white">
               <thead className="bg-white/5">
                 <tr className="border-b border-white/10 text-left text-xs font-semibold uppercase tracking-wide text-ink-300">
                   <th className="pb-2 pr-3">Item</th>
