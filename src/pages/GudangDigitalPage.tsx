@@ -1,4 +1,4 @@
-import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -90,11 +90,66 @@ function PodCard({
   );
 }
 
+/** Pekerja gudang (gambar manual — figure Hairline tidak punya orang).
+ * Digambar dengan kaki di (0,0) supaya mudah diposisikan atau dijalankan
+ * di jalurnya. Warna baju memakai token (ikut tema): kaki/topi putih ikut
+ * tema (terang di mode gelap, gelap di mode terang) supaya tetap terbaca
+ * di kedua mode. */
+function WorkerFigure({
+  shirt,
+  box = false,
+  scanner = false,
+}: {
+  shirt: string;
+  box?: boolean;
+  scanner?: boolean;
+}) {
+  return (
+    <g aria-hidden="true">
+      <ellipse cx="0" cy="1" rx="10" ry="3.5" className="fill-black opacity-15" />
+      <rect x="-5" y="-11" width="4" height="11" rx="1.5" className="fill-white" />
+      <rect x="2" y="-11" width="4" height="11" rx="1.5" className="fill-white/70" />
+      <rect x="-8" y="-24" width="16" height="14" rx="5" className={shirt} />
+      {box && (
+        <rect
+          x="3"
+          y="-20"
+          width="12"
+          height="9"
+          rx="1"
+          className="fill-warn-500 stroke-warn-600"
+          strokeWidth={0.5}
+        />
+      )}
+      {scanner && <rect x="8" y="-22" width="7" height="4" rx="1" className="fill-white" />}
+      <circle cx="0" cy="-29" r="5.5" className="fill-[#FCD9B8]" />
+      <path d="M -5.5,-29 a 5.5,5.5 0 0 1 11,0 z" className="fill-white" />
+    </g>
+  );
+}
+
 export function GudangDigitalPage() {
   const [data, setData] = useState<GudangDigitalData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const mapRef = useRef<SVGSVGElement | null>(null);
+
+  // prefers-reduced-motion: animasi CSS dimatikan lewat media query di
+  // index.css; animasi SMIL (animateMotion pejalan) tidak terjangkau CSS,
+  // jadi dijeda lewat API SVG di sini.
+  useEffect(() => {
+    const svg = mapRef.current;
+    if (!svg) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => {
+      if (mq.matches) svg.pauseAnimations();
+      else svg.unpauseAnimations();
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [loading]);
 
   const todayStr = todayLocalDate();
   const monthLabel = (() => {
@@ -262,7 +317,7 @@ export function GudangDigitalPage() {
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-500/30 bg-ok-500/10 px-2.5 py-1 text-xs font-semibold uppercase tracking-widest text-ok-100">
               <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok-500 opacity-75" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok-500 opacity-75 motion-reduce:animate-none" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-ok-500" />
               </span>
               Live
@@ -278,6 +333,7 @@ export function GudangDigitalPage() {
         {/* Denah isometrik */}
         <GlassCard className="relative aspect-[860/700] overflow-hidden">
           <svg
+            ref={mapRef}
             viewBox="0 0 860 700"
             preserveAspectRatio="xMidYMid meet"
             className="absolute inset-0 h-full w-full"
@@ -299,19 +355,67 @@ export function GudangDigitalPage() {
               points="430,250 560,315 430,380 300,315"
               className="fill-white/[0.04] stroke-white/10"
             />
-            {/* rak penyimpanan (kuning) */}
+            {/* tint zona di lantai + jalur jalan kuning */}
+            <polygon
+              points="150,240 300,240 300,330 150,330"
+              className="fill-brand-500/5"
+            />
+            <polygon
+              points="560,180 740,180 740,330 560,330"
+              className="fill-warn-500/5"
+            />
+            <polygon
+              points="560,400 740,400 740,540 560,540"
+              className="fill-info-500/5"
+            />
+            <polygon
+              points="150,390 300,390 300,540 150,540"
+              className="fill-[#F97316]/5"
+            />
+            <polyline
+              points="200,300 430,400 660,300"
+              className="fill-none stroke-warn-500 opacity-30"
+              strokeWidth={9}
+              strokeLinejoin="round"
+            />
+            <polyline
+              points="200,300 430,400 660,300"
+              className="fill-none stroke-warn-700 opacity-60"
+              strokeWidth={1.5}
+              strokeDasharray="8 8"
+              strokeLinejoin="round"
+            />
+            {/* rak penyimpanan 2 baris, penuh box (kuning) */}
             <g>
               <polygon
-                points="610,270 670,300 670,240 610,210"
-                className="fill-warn-500 stroke-warn-600"
-              />
-              <polygon points="610,270 670,300 670,320 610,290" className="fill-warn-600" />
-              <polygon points="670,300 730,270 730,290 670,320" className="fill-warn-600" />
-              <polygon
-                points="610,240 670,270 670,210 610,180"
+                points="600,190 730,255 730,215 600,150"
                 className="fill-warn-50 stroke-warn-600"
+                strokeWidth={1.2}
               />
-              <polygon points="670,270 730,240 730,260 670,290" className="fill-warn-600" />
+              <polygon points="600,190 730,255 730,275 600,210" className="fill-warn-500" />
+              <polygon points="730,255 760,240 760,260 730,275" className="fill-warn-600" />
+              <g className="fill-warn-500 stroke-warn-700" strokeWidth={0.6}>
+                <rect x="612" y="168" width="18" height="14" />
+                <rect x="636" y="180" width="18" height="14" />
+                <rect x="660" y="192" width="18" height="14" />
+                <rect x="684" y="204" width="18" height="14" />
+                <rect x="612" y="192" width="18" height="14" />
+                <rect x="660" y="216" width="18" height="14" />
+              </g>
+              <polygon
+                points="600,250 730,315 730,275 600,210"
+                className="fill-warn-50 stroke-warn-600"
+                strokeWidth={1.2}
+              />
+              <polygon points="600,250 730,315 730,335 600,270" className="fill-warn-500" />
+              <polygon points="730,315 760,300 760,320 730,335" className="fill-warn-600" />
+              <g className="fill-warn-500 stroke-warn-700" strokeWidth={0.6}>
+                <rect x="612" y="228" width="18" height="14" />
+                <rect x="636" y="240" width="18" height="14" />
+                <rect x="660" y="252" width="18" height="14" />
+                <rect x="684" y="264" width="18" height="14" />
+                <rect x="708" y="276" width="18" height="14" />
+              </g>
             </g>
             {/* tumpukan box penerimaan (merah) */}
             <g>
@@ -354,6 +458,68 @@ export function GudangDigitalPage() {
                 points="635,430 675,450 715,430 675,410"
                 className="fill-info-50 stroke-info-600"
               />
+            </g>
+            {/* conveyor rak -> pengiriman, box berjalan di atasnya */}
+            <g>
+              <polygon
+                points="545,375 655,430 655,448 545,393"
+                className="fill-white/[0.15] stroke-white/25"
+              />
+              <polygon
+                points="545,393 655,448 655,456 545,401"
+                className="fill-white/[0.08]"
+              />
+              <g className="gd-belt">
+                <polygon
+                  points="560,382 580,392 580,378 560,368"
+                  className="fill-warn-500 stroke-warn-700"
+                />
+              </g>
+              <g className="gd-belt gd-belt-delay">
+                <polygon
+                  points="560,382 580,392 580,378 560,368"
+                  className="fill-warn-500 stroke-warn-700"
+                />
+              </g>
+            </g>
+            {/* forklift parkir di halaman pengiriman */}
+            <g transform="translate(-70,-55)">
+              <polygon
+                points="560,585 620,615 620,575 560,545"
+                className="fill-warn-500 stroke-warn-600"
+                strokeWidth={1.2}
+              />
+              <polygon points="620,615 660,595 660,575 620,595" className="fill-warn-600" />
+              <polygon
+                points="560,565 620,595 660,575 620,555 560,545"
+                className="fill-warn-50 stroke-warn-600"
+              />
+              <line
+                x1="652"
+                y1="560"
+                x2="652"
+                y2="600"
+                className="stroke-ink-300"
+                strokeWidth={3}
+              />
+              <line
+                x1="660"
+                y1="556"
+                x2="660"
+                y2="596"
+                className="stroke-ink-300"
+                strokeWidth={3}
+              />
+              <line
+                x1="660"
+                y1="596"
+                x2="678"
+                y2="588"
+                className="stroke-ink-300"
+                strokeWidth={2.5}
+              />
+              <circle cx="585" cy="612" r="7" className="fill-white" />
+              <circle cx="625" cy="622" r="7" className="fill-white" />
             </g>
             {/* box retur (oranye) */}
             <g>
@@ -416,6 +582,52 @@ export function GudangDigitalPage() {
               <circle cx="740" cy="330" r="14" className="fill-ok-500" />
               <rect x="737" y="330" width="6" height="14" className="fill-warn-700" />
             </g>
+            {/* titik pending berdenyut di Pengiriman */}
+            {data.pendingTickets > 0 && (
+              <circle cx="700" cy="440" r="6" className="fill-brand-500 gd-pulse" />
+            )}
+            {/* pekerja — muncul hanya bila ada pekerjaan di zonanya.
+                W3 digeser ke depan rak (650,360): jalur W1 sempat berpapasan
+                dengannya di (585,333) pada mockup; titik terdekat jalur ke
+                posisi baru ~51 unit, jadi tidak bersinggungan. */}
+            {data.workers.walker && (
+              <g>
+                <animateMotion
+                  dur="8s"
+                  repeatCount="indefinite"
+                  path="M 200,300 L 430,400 L 660,300"
+                />
+                <g className="gd-bob">
+                  <WorkerFigure shirt="fill-brand-600" box />
+                </g>
+              </g>
+            )}
+            {data.workers.shipping && (
+              <g transform="translate(648,478)">
+                <g className="gd-bob">
+                  <WorkerFigure shirt="fill-info-600" box />
+                </g>
+              </g>
+            )}
+            {data.workers.rack && (
+              <g transform="translate(650,360)">
+                <g className="gd-bob-slow">
+                  <WorkerFigure shirt="fill-warn-600" scanner />
+                </g>
+              </g>
+            )}
+            {data.workers.receiving && (
+              <g>
+                <animateMotion
+                  dur="5s"
+                  repeatCount="indefinite"
+                  path="M 175,345 L 255,378 L 175,345"
+                />
+                <g className="gd-bob-slow">
+                  <WorkerFigure shirt="fill-ok-600" />
+                </g>
+              </g>
+            )}
           </svg>
 
           {/* kartu pod */}
@@ -581,7 +793,9 @@ export function GudangDigitalPage() {
 
       <p className="text-xs text-ink-300">
         Angka diperbarui setiap kali halaman dibuka • Gudang Utama • Masuk &amp; keluar
-        dihitung dari tanggal transaksi bulan berjalan ({monthLabel}).
+        dihitung dari tanggal transaksi bulan berjalan ({monthLabel}). Pekerja di denah
+        muncul mengikuti pekerjaan yang berjalan — tiket pending, stok kritis, dan
+        barang masuk/keluar bulan ini.
       </p>
     </div>
   );

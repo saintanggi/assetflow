@@ -218,6 +218,68 @@ body {
   animation: float-slow 14s ease-in-out infinite;
 }
 
+/* Animasi Gudang Digital (8 Des 2026) — hanya transform/opacity, tanpa
+ * library, tanpa video, tanpa polling. Pekerja dan box conveyor bergerak
+ * ringan (GPU); jumlah elemen beranimasi segelintir saja. */
+@keyframes gd-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes gd-bob-slow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes gd-belt {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(58px, 29px);
+    opacity: 0;
+  }
+}
+@keyframes gd-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.gd-bob {
+  animation: gd-bob 0.9s ease-in-out infinite;
+}
+.gd-bob-slow {
+  animation: gd-bob-slow 1.4s ease-in-out infinite;
+}
+.gd-belt {
+  animation: gd-belt 3.2s linear infinite;
+}
+.gd-belt-delay {
+  animation-delay: 1.6s;
+}
+.gd-pulse {
+  animation: gd-pulse 1.2s ease-in-out infinite;
+}
+
 /* Kartu login masuk — naik + membesar halus sekali saat muncul. */
 @keyframes login-in {
   from {
@@ -269,7 +331,11 @@ body {
   .animate-float-slow,
   .animate-login-in,
   .animate-dialog-in,
-  .animate-overlay-in {
+  .animate-overlay-in,
+  .gd-bob,
+  .gd-bob-slow,
+  .gd-belt,
+  .gd-pulse {
     animation: none;
   }
   html {

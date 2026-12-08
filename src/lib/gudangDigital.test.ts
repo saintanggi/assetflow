@@ -95,7 +95,7 @@ describe("computeGudangDigital", () => {
     ]);
   });
 
-  it("input kosong menghasilkan semua nol", () => {
+  it("input kosong menghasilkan semua nol dan tidak ada pekerja", () => {
     const d = computeGudangDigital({
       items: [],
       balances: [],
@@ -118,6 +118,72 @@ describe("computeGudangDigital", () => {
       inboundMonth: 0,
       outboundMonth: 0,
       ticketsDoneMonth: 0,
+      workers: { walker: false, receiving: false, rack: false, shipping: false },
     });
+  });
+});
+
+describe("computeGudangDigital — pekerja di denah", () => {
+  it("semua pekerja tampil bila ada pending, kritis, dan pergerakan", () => {
+    const d = computeGudangDigital(baseInput());
+    // pending 2 tiket, kritis 3 item, masuk 15, keluar 10
+    expect(d.workers).toEqual({
+      walker: true,
+      receiving: true,
+      rack: true,
+      shipping: true,
+    });
+  });
+
+  it("pekerja pengiriman hilang bila tidak ada tiket pending", () => {
+    const d = computeGudangDigital(baseInput({ pendingRows: [] }));
+    expect(d.workers.shipping).toBe(false);
+    expect(d.workers.walker).toBe(true);
+    expect(d.workers.rack).toBe(true);
+    expect(d.workers.receiving).toBe(true);
+  });
+
+  it("pekerja rak hilang bila tidak ada item kritis", () => {
+    const d = computeGudangDigital(
+      baseInput({
+        items: [
+          { id: "A", name: "UPS", min_stock: 10 },
+          { id: "B", name: "Kipas Sekai", min_stock: 5 },
+        ],
+        balances: [
+          { item_id: "A", qty: 20, location_id: "L1" },
+          { item_id: "B", qty: 9, location_id: "L1" },
+        ],
+      })
+    );
+    expect(d.criticalCount).toBe(0);
+    expect(d.workers.rack).toBe(false);
+    expect(d.workers.shipping).toBe(true);
+  });
+
+  it("pejalan dan penerima hilang bila tidak ada pergerakan bulan berjalan", () => {
+    const d = computeGudangDigital(
+      baseInput({ monthTx: [], monthLedger: [] })
+    );
+    expect(d.inboundMonth).toBe(0);
+    expect(d.outboundMonth).toBe(0);
+    expect(d.workers.walker).toBe(false);
+    expect(d.workers.receiving).toBe(false);
+    // kritis dan pending tidak terpengaruh
+    expect(d.workers.rack).toBe(true);
+    expect(d.workers.shipping).toBe(true);
+  });
+
+  it("pejalan tampil bila hanya ada keluar (tanpa masuk)", () => {
+    const d = computeGudangDigital(
+      baseInput({
+        monthTx: [{ id: "T2", type: "out" }],
+        monthLedger: [{ transaction_id: "T2", qty_change: -6 }],
+      })
+    );
+    expect(d.inboundMonth).toBe(0);
+    expect(d.outboundMonth).toBe(6);
+    expect(d.workers.walker).toBe(true);
+    expect(d.workers.receiving).toBe(false);
   });
 });

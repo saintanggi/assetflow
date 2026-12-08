@@ -58,6 +58,22 @@ export interface CriticalItem {
   buffer: number;
 }
 
+/**
+ * Pekerja yang tampil di denah — BUKAN hiasan tetap: tiap pekerja muncul
+ * hanya bila ada pekerjaan yang berjalan di zonanya, supaya peta membaca
+ * kondisi gudang sekilas (zona sepi = tidak ada pekerja).
+ */
+export interface GudangDigitalWorkers {
+  /** Pejalan baju merah — ada pergerakan bulan berjalan (masuk + keluar > 0). */
+  walker: boolean;
+  /** Penerimaan baju hijau — ada barang masuk bulan berjalan (> 0). */
+  receiving: boolean;
+  /** Rak baju kuning — ada item kritis (> 0). */
+  rack: boolean;
+  /** Pengiriman baju biru — ada tiket pending (> 0). */
+  shipping: boolean;
+}
+
 export interface GudangDigitalData {
   totalBaru: number;
   totalRetur: number;
@@ -72,6 +88,7 @@ export interface GudangDigitalData {
   inboundMonth: number;
   outboundMonth: number;
   ticketsDoneMonth: number;
+  workers: GudangDigitalWorkers;
 }
 
 export interface GudangDigitalInput {
@@ -129,6 +146,8 @@ export function computeGudangDigital(input: GudangDigitalInput): GudangDigitalDa
     else if (type === "out") outboundMonth -= q;
   }
 
+  const pendingTickets = new Set(pendingRows.map((r) => r.request_id)).size;
+
   return {
     totalBaru,
     totalRetur,
@@ -138,9 +157,15 @@ export function computeGudangDigital(input: GudangDigitalInput): GudangDigitalDa
     criticalCount: critical.length,
     criticalTop: critical.slice(0, 4),
     pendingItems: pendingRows.length,
-    pendingTickets: new Set(pendingRows.map((r) => r.request_id)).size,
+    pendingTickets,
     inboundMonth,
     outboundMonth,
     ticketsDoneMonth,
+    workers: {
+      walker: inboundMonth + outboundMonth > 0,
+      receiving: inboundMonth > 0,
+      rack: critical.length > 0,
+      shipping: pendingTickets > 0,
+    },
   };
 }
