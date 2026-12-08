@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import type { CSSProperties } from "react";
+import { Vault } from "@lucasmarkes/hairline/react";
 import {
   Boxes,
   ArrowLeftRight,
@@ -78,6 +80,25 @@ export function LandingPage() {
             >
               Masuk
             </Link>
+          </div>
+          <div
+            className="mt-10 w-full max-w-sm"
+            style={
+              {
+                "--hairline-plate": "#F7F8FA",
+                "--hairline-stroke": "1.2",
+              } as CSSProperties
+            }
+          >
+            <Vault
+              theme="light"
+              intensity={0.7}
+              aria-label="Brankas aset — gerakkan kursor untuk memutar dial"
+            />
+            <p className="mt-2 text-xs text-ink-500">
+              Gerakkan kursor di atas brankas — putar dialnya sampai bautnya
+              terbuka.
+            </p>
           </div>
         </div>
       </section>

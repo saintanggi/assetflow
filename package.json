@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
+    "@lucasmarkes/hairline": "^0.5.1",
     "@supabase/supabase-js": "^2.117.3",
     "@tanstack/react-table": "^8.21.3",
     "clsx": "^2.1.1",
