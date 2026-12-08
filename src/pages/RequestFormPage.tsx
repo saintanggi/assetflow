@@ -277,7 +277,7 @@ export function RequestFormPage() {
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5">
             <Label className="text-white">Tanggal Input</Label>
-            <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]" type="date" max={todayLocalDate()} value={date} onChange={(e) => setDate(e.target.value)} />
+            <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" type="date" max={todayLocalDate()} value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label className="text-white">No Tiket</Label>
@@ -400,7 +400,7 @@ export function RequestFormPage() {
               </div>
               <div className="lg:col-span-2">
                 <Label className="text-white" htmlFor={`sr-${r.key}`}>Status Request</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                <Select className="border-white/15 bg-white/10 text-white"
                   id={`sr-${r.key}`}
                   value={r.statusRequest}
                   onValueChange={(v) => updateRow(r.key, { statusRequest: v as StatusRequest })}
@@ -423,7 +423,7 @@ export function RequestFormPage() {
               )}
               <div className="lg:col-span-2">
                 <Label className="text-white" htmlFor={`sa-${r.key}`}>Status Asset</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                <Select className="border-white/15 bg-white/10 text-white"
                   id={`sa-${r.key}`}
                   value={r.statusAset}
                   onValueChange={(v) => updateRow(r.key, { statusAset: v as ExcelStatusAset })}

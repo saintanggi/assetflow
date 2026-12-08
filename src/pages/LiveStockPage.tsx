@@ -648,7 +648,7 @@ export function LiveStockPage() {
               <Label htmlFor="ls-wh" className="text-ink-300">Gudang</Label>
               <Select
                 id="ls-wh"
-                className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white"
                 options={warehouseOptions}
                 placeholder="Pilih gudang"
                 value={warehouseId}
@@ -660,7 +660,7 @@ export function LiveStockPage() {
               <Input
                 id="ls-start"
                 type="date"
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
               />
@@ -670,7 +670,7 @@ export function LiveStockPage() {
               <Input
                 id="ls-end"
                 type="date"
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
               />

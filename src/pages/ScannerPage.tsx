@@ -264,7 +264,7 @@ export function ScannerPage() {
             )}
             <div>
               <Label className="text-white" htmlFor="camera">Pilih Kamera</Label>
-              <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              <Select className="border-white/15 bg-white/10 text-white"
                 id="camera"
                 value={cameraId}
                 onValueChange={setCameraId}

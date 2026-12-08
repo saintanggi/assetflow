@@ -498,7 +498,7 @@ export function RequestListPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
             />
           </div>
           <div className="sm:col-span-2">
@@ -508,7 +508,7 @@ export function RequestListPage() {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
             />
           </div>
           <div className="sm:col-span-2">

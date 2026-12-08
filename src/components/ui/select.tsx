@@ -26,11 +26,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   },
   ref
 ) {
-  // <option> TIDAK diberi warna eksplisit: daftar pilihan native mengikuti
-  // color-scheme root, yang kini ikut tema (gelap di mode gelap, terang di
-  // mode terang — lihat src/index.css). Dulu opsi diberi bg-ink-800
-  // text-white karena color-scheme root masih "light", sehingga di mode
-  // gelap teks putih tenggelam di popup putih; itu sudah tidak terjadi lagi.
+  // <option> SELALU diberi warna ikut tema (text-white): teks opsi harus
+  // cocok dengan popup native, dan popup itu mengikuti color-scheme root
+  // (gelap di mode gelap, terang di mode terang — lihat src/index.css).
+  // JANGAN paksa di select: itu membuat popup selalu
+  // gelap, sementara text-white di mode terang = teks gelap, sehingga
+  // popup gelap + teks gelap = tidak terbaca (bug Jenis Stok, 8 Des 2026).
+  // Opsi mewarisi warna select bila tanpa class, tapi field select bisa
+  // saja dipin terang (bg-[#ffffff] text-[#1F2937]) — di mode gelap itu
+  // juga tidak terbaca. Class eksplisit di opsi menutup kedua kasus.
   return (
     <select
       ref={ref}
@@ -48,9 +52,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       )}
       {...props}
     >
-      {placeholder !== undefined && <option value="">{placeholder}</option>}
+      {placeholder !== undefined && (
+        <option value="" className="text-white">
+          {placeholder}
+        </option>
+      )}
       {options.map((o) => (
-        <option key={o.value} value={o.value}>
+        <option key={o.value} value={o.value} className="text-white">
           {o.label}
         </option>
       ))}

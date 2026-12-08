@@ -184,7 +184,7 @@ export function DataTable<TData>({
             onChange={(e) => table.setPageSize(Number(e.target.value))}
             className={
               dark
-                ? "h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white [color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"
+                ? "h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"
                 : "h-9 rounded-lg border border-ink-200 bg-[#ffffff] px-2 text-sm text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"
             }
           >

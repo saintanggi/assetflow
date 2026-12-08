@@ -392,7 +392,7 @@ export function PurchaseOrderDetailPage() {
               <div className="min-w-48">
                 <Label className="text-white">Lokasi Tujuan *</Label>
                 <Select
-                  className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                  className="border-white/15 bg-white/10 text-white"
                   value={locationId}
                   onValueChange={setLocationId}
                   placeholder="Pilih lokasi…"

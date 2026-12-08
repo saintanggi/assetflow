@@ -161,7 +161,7 @@ export function BarcodeScanner({
               aria-label="Pilih kamera"
             >
               {cameras.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} className="text-white">
                   {c.label || `Kamera ${c.id.slice(0, 8)}`}
                 </option>
               ))}

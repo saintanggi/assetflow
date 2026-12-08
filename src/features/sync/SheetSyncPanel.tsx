@@ -283,7 +283,7 @@ export function SheetSyncPanel() {
               id="sync-sheet-mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as "newest" | "named")}
-              className="w-full rounded-md border border-white/15 bg-white/10 px-2 py-1.5 text-xs text-white [color-scheme:dark]"
+              className="w-full rounded-md border border-white/15 bg-white/10 px-2 py-1.5 text-xs text-white"
             >
               <option value="newest">Selalu sheet terbaru</option>
               <option value="named">Sheet tertentu</option>

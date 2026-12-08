@@ -1183,7 +1183,7 @@ export function RequestUploadPage() {
                       <select
                         value={preview.sheetName}
                         onChange={(e) => void changeSheet(e.target.value)}
-                        className="rounded-md border border-white/15 bg-white/10 px-2 py-1 text-xs text-white [color-scheme:dark]"
+                        className="rounded-md border border-white/15 bg-white/10 px-2 py-1 text-xs text-white"
                       >
                         {sheetOptions.map((sh) => (
                           <option key={sh.name} value={sh.name}>

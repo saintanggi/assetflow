@@ -582,14 +582,14 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white [color-scheme:dark]"
+              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
             <span className="text-sm text-ink-300">s/d</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white [color-scheme:dark]"
+              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
             {(dateFrom || dateTo) && (
               <Button

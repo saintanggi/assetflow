@@ -565,7 +565,7 @@ export function TransactionHistoryPage() {
                 id="filter-type"
                 placeholder="Semua tipe"
                 value={typeFilter}
-                className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white"
                 onValueChange={setTypeFilter}
                 options={Object.entries(TRANSACTION_TYPE_LABELS).map(
                   ([value, label]) => ({ value, label })
@@ -578,7 +578,7 @@ export function TransactionHistoryPage() {
                 id="filter-status"
                 placeholder="Semua status"
                 value={statusFilter}
-                className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white"
                 onValueChange={setStatusFilter}
                 options={Object.entries(TRANSACTION_STATUS_LABELS).map(
                   ([value, label]) => ({ value, label })

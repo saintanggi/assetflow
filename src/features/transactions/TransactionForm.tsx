@@ -553,7 +553,7 @@ export function TransactionForm({
             max={todayLocalDate()}
             onChange={(e) => setDate(e.target.value)}
             required
-            className={`${DARK_INPUT} [color-scheme:dark]`}
+            className={`${DARK_INPUT}`}
           />
         </div>
         <div className="space-y-1.5">
@@ -576,7 +576,7 @@ export function TransactionForm({
               placeholder="Pilih lokasi asal"
               value={sourceId}
               onValueChange={setSourceId}
-              className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white"
             />
           </div>
         )}
@@ -589,7 +589,7 @@ export function TransactionForm({
               placeholder="Pilih lokasi tujuan"
               value={destId}
               onValueChange={setDestId}
-              className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white"
             />
           </div>
         )}
@@ -603,7 +603,7 @@ export function TransactionForm({
                 placeholder="Pilih jenis stok"
                 value={jenisStok}
                 onValueChange={setJenisStok}
-                className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white"
               />
               {jenisStok && lokasiByJenis[jenisStok] && (
                 <p className="text-xs text-ink-300">

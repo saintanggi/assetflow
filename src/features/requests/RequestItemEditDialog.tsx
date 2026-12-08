@@ -91,7 +91,7 @@ export function RequestItemEditDialog({
             className="w-full rounded-md border border-ink-200 bg-[#ffffff] px-3 py-2 text-sm text-[#1F2937]"
           >
             {masterItems.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
+              <option key={m.id} value={m.id} className="text-white">{m.name}</option>
             ))}
           </select>
         </div>

@@ -559,14 +559,14 @@ export function TransactionLogPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white [color-scheme:dark]"
+              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
             <span className="text-sm text-ink-300">s/d</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white [color-scheme:dark]"
+              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
             {(dateFrom || dateTo || jenis || jenisStok) && (
               <Button variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={() => { setDateFrom(""); setDateTo(""); setJenis(""); setJenisStok(""); }}>
@@ -578,7 +578,7 @@ export function TransactionLogPage() {
                 <Select
                   placeholder="Jenis stok: Semua"
                   value={jenisStok}
-                  className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                  className="border-white/15 bg-white/10 text-white"
                   onValueChange={setJenisStok}
                   options={[
                     { value: "baru", label: "Stok Baru" },
@@ -591,7 +591,7 @@ export function TransactionLogPage() {
                 <Select
                   placeholder="Semua IN & OUT"
                   value={jenis}
-                  className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                  className="border-white/15 bg-white/10 text-white"
                   onValueChange={setJenis}
                   options={[
                     { value: "in", label: "IN saja" },

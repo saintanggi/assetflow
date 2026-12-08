@@ -436,7 +436,7 @@ export function ReportsPage() {
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
               />
             </div>
             <div className="space-y-1.5">
@@ -446,7 +446,7 @@ export function ReportsPage() {
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
               />
             </div>
           </>
@@ -461,7 +461,7 @@ export function ReportsPage() {
                 placeholder="Semua kategori"
                 value={categoryId}
                 onValueChange={setCategoryId}
-                className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white"
               />
             </div>
             <div className="space-y-1.5">
@@ -475,7 +475,7 @@ export function ReportsPage() {
                 placeholder="Semua lokasi"
                 value={locationId}
                 onValueChange={setLocationId}
-                className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                className="border-white/15 bg-white/10 text-white"
               />
             </div>
           </>
@@ -492,7 +492,7 @@ export function ReportsPage() {
               placeholder="Semua status"
               value={status}
               onValueChange={setStatus}
-              className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white"
             />
           </div>
         )}
@@ -508,7 +508,7 @@ export function ReportsPage() {
               placeholder="Semua tipe"
               value={txType}
               onValueChange={setTxType}
-              className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white"
             />
           </div>
         )}
@@ -521,7 +521,7 @@ export function ReportsPage() {
               placeholder="Pilih barang…"
               value={kartuItemId}
               onValueChange={setKartuItemId}
-              className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              className="border-white/15 bg-white/10 text-white"
             />
           </div>
         )}

@@ -235,9 +235,9 @@ export function UserManagementPage() {
               onChange={(e) => setFRole(e.target.value)}
               className="w-full rounded-md border border-ink-200 bg-[#ffffff] px-3 py-2 text-sm text-[#1F2937]"
             >
-              <option value="helper">Helper Gudang</option>
-              <option value="admin_gudang">Admin Gudang</option>
-              <option value="admin_ho">Admin HO</option>
+              <option value="helper" className="text-white">Helper Gudang</option>
+              <option value="admin_gudang" className="text-white">Admin Gudang</option>
+              <option value="admin_ho" className="text-white">Admin HO</option>
             </select>
           </div>
         </div>

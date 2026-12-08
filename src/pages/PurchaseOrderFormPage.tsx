@@ -307,7 +307,7 @@ export function PurchaseOrderFormPage() {
           <CardContent className="space-y-4">
             <div>
               <Label className="text-white">Supplier *</Label>
-              <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              <Select className="border-white/15 bg-white/10 text-white"
                 value={supplierId}
                 onValueChange={setSupplierId}
                 placeholder="Pilih supplier…"
@@ -321,11 +321,11 @@ export function PurchaseOrderFormPage() {
             </div>
             <div>
               <Label className="text-white">Tanggal Pesan</Label>
-              <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]" type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+              <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
             </div>
             <div>
               <Label className="text-white">Estimasi Datang</Label>
-              <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]" type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
+              <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
             </div>
             <div>
               <Label className="text-white">Catatan</Label>

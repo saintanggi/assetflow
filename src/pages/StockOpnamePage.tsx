@@ -380,7 +380,7 @@ export function StockOpnamePage() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="w-full space-y-1.5 sm:max-w-sm">
               <Label className="text-white" htmlFor="opname-location">Lokasi</Label>
-              <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+              <Select className="border-white/15 bg-white/10 text-white"
                 id="opname-location"
                 options={locationOptions}
                 placeholder="Pilih lokasi"

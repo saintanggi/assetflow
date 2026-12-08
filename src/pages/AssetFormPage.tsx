@@ -387,7 +387,7 @@ export function AssetFormPage() {
               </div>
               <div>
                 <Label className="text-white" htmlFor="category_id">Kategori</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                <Select className="border-white/15 bg-white/10 text-white"
                   id="category_id"
                   placeholder="Pilih kategori"
                   options={categories.map((c) => ({ value: c.id, label: c.name }))}
@@ -401,7 +401,7 @@ export function AssetFormPage() {
               </div>
               <div>
                 <Label className="text-white" htmlFor="location_id">Lokasi</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                <Select className="border-white/15 bg-white/10 text-white"
                   id="location_id"
                   placeholder="Pilih gudang — lokasi"
                   options={locationOptions}
@@ -431,7 +431,7 @@ export function AssetFormPage() {
               </div>
               <div>
                 <Label className="text-white" htmlFor="purchase_date">Tanggal Beli</Label>
-                <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+                <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
                   id="purchase_date"
                   type="date"
                   {...register("purchase_date", {
@@ -456,7 +456,7 @@ export function AssetFormPage() {
               </div>
               <div>
                 <Label className="text-white" htmlFor="department_id">Departemen</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                <Select className="border-white/15 bg-white/10 text-white"
                   id="department_id"
                   placeholder="Pilih departemen"
                   options={departments.map((d) => ({ value: d.id, label: d.name }))}
@@ -467,7 +467,7 @@ export function AssetFormPage() {
               </div>
               <div>
                 <Label className="text-white" htmlFor="condition">Kondisi *</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                <Select className="border-white/15 bg-white/10 text-white"
                   id="condition"
                   options={CONDITION_OPTIONS}
                   {...register("condition")}
@@ -475,7 +475,7 @@ export function AssetFormPage() {
               </div>
               <div>
                 <Label className="text-white" htmlFor="status">Status *</Label>
-                <Select className="border-white/15 bg-white/10 text-white [color-scheme:dark]" id="status" options={STATUS_OPTIONS} {...register("status")} />
+                <Select className="border-white/15 bg-white/10 text-white" id="status" options={STATUS_OPTIONS} {...register("status")} />
               </div>
               {canPublish && (
                 <div className="flex items-center gap-2 sm:col-span-2">

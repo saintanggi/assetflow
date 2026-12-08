@@ -260,7 +260,7 @@ export function DeadStockPage() {
             <select
               value={threshold}
               onChange={(e) => setThreshold(Number(e.target.value))}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white [color-scheme:dark]"
+              className="h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white"
             >
               <option value={30}>Tidak bergerak ≥ 30 hari</option>
               <option value={60}>Tidak bergerak ≥ 60 hari</option>

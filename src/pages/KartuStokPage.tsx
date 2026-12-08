@@ -357,7 +357,7 @@ export function KartuStokPage() {
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
-                  className="border-white/15 bg-white/10 text-white placeholder:text-ink-300 [color-scheme:dark]"
+                  className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
                 />
               </div>
               <div className="space-y-1.5">
@@ -379,7 +379,7 @@ export function KartuStokPage() {
                   placeholder="Pilih gudang"
                   value={warehouseId}
                   onValueChange={setWarehouseId}
-                  className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                  className="border-white/15 bg-white/10 text-white"
                 />
               </div>
             </div>
@@ -442,7 +442,7 @@ export function KartuStokPage() {
                         updateRow(row.key, { statusAset: v as ExcelStatusAset })
                       }
                       aria-label={`Status aset baris ${idx + 1}`}
-                      className="border-white/15 bg-white/10 text-white [color-scheme:dark]"
+                      className="border-white/15 bg-white/10 text-white"
                     />
                     <Input
                       type="number"
