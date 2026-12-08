@@ -57,6 +57,7 @@ const pages: Record<string, { load: () => Promise<{ [k: string]: ComponentType }
   AuditLogPage: { load: () => import("./pages/AuditLogPage"), comp: "AuditLogPage", path: "/audit" },
   CategoriesPage: { load: () => import("./pages/CategoriesPage"), comp: "CategoriesPage", path: "/master/kategori" },
   DashboardPage: { load: () => import("./pages/DashboardPage"), comp: "DashboardPage", path: "/dashboard" },
+  GudangDigitalPage: { load: () => import("./pages/GudangDigitalPage"), comp: "GudangDigitalPage", path: "/gudang-digital" },
   DepartmentsPage: { load: () => import("./pages/DepartmentsPage"), comp: "DepartmentsPage", path: "/master/departemen" },
   ForbiddenPage: { load: () => import("./pages/ForbiddenPage"), comp: "ForbiddenPage", path: "/403" },
   ForgotPasswordPage: { load: () => import("./pages/ForgotPasswordPage"), comp: "ForgotPasswordPage", path: "/lupa-password" },

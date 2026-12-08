@@ -10,6 +10,7 @@ import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { PublicDashboardPage } from "../pages/PublicDashboardPage";
 import { PublicAssetDetailPage } from "../pages/PublicAssetDetailPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { GudangDigitalPage } from "../pages/GudangDigitalPage";
 import { SuperAdminDashboardPage } from "../pages/SuperAdminDashboardPage";
 import { AssetListPage } from "../pages/AssetListPage";
 import { AssetDetailPage } from "../pages/AssetDetailPage";
@@ -73,6 +74,14 @@ export const router = createBrowserRouter([
     ),
     children: [
       { path: "/dashboard", element: <DashboardPage /> },
+      {
+        path: "/gudang-digital",
+        element: (
+          <RequirePermission code="inventory.view">
+            <GudangDigitalPage />
+          </RequirePermission>
+        ),
+      },
       {
         path: "/admin",
         element: (

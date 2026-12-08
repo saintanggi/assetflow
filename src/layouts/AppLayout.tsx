@@ -71,6 +71,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/gudang-digital", label: "Gudang Digital", icon: Warehouse, permission: "inventory.view" },
   {
     to: "/aset",
     label: "Aset Tetap",
