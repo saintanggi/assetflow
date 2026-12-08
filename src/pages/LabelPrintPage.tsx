@@ -183,7 +183,7 @@ export function LabelPrintPage() {
               "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
               activeTab === "standard"
                 ? "bg-white/20 text-white shadow-sm"
-                : "text-ink-200 hover:text-white"
+                : "text-ink-300 hover:text-white"
             )}
           >
             <Printer className="h-4 w-4" /> Label Aset &amp; Barcode SKU
@@ -195,7 +195,7 @@ export function LabelPrintPage() {
               "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
               activeTab === "serial"
                 ? "bg-white/20 text-white shadow-sm"
-                : "text-ink-200 hover:text-white"
+                : "text-ink-300 hover:text-white"
             )}
           >
             <QrCode className="h-4 w-4" /> Label QR Serial Unik
@@ -204,7 +204,7 @@ export function LabelPrintPage() {
       </div>
 
       {activeTab === "serial" ? (
-        <div className="rounded-2xl bg-white p-5 text-ink-900 shadow-[0_8px_32px_rgba(2,6,23,0.35)]">
+        <div className="rounded-2xl bg-[#ffffff] p-5 text-ink-900 shadow-[0_8px_32px_rgba(2,6,23,0.35)]">
           <SerialLabelPanel />
         </div>
       ) : (
@@ -367,7 +367,7 @@ export function LabelPrintPage() {
             {labels.map((l) => (
               <div
                 key={`${l.kind}-${l.id}`}
-                className="flex flex-col items-center justify-between border border-ink-300 bg-white p-2 text-center text-ink-900"
+                className="flex flex-col items-center justify-between border border-ink-300 bg-[#ffffff] p-2 text-center text-ink-900"
                 style={{ width: "90mm", height: "60mm" }}
               >
                 <div

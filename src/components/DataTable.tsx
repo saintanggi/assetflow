@@ -11,6 +11,7 @@ import {
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { cn } from "../lib/utils";
+import { useTheme } from "../context/ThemeContext";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
@@ -56,9 +57,9 @@ interface DataTableProps<TData> {
   onSearchChange?: (value: string) => void;
   /**
    * Varian kaca gelap untuk halaman bertema gelap (mis. Stok Kondisi).
-   * Default "dark" sejak 9 Nov 2026 — seluruh sistem kini bertema gelap,
-   * jadi semua tabel tampil gelap kecuali halaman yang eksplisit memakai
-   * variant="light" (mis. di dalam dialog/kartu terang).
+   * Bila tidak diisi, mengikuti tema aplikasi (gelap di mode gelap, terang
+   * di mode terang). Halaman yang eksplisit memakai variant="light" (mis.
+   * di dalam dialog/kartu terang) tetap terang di kedua mode.
    */
   variant?: "light" | "dark";
   /**
@@ -87,10 +88,13 @@ export function DataTable<TData>({
   searchActions,
   searchValue,
   onSearchChange,
-  variant = "dark",
+  variant: variantProp,
   compact = false,
   onRowClick,
 }: DataTableProps<TData>) {
+  // Varian mengikuti tema aplikasi bila halaman tidak memilih eksplisit.
+  const { theme } = useTheme();
+  const variant = variantProp ?? (theme === "dark" ? "dark" : "light");
   const dark = variant === "dark";
   const [internalFilter, setInternalFilter] = useState("");
   // Pencarian terkontrol bila induk menyediakan nilai + handler.
@@ -181,11 +185,11 @@ export function DataTable<TData>({
             className={
               dark
                 ? "h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white [color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"
-                : "h-9 rounded-lg border border-ink-200 bg-white px-2 text-sm text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"
+                : "h-9 rounded-lg border border-ink-200 bg-[#ffffff] px-2 text-sm text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"
             }
           >
             {PAGE_SIZES.map((s) => (
-              <option key={s} value={s} className={dark ? "bg-ink-800 text-white" : undefined}>
+              <option key={s} value={s}>
                 {s}
               </option>
             ))}
@@ -201,7 +205,7 @@ export function DataTable<TData>({
               className={
                 dark
                   ? "rounded-xl border border-white/15 bg-white/[0.07]"
-                  : "rounded-xl border border-ink-200 bg-white"
+                  : "rounded-xl border border-ink-200 bg-[#ffffff]"
               }
             >
               <EmptyState title={emptyTitle} description={emptyDescription} dark={dark} />
@@ -213,7 +217,7 @@ export function DataTable<TData>({
                 className={
                   dark
                     ? "rounded-xl border border-white/15 bg-white/[0.07] p-4"
-                    : "rounded-xl border border-ink-200 bg-white p-4 shadow-card"
+                    : "rounded-xl border border-ink-200 bg-[#ffffff] p-4 shadow-card"
                 }
               >
                 {renderCard(row.original)}
@@ -238,7 +242,7 @@ export function DataTable<TData>({
                       className={cn(
                         compact && "h-9 px-2.5",
                         sticky && "sticky right-0 z-10",
-                        sticky && (dark ? "bg-ink-800" : "bg-white")
+                        sticky && (dark ? "bg-ink-800" : "bg-[#ffffff]")
                       )}
                     >
                       {h.isPlaceholder
@@ -273,7 +277,7 @@ export function DataTable<TData>({
                         className={cn(
                           compact && "px-2.5 py-2",
                           sticky && "sticky right-0 z-10",
-                          sticky && (dark ? "bg-ink-800" : "bg-white")
+                          sticky && (dark ? "bg-ink-800" : "bg-[#ffffff]")
                         )}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

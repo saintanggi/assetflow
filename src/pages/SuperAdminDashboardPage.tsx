@@ -253,7 +253,7 @@ export function SuperAdminDashboardPage() {
           </CardHeader>
           <CardContent>
             {audit.length === 0 ? (
-              <EmptyState dark title="Belum ada aktivitas" description="Audit log masih kosong." />
+              <EmptyState title="Belum ada aktivitas" description="Audit log masih kosong." />
             ) : (
               <ul className="divide-y divide-white/10">
                 {audit.map((row) => (
@@ -287,7 +287,7 @@ export function SuperAdminDashboardPage() {
           </CardHeader>
           <CardContent>
             {lowStock.length === 0 ? (
-              <EmptyState dark title="Stok aman" description="Tidak ada SKU di bawah stok minimum." />
+              <EmptyState title="Stok aman" description="Tidak ada SKU di bawah stok minimum." />
             ) : (
               <ul className="divide-y divide-white/10">
                 {lowStock.map((item) => (
@@ -329,7 +329,7 @@ export function SuperAdminDashboardPage() {
                 to={to}
                 className="flex items-center gap-3 rounded-xl border border-white/15 p-4 transition-colors hover:border-white/25 hover:bg-white/[0.09]"
               >
-                <div className="rounded-lg bg-white/10 p-2.5 text-ink-100">
+                <div className="rounded-lg bg-white/10 p-2.5 text-white">
                   <Icon className="h-5 w-5" />
                 </div>
                 <div>

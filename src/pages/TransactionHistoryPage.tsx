@@ -560,7 +560,7 @@ export function TransactionHistoryPage() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="w-full space-y-1.5 sm:max-w-xs">
-              <Label htmlFor="filter-type" className="text-ink-100">Tipe</Label>
+              <Label htmlFor="filter-type" className="text-white">Tipe</Label>
               <Select
                 id="filter-type"
                 placeholder="Semua tipe"
@@ -573,7 +573,7 @@ export function TransactionHistoryPage() {
               />
             </div>
             <div className="w-full space-y-1.5 sm:max-w-xs">
-              <Label htmlFor="filter-status" className="text-ink-100">Status</Label>
+              <Label htmlFor="filter-status" className="text-white">Status</Label>
               <Select
                 id="filter-status"
                 placeholder="Semua status"

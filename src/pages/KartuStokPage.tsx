@@ -349,7 +349,7 @@ export function KartuStokPage() {
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ks-date" className="text-ink-100">Tanggal</Label>
+                <Label htmlFor="ks-date" className="text-white">Tanggal</Label>
                 <Input
                   id="ks-date"
                   type="date"
@@ -361,7 +361,7 @@ export function KartuStokPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ks-ticket" className="text-ink-100">No. Tiket</Label>
+                <Label htmlFor="ks-ticket" className="text-white">No. Tiket</Label>
                 <Input
                   id="ks-ticket"
                   value={ticket}
@@ -372,7 +372,7 @@ export function KartuStokPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ks-warehouse" className="text-ink-100">Gudang</Label>
+                <Label htmlFor="ks-warehouse" className="text-white">Gudang</Label>
                 <Select
                   id="ks-warehouse"
                   options={warehouseOptions}
@@ -386,7 +386,7 @@ export function KartuStokPage() {
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label className="text-ink-100">Baris Kartu Stok</Label>
+                <Label className="text-white">Baris Kartu Stok</Label>
                 <Button type="button" variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={addRow}>
                   <Plus className="mr-1 h-4 w-4" /> Tambah Baris
                 </Button>
@@ -504,7 +504,7 @@ export function KartuStokPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="ks-notes" className="text-ink-100">Catatan tiket (opsional)</Label>
+              <Label htmlFor="ks-notes" className="text-white">Catatan tiket (opsional)</Label>
               <Textarea
                 id="ks-notes"
                 value={notes}

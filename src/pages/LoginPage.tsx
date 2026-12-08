@@ -129,7 +129,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-[calc(100vh-4rem)] overflow-hidden bg-ink-800 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
+    <div className="relative flex min-h-[calc(100vh-4rem)] overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
       {/* Orbs latar — sama seperti dashboard & katalog publik */}
       <div
         aria-hidden
@@ -217,7 +217,7 @@ export function LoginPage() {
               alt="Logo Inventory Warehouse"
               className="mb-3 h-12 w-12 rounded-xl shadow-soft lg:hidden"
             />
-            <CardTitle className="font-display text-2xl text-ink-800">Selamat datang kembali</CardTitle>
+            <CardTitle className="font-display text-2xl text-[#1F2937]">Selamat datang kembali</CardTitle>
             <CardDescription>
               Masuk untuk mengakses command center operasional.
             </CardDescription>
@@ -327,7 +327,7 @@ export function LoginPage() {
               ) : (
                 <Button
                   type="submit"
-                  className="h-12 w-full rounded-full bg-white text-base font-semibold text-info-700 shadow-soft ring-1 ring-info-500/30 transition-all duration-300 hover:bg-gradient-to-r hover:from-info-500 hover:to-info-600 hover:text-white hover:ring-info-600/40 focus-visible:ring-info-500"
+                  className="h-12 w-full rounded-full bg-[#ffffff] text-base font-semibold text-info-700 shadow-soft ring-1 ring-info-500/30 transition-all duration-300 hover:bg-gradient-to-r hover:from-info-500 hover:to-info-600 hover:text-[#ffffff] hover:ring-info-600/40 focus-visible:ring-info-500"
                   disabled={isSubmitting}
                 >
                   {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}

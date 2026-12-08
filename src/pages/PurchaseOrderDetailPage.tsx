@@ -351,7 +351,7 @@ export function PurchaseOrderDetailPage() {
                   <tr
                     key={it.id}
                     className={cn(
-                      "border-b border-white/10 text-ink-100 transition-colors last:border-0 hover:bg-white/5",
+                      "border-b border-white/10 text-white transition-colors last:border-0 hover:bg-white/5",
                       lastScannedId === it.id && "bg-ok-500/15"
                     )}
                   >

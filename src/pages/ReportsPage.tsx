@@ -430,7 +430,7 @@ export function ReportsPage() {
         {(tab === "kartu" || tab === "transaksi") && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-from" className="text-ink-100">Dari</Label>
+              <Label htmlFor="flt-from" className="text-white">Dari</Label>
               <Input
                 id="flt-from"
                 type="date"
@@ -440,7 +440,7 @@ export function ReportsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-to" className="text-ink-100">Sampai</Label>
+              <Label htmlFor="flt-to" className="text-white">Sampai</Label>
               <Input
                 id="flt-to"
                 type="date"
@@ -454,7 +454,7 @@ export function ReportsPage() {
         {(tab === "aset" || tab === "stok" || tab === "menipis") && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-cat" className="text-ink-100">Kategori</Label>
+              <Label htmlFor="flt-cat" className="text-white">Kategori</Label>
               <Select
                 id="flt-cat"
                 options={categories.map((c) => ({ value: c.id, label: c.name }))}
@@ -465,7 +465,7 @@ export function ReportsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-loc" className="text-ink-100">Lokasi</Label>
+              <Label htmlFor="flt-loc" className="text-white">Lokasi</Label>
               <Select
                 id="flt-loc"
                 options={locations.map((l) => ({
@@ -482,7 +482,7 @@ export function ReportsPage() {
         )}
         {tab === "aset" && (
           <div className="space-y-1.5">
-            <Label htmlFor="flt-status" className="text-ink-100">Status</Label>
+            <Label htmlFor="flt-status" className="text-white">Status</Label>
             <Select
               id="flt-status"
               options={Object.entries(ASSET_STATUS_LABELS).map(([v, l]) => ({
@@ -498,7 +498,7 @@ export function ReportsPage() {
         )}
         {tab === "transaksi" && (
           <div className="space-y-1.5">
-            <Label htmlFor="flt-tipe" className="text-ink-100">Tipe</Label>
+            <Label htmlFor="flt-tipe" className="text-white">Tipe</Label>
             <Select
               id="flt-tipe"
               options={Object.entries(TRANSACTION_TYPE_LABELS).map(([v, l]) => ({
@@ -514,7 +514,7 @@ export function ReportsPage() {
         )}
         {tab === "kartu" && (
           <div className="space-y-1.5 lg:col-span-2">
-            <Label htmlFor="flt-sku" className="text-ink-100">SKU Barang</Label>
+            <Label htmlFor="flt-sku" className="text-white">SKU Barang</Label>
             <Select
               id="flt-sku"
               options={items.map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` }))}

@@ -2,8 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* TEMA GELAP/TERANG (8 Des 2026) — nilai token "ikut tema" dari
+ * tailwind.config. Default = GELAP (tampilan sekarang, tidak berubah):
+ * putih = teks utama, shell = latar krom aplikasi (#1F2937).
+ * Mode terang membaliknya: teks utama jadi gelap, shell jadi putih.
+ * Nilai ditulis "R G B" agar modifier opacity Tailwind (/10, /15, …) tetap jalan.
+ * color-scheme ikut tema supaya kontrol native (select, scrollbar) menyesuaikan. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-white: 255 255 255;
+  --c-ink-300: 209 213 219;
+  --c-ink-400: 156 163 175;
+  --c-warn-100: 254 243 199;
+  --c-info-100: 219 234 254;
+  --c-ok-100: 220 252 231;
+  --c-brand-100: 254 226 226;
+  --c-brand-200: 254 202 202;
+  --c-shell: 31 41 55;
+}
+
+[data-theme="light"] {
   color-scheme: light;
+  --c-white: 31 41 55;
+  --c-ink-300: 107 114 128;
+  --c-ink-400: 107 114 128;
+  --c-warn-100: 180 83 9;
+  --c-info-100: 29 78 216;
+  --c-ok-100: 22 101 52;
+  --c-brand-100: 183 28 28;
+  --c-brand-200: 153 27 27;
+  --c-shell: 255 255 255;
 }
 
 body {

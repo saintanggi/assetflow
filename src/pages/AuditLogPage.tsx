@@ -349,7 +349,7 @@ export function AuditLogPage() {
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-2xl">
         <div className="space-y-1.5">
-          <Label htmlFor="flt-aksi" className="text-ink-100">Filter aksi</Label>
+          <Label htmlFor="flt-aksi" className="text-white">Filter aksi</Label>
           <Input
             id="flt-aksi"
             value={aksiFilter}
@@ -359,7 +359,7 @@ export function AuditLogPage() {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="flt-entitas" className="text-ink-100">Filter tipe entitas</Label>
+          <Label htmlFor="flt-entitas" className="text-white">Filter tipe entitas</Label>
           <Input
             id="flt-entitas"
             value={entitasFilter}

@@ -1476,7 +1476,7 @@ export function RequestDetailPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="rounded-lg border border-info-500/30 bg-info-500/10 px-3 py-2 text-xs text-ink-100">
+            <p className="rounded-lg border border-info-500/30 bg-info-500/10 px-3 py-2 text-xs text-white">
               Stok dipotong otomatis dari lokasi sesuai <b>Status Asset</b> tiap baris
               (ASSET BARU → STOK-BARU, RETUR → STOK-RETUR, UNREADY → STOK-UNREADY).
               Tidak perlu memilih lokasi manual.

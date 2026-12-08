@@ -157,7 +157,7 @@ export function BarcodeScanner({
             <select
               value={cameraId}
               onChange={(e) => setCameraId(e.target.value)}
-              className="h-11 w-full rounded-lg border border-ink-200 bg-white px-3 text-sm text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30"
+              className="h-11 w-full rounded-lg border border-ink-200 bg-[#ffffff] px-3 text-sm text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30"
               aria-label="Pilih kamera"
             >
               {cameras.map((c) => (

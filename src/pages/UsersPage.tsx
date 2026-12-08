@@ -246,8 +246,8 @@ export function UsersPage() {
                   value={roleName}
                   onChange={(e) => void handleRoleChange(r, e.target.value)}
                 >
-                  <option value="admin" className="bg-ink-800 text-white">Admin</option>
-                  <option value="super_admin" disabled={!isSuperAdmin} className="bg-ink-800 text-white">
+                  <option value="admin">Admin</option>
+                  <option value="super_admin" disabled={!isSuperAdmin}>
                     Super Admin
                   </option>
                 </select>
@@ -375,7 +375,7 @@ export function UsersPage() {
                     }
                   />
                   <span>
-                    <span className="block font-mono text-xs font-semibold text-ink-800">
+                    <span className="block font-mono text-xs font-semibold text-[#1F2937]">
                       {p.code}
                     </span>
                     <span className="block text-xs text-ink-500">{p.description}</span>

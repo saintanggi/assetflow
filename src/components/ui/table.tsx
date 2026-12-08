@@ -1,20 +1,30 @@
 import { forwardRef } from "react";
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
+import { useTheme } from "../../context/ThemeContext";
 
 export interface TableDarkProps {
-  /** Varian kaca gelap (halaman bertema gelap) — default tetap terang. */
+  /** Varian kaca gelap — bila tidak diisi, mengikuti tema aplikasi
+   *  (gelap di mode gelap, terang di mode terang). */
   dark?: boolean;
+}
+
+/** Pakai tema aplikasi bila prop dark tidak diisi eksplisit. */
+function useDarkProp(dark?: boolean) {
+  const { theme } = useTheme();
+  return dark ?? theme === "dark";
 }
 
 export const Table = forwardRef<
   HTMLTableElement,
   HTMLAttributes<HTMLTableElement> & TableDarkProps
->(({ className, dark, ...props }, ref) => (
+>(({ className, dark: darkProp, ...props }, ref) => {
+  const dark = useDarkProp(darkProp);
+  return (
   <div
     className={cn(
       "w-full overflow-x-auto rounded-xl border",
-      dark ? "border-white/15 bg-white/[0.07]" : "border-ink-200 bg-white"
+      dark ? "border-white/15 bg-white/[0.07]" : "border-ink-200 bg-[#ffffff]"
     )}
   >
     <table
@@ -23,14 +33,16 @@ export const Table = forwardRef<
       {...props}
     />
   </div>
-));
+  );
+});
 Table.displayName = "Table";
 
 export function TableHeader({
   className,
-  dark,
+  dark: darkProp,
   ...props
 }: HTMLAttributes<HTMLTableSectionElement> & TableDarkProps) {
+  const dark = useDarkProp(darkProp);
   return (
     <thead className={cn(dark ? "bg-white/5" : "bg-ink-50", className)} {...props} />
   );
@@ -48,15 +60,16 @@ export function TableFooter({ className, ...props }: HTMLAttributes<HTMLTableSec
 
 export function TableRow({
   className,
-  dark,
+  dark: darkProp,
   ...props
 }: HTMLAttributes<HTMLTableRowElement> & TableDarkProps) {
+  const dark = useDarkProp(darkProp);
   return (
     <tr
       className={cn(
         "border-b transition-colors",
         dark
-          ? "border-white/10 text-ink-100 hover:bg-white/5"
+          ? "border-white/10 text-white hover:bg-white/5"
           : "border-ink-200 text-ink-700 hover:bg-brand-50/40",
         className
       )}
@@ -67,9 +80,10 @@ export function TableRow({
 
 export function TableHead({
   className,
-  dark,
+  dark: darkProp,
   ...props
 }: ThHTMLAttributes<HTMLTableCellElement> & TableDarkProps) {
+  const dark = useDarkProp(darkProp);
   return (
     <th
       className={cn(

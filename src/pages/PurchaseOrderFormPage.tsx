@@ -248,7 +248,7 @@ export function PurchaseOrderFormPage() {
                     onChange={(e) => onQueryChange(l.key, e.target.value)}
                   />
                   {l.results.length > 0 && (
-                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-white/15 bg-ink-800 shadow-lg">
+                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-white/15 bg-shell shadow-lg">
                       {l.results.map((r) => (
                         <button
                           key={r.id}

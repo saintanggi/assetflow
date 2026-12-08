@@ -696,7 +696,7 @@ export function LiveStockPage() {
                   <ChevronDown className="ml-2 h-4 w-4" />
                 </Button>
                 {downloadOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-white/15 bg-ink-800 shadow-[0_8px_32px_rgba(2,6,23,0.5)]">
+                  <div className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-white/15 bg-shell shadow-[0_8px_32px_rgba(2,6,23,0.5)]">
                     <button
                       type="button"
                       className="block w-full px-4 py-2.5 text-left text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"

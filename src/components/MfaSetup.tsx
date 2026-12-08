@@ -134,11 +134,11 @@ export function MfaSetup() {
         </p>
         <div className="flex flex-wrap items-start gap-4">
           {/* eslint-disable-next-line jsx-a11y/img-redundant-alt */}
-          <img src={qrCode} alt="QR kode MFA" className="h-40 w-40 rounded-lg border border-ink-200 bg-white p-1" />
+          <img src={qrCode} alt="QR kode MFA" className="h-40 w-40 rounded-lg border border-ink-200 bg-[#ffffff] p-1" />
           <div className="min-w-48 flex-1 space-y-2">
             {secret && (
               <div>
-                <Label className="text-ink-100">Kode rahasia (kalau tidak bisa scan)</Label>
+                <Label className="text-white">Kode rahasia (kalau tidak bisa scan)</Label>
                 <Input
                   readOnly
                   value={secret}
@@ -147,7 +147,7 @@ export function MfaSetup() {
               </div>
             )}
             <div>
-              <Label className="text-ink-100">Kode 6 digit dari authenticator</Label>
+              <Label className="text-white">Kode 6 digit dari authenticator</Label>
               <Input
                 inputMode="numeric"
                 maxLength={6}

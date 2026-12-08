@@ -43,9 +43,12 @@ import {
   Inbox,
   Hourglass,
   FileUp,
+  Moon,
+  Sun,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { supabase } from "../lib/supabase";
 import {
   isNavSoundEnabled,
@@ -177,7 +180,7 @@ function NavEntry({
           type="button"
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-200 transition-colors hover:bg-white/10 hover:text-white",
+            "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-300 transition-colors hover:bg-white/10 hover:text-white",
             collapsed && "justify-center px-2"
           )}
           title={collapsed ? item.label : undefined}
@@ -217,7 +220,7 @@ function NavEntry({
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-200 transition-colors hover:bg-white/10 hover:text-white",
+          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-300 transition-colors hover:bg-white/10 hover:text-white",
           isActive && "bg-brand-600/25 text-white hover:bg-brand-600/25 hover:text-white",
           collapsed && "justify-center px-2"
         )
@@ -232,7 +235,7 @@ function NavEntry({
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
           {!collapsed && badgeCount !== undefined && badgeCount > 0 && (
-            <span className="tnum rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">
+            <span className="tnum rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-[#ffffff]">
               {badgeCount > 99 ? "99+" : badgeCount}
             </span>
           )}
@@ -366,7 +369,7 @@ function SidebarContent({
         <Button
           variant="ghost"
           size="sm"
-          className="w-full justify-start text-ink-200 hover:bg-white/10 hover:text-white"
+          className="w-full justify-start text-ink-300 hover:bg-white/10 hover:text-white"
           onClick={async () => {
             await signOut();
             navigate("/login");
@@ -507,7 +510,7 @@ function BottomNav({
   return (
     <nav
       aria-label="Menu utama"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-ink-800/85 backdrop-blur-xl lg:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-shell/85 backdrop-blur-xl lg:hidden print:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="flex">
@@ -526,7 +529,7 @@ function BottomNav({
               <span className="relative">
                 <item.icon className="h-5 w-5" />
                 {item.badge !== undefined && item.badge > 0 && (
-                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold leading-none text-white">
+                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold leading-none text-[#ffffff]">
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 )}
@@ -544,6 +547,7 @@ function BottomNav({
 }
 
 export function AppLayout(): ReactNode {
+  const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -691,14 +695,14 @@ export function AppLayout(): ReactNode {
   const totalNotif = queueCounts.diajukan + queueCounts.aktif + queueCounts.sisa + queueCounts.lowStock;
 
   return (
-    <div className="relative flex min-h-screen overflow-x-clip bg-ink-800 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
+    <div className="relative flex min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
       {/* Cahaya latar kaca (oranye + biru), diam di belakang seluruh aplikasi */}
       <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl" />
       <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl" />
       {/* Sidebar desktop */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-screen shrink-0 border-r border-white/10 bg-ink-800/60 backdrop-blur-xl transition-all duration-200 lg:block print:hidden",
+          "sticky top-0 hidden h-screen shrink-0 border-r border-white/10 bg-shell/60 backdrop-blur-xl transition-all duration-200 lg:block print:hidden",
           collapsed ? "w-[76px]" : "w-[252px]"
         )}
       >
@@ -709,7 +713,7 @@ export function AppLayout(): ReactNode {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden print:hidden">
           <div className="absolute inset-0 bg-ink-800/60 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-[272px] border-r border-white/10 bg-ink-800/95 backdrop-blur-xl shadow-pop">
+          <aside className="absolute left-0 top-0 h-full w-[272px] border-r border-white/10 bg-shell/95 backdrop-blur-xl shadow-pop">
             <button
               type="button"
               aria-label="Tutup menu"
@@ -728,11 +732,11 @@ export function AppLayout(): ReactNode {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-white/10 bg-ink-800/70 backdrop-blur-xl px-4 md:px-6 print:hidden">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-white/10 bg-shell/70 backdrop-blur-xl px-4 md:px-6 print:hidden">
           <button
             type="button"
             aria-label="Menu"
-            className="rounded-lg p-2 text-ink-200 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+            className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="h-5 w-5" />
@@ -786,6 +790,16 @@ export function AppLayout(): ReactNode {
             >
               {soundOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
             </button>
+            <button
+              type="button"
+              aria-label={theme === "dark" ? "Ganti ke mode terang" : "Ganti ke mode gelap"}
+              aria-pressed={theme === "light"}
+              title={theme === "dark" ? "Mode terang" : "Mode gelap"}
+              onClick={toggleTheme}
+              className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            </button>
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
@@ -799,7 +813,7 @@ export function AppLayout(): ReactNode {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-white/15 bg-ink-800/95 p-3 shadow-pop backdrop-blur-xl">
+                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-white/15 bg-shell/95 p-3 shadow-pop backdrop-blur-xl">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-ink-300">
                       Antrean Operasional
@@ -866,7 +880,7 @@ export function AppLayout(): ReactNode {
                 aria-expanded={accountOpen}
                 className="flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-2 transition-colors hover:bg-white/10"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-[#ffffff]">
                   {(displayName ?? "?").charAt(0).toUpperCase()}
                 </span>
                 <span className="hidden text-left sm:block">
@@ -878,7 +892,7 @@ export function AppLayout(): ReactNode {
                 <ChevronDown className={cn("hidden h-4 w-4 text-ink-300 transition-transform sm:block", accountOpen && "rotate-180")} />
               </button>
               {accountOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-white/15 bg-ink-800/95 p-1.5 shadow-pop backdrop-blur-xl">
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-white/15 bg-shell/95 p-1.5 shadow-pop backdrop-blur-xl">
                   <div className="border-b border-white/10 px-3 py-2">
                     <p className="truncate text-sm font-medium text-white">{displayName}</p>
                     <p className="truncate text-xs text-ink-300">{user?.email}</p>
@@ -887,7 +901,7 @@ export function AppLayout(): ReactNode {
                     <Link
                       to="/pengaturan"
                       onClick={() => setAccountOpen(false)}
-                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-200 transition-colors hover:bg-white/10"
+                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-300 transition-colors hover:bg-white/10"
                     >
                       <Settings className="h-4 w-4 text-ink-300" /> Pengaturan
                     </Link>

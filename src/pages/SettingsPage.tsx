@@ -196,7 +196,7 @@ export function SettingsPage() {
         <CardContent>
           <div className="grid max-w-md gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="pw-baru" className="text-ink-100">Kata sandi baru</Label>
+              <Label htmlFor="pw-baru" className="text-white">Kata sandi baru</Label>
               <Input
                 id="pw-baru"
                 type="password"
@@ -208,7 +208,7 @@ export function SettingsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pw-konfirmasi" className="text-ink-100">Konfirmasi kata sandi baru</Label>
+              <Label htmlFor="pw-konfirmasi" className="text-white">Konfirmasi kata sandi baru</Label>
               <Input
                 id="pw-konfirmasi"
                 type="password"

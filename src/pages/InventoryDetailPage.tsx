@@ -339,17 +339,17 @@ export function InventoryDetailPage() {
               description="Barang ini belum memiliki stok di lokasi mana pun."
             />
           ) : (
-            <Table dark>
-              <TableHeader dark>
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableHead dark>Lokasi</TableHead>
-                  <TableHead dark>Gudang</TableHead>
-                  <TableHead dark className="text-right">Qty</TableHead>
+                  <TableHead>Lokasi</TableHead>
+                  <TableHead>Gudang</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {balances.map((b) => (
-                  <TableRow dark key={b.location_id}>
+                  <TableRow key={b.location_id}>
                     <TableCell>{b.locations?.name ?? "—"}</TableCell>
                     <TableCell>{b.locations?.warehouses?.name ?? "—"}</TableCell>
                     <TableCell className="text-right font-medium">
@@ -357,7 +357,7 @@ export function InventoryDetailPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-                <TableRow dark className="font-semibold">
+                <TableRow className="font-semibold">
                   <TableCell colSpan={2}>Total</TableCell>
                   <TableCell className="text-right">{formatQty(totalStock)}</TableCell>
                 </TableRow>
@@ -379,19 +379,19 @@ export function InventoryDetailPage() {
               description="Belum ada transaksi yang menyentuh barang ini."
             />
           ) : (
-            <Table dark>
-              <TableHeader dark>
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableHead dark>Waktu</TableHead>
-                  <TableHead dark>No. Dokumen</TableHead>
-                  <TableHead dark>Jenis</TableHead>
-                  <TableHead dark className="text-right">Perubahan</TableHead>
-                  <TableHead dark className="text-right">Stok Akhir</TableHead>
+                  <TableHead>Waktu</TableHead>
+                  <TableHead>No. Dokumen</TableHead>
+                  <TableHead>Jenis</TableHead>
+                  <TableHead className="text-right">Perubahan</TableHead>
+                  <TableHead className="text-right">Stok Akhir</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {ledger.map((l) => (
-                  <TableRow dark key={l.id}>
+                  <TableRow key={l.id}>
                     <TableCell className="whitespace-nowrap">
                       {formatDateTime(l.created_at)}
                     </TableCell>
@@ -527,7 +527,7 @@ export function InventoryDetailPage() {
               checked={form.is_active}
               onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
             />
-            <span className="text-sm text-ink-800">Aktif</span>
+            <span className="text-sm text-[#1F2937]">Aktif</span>
           </label>
         </div>
         <DialogFooter>

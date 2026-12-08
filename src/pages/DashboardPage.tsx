@@ -204,7 +204,7 @@ function StatTile({
       className={cn("animate-glass-in relative overflow-hidden", to && "h-full")}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#ffffff]/50 to-transparent" />
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div>
@@ -669,7 +669,7 @@ export function DashboardPage() {
               </CardTitle>
               <p className="mt-0.5 text-xs text-ink-300">14 hari terakhir</p>
             </div>
-            <span className="tnum rounded-md border border-white/15 bg-white/10 px-2 py-1 font-mono text-xs text-ink-200">
+            <span className="tnum rounded-md border border-white/15 bg-white/10 px-2 py-1 font-mono text-xs text-ink-300">
               {data.tx14.reduce((s, d) => s + d.count, 0)} dokumen
             </span>
           </CardHeader>
@@ -830,7 +830,7 @@ export function DashboardPage() {
             <div className="mt-2 space-y-1.5">
               {data.byStatus.map((s) => (
                 <div key={s.status} className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 text-ink-200">
+                  <span className="flex items-center gap-2 text-ink-300">
                     <span
                       className="h-2.5 w-2.5 rounded-full"
                       style={{ background: STATUS_COLORS[s.status] }}

@@ -12,7 +12,7 @@ interface StatCardProps {
 
 /** Aksen ikon — versi kaca gelap (dipakai di dashboard super admin yang bertema gelap). */
 const accentBg: Record<NonNullable<StatCardProps["accent"]>, string> = {
-  neutral: "bg-white/10 text-ink-100 ring-1 ring-inset ring-white/15",
+  neutral: "bg-white/10 text-white ring-1 ring-inset ring-white/15",
   navy: "bg-info-500/15 text-info-100 ring-1 ring-inset ring-info-500/25",
   blue: "bg-info-500/15 text-info-100 ring-1 ring-inset ring-info-500/25",
   green: "bg-ok-500/15 text-ok-100 ring-1 ring-inset ring-ok-500/25",

@@ -1186,7 +1186,7 @@ export function RequestUploadPage() {
                         className="rounded-md border border-white/15 bg-white/10 px-2 py-1 text-xs text-white [color-scheme:dark]"
                       >
                         {sheetOptions.map((sh) => (
-                          <option key={sh.name} value={sh.name} className="bg-ink-800 text-white">
+                          <option key={sh.name} value={sh.name}>
                             {sh.name} — {sh.count} baris
                           </option>
                         ))}
@@ -1488,7 +1488,7 @@ export function RequestUploadPage() {
                 {/* Rincian qty per barang — dipakai untuk mengecek qty sudah sama dengan file */}
                 <div className="max-h-72 overflow-auto rounded-md border border-white/15">
                   <table className="w-full text-xs">
-                    <thead className="sticky top-0 border-b border-white/15 bg-ink-800 text-left text-xs font-semibold uppercase tracking-wide text-ink-300 backdrop-blur">
+                    <thead className="sticky top-0 border-b border-white/15 bg-shell text-left text-xs font-semibold uppercase tracking-wide text-ink-300 backdrop-blur">
                       <tr>
                         <th className="px-2 py-1.5 font-medium">Nama barang</th>
                         <th className="px-2 py-1.5 font-medium">Status asset</th>

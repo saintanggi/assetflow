@@ -547,7 +547,7 @@ export function PendingPartialPage() {
             />
             {gantiSearching && <p className="text-xs text-ink-500">Mencari…</p>}
             {gantiResults.length > 0 && !gantiItem && (
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-ink-200 bg-white">
+              <div className="max-h-48 overflow-y-auto rounded-lg border border-ink-200 bg-[#ffffff]">
                 {gantiResults.map((r) => (
                   <button
                     key={r.id}
@@ -567,7 +567,7 @@ export function PendingPartialPage() {
             )}
             {gantiItem && (
               <p className="text-xs text-ink-500">
-                Diganti jadi: <b className="text-ink-800">{gantiItem.name}</b>{" "}
+                Diganti jadi: <b className="text-[#1F2937]">{gantiItem.name}</b>{" "}
                 <span className="font-mono">({gantiItem.sku})</span>
               </p>
             )}

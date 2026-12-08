@@ -58,7 +58,7 @@ const MOVEMENT_BADGE_CLASS: Record<MovementClass, string> = {
   fast: "border-danger-400/40 bg-danger-500/20 text-danger-200",
   medium: "border-warn-400/40 bg-warn-500/20 text-warn-200",
   slow: "border-brand-400/40 bg-brand-500/20 text-brand-200",
-  never: "border-white/20 bg-white/10 text-ink-200",
+  never: "border-white/20 bg-white/10 text-ink-300",
 };
 
 interface RpcEmptyStockRow {
@@ -455,8 +455,8 @@ export function EmptyStockPage() {
                   className={cn(
                     "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
                     scope === sc
-                      ? "bg-brand-600 text-white"
-                      : "border border-white/15 bg-white/5 text-ink-200 hover:bg-white/10 hover:text-white"
+                      ? "bg-brand-600 text-[#ffffff]"
+                      : "border border-white/15 bg-white/5 text-ink-300 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {sc === "total"
@@ -500,8 +500,8 @@ export function EmptyStockPage() {
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-medium transition-colors",
                     movement === mv
-                      ? "bg-white text-ink-900"
-                      : "border border-white/15 bg-white/5 text-ink-200 hover:bg-white/10 hover:text-white"
+                      ? "bg-[#ffffff] text-ink-900"
+                      : "border border-white/15 bg-white/5 text-ink-300 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {mv === "all" ? "Semua Pergerakan" : MOVEMENT_SHORT_LABELS[mv]}
@@ -527,7 +527,7 @@ export function EmptyStockPage() {
             atau ≥ 10 unit · <span className="text-warn-200 font-medium">Sedang</span> = keluar 1–2x
             · <span className="text-brand-200 font-medium">Slow Moving</span> = tidak keluar dalam{" "}
             {days} hari (pernah keluar sebelumnya) ·{" "}
-            <span className="text-ink-200 font-medium">Belum Pernah</span> = belum pernah tercatat
+            <span className="text-ink-300 font-medium">Belum Pernah</span> = belum pernah tercatat
             keluar.
           </p>
         </CardContent>
@@ -562,7 +562,7 @@ export function EmptyStockPage() {
                     {MOVEMENT_SHORT_LABELS[r.movementClass]}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-200">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-300">
                   <span>
                     Baru: <b className="tnum text-danger-300">{fmt(r.qtyBaru)}</b>
                   </span>

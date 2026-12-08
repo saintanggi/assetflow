@@ -72,7 +72,7 @@ export function RequestAddItemDialog({
           />
           {addSearching && <p className="text-xs text-ink-500">Mencari…</p>}
           {addResults.length > 0 && !addItem && (
-            <div className="max-h-48 overflow-y-auto rounded-lg border border-ink-200 bg-white">
+            <div className="max-h-48 overflow-y-auto rounded-lg border border-ink-200 bg-[#ffffff]">
               {addResults.map((r) => (
                 <button
                   key={r.id}
@@ -88,7 +88,7 @@ export function RequestAddItemDialog({
           )}
           {addItem && (
             <p className="text-xs text-ink-500">
-              Terpilih: <b className="text-ink-800">{addItem.name}</b>{" "}
+              Terpilih: <b className="text-[#1F2937]">{addItem.name}</b>{" "}
               <span className="font-mono">({addItem.sku})</span>
             </p>
           )}

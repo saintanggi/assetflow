@@ -101,7 +101,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-ink-800 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)] px-4 py-12">
+    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)] px-4 py-12">
       {/* Orbs latar — sama seperti dashboard & halaman login */}
       <div
         aria-hidden
@@ -116,7 +116,7 @@ export function ResetPasswordPage() {
           <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 shadow-soft">
             <KeyRound className="h-5 w-5 text-white" />
           </div>
-          <CardTitle className="font-display text-2xl text-ink-800">Atur kata sandi baru</CardTitle>
+          <CardTitle className="font-display text-2xl text-[#1F2937]">Atur kata sandi baru</CardTitle>
           <CardDescription>
             Masukkan kata sandi baru untuk akun Anda.
           </CardDescription>
@@ -132,7 +132,7 @@ export function ResetPasswordPage() {
               <div className="rounded-full bg-brand-50 p-4 ring-1 ring-brand-600/20">
                 <CheckCircle2 className="h-8 w-8 text-brand-700" />
               </div>
-              <h3 className="mt-4 text-base font-semibold text-ink-800">
+              <h3 className="mt-4 text-base font-semibold text-[#1F2937]">
                 Kata sandi berhasil diperbarui
               </h3>
               <p className="mt-2 text-sm text-ink-500">
@@ -150,7 +150,7 @@ export function ResetPasswordPage() {
               <div className="rounded-full bg-warn-50 p-4 ring-1 ring-warn-100">
                 <Link2Off className="h-8 w-8 text-warn-600" />
               </div>
-              <h3 className="mt-4 text-base font-semibold text-ink-800">
+              <h3 className="mt-4 text-base font-semibold text-[#1F2937]">
                 Tautan tidak valid atau kedaluwarsa
               </h3>
               <p className="mt-2 text-sm text-ink-500">
@@ -159,7 +159,7 @@ export function ResetPasswordPage() {
               </p>
               <Link
                 to="/lupa-password"
-                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-soft transition-all hover:bg-brand-700"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
               >
                 Minta tautan baru
               </Link>

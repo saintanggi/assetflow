@@ -7,11 +7,11 @@ type Size = "default" | "sm" | "lg" | "icon";
 
 const variantClasses: Record<Variant, string> = {
   default:
-    "bg-brand-600 text-white font-semibold shadow-soft hover:bg-brand-700 active:bg-brand-800",
-  destructive: "bg-brand-600 text-white font-semibold shadow-soft hover:bg-brand-700 active:bg-brand-800",
-  outline: "border border-ink-200 bg-white text-ink-800 hover:bg-ink-50 hover:border-ink-300",
-  secondary: "bg-ink-100 text-ink-800 hover:bg-ink-200",
-  ghost: "text-ink-600 hover:bg-ink-100 hover:text-ink-800",
+    "bg-brand-600 text-[#ffffff] font-semibold shadow-soft hover:bg-brand-700 active:bg-brand-800",
+  destructive: "bg-brand-600 text-[#ffffff] font-semibold shadow-soft hover:bg-brand-700 active:bg-brand-800",
+  outline: "border border-ink-200 bg-[#ffffff] text-[#1F2937] hover:bg-ink-50 hover:border-ink-300",
+  secondary: "bg-ink-100 text-[#1F2937] hover:bg-ink-200",
+  ghost: "text-ink-600 hover:bg-ink-100 hover:text-[#1F2937]",
   link: "text-brand-600 underline-offset-4 hover:underline",
 };
 
@@ -34,7 +34,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       type={type}
       className={cn(
         "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-200 active:scale-[0.98]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-[#ffffff]",
         "disabled:pointer-events-none disabled:opacity-50",
         variantClasses[variant],
         sizeClasses[size],

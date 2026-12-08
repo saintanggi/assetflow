@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
+import { useTheme } from "../context/ThemeContext";
 
 interface EmptyStateProps {
   icon?: LucideIcon;
@@ -16,8 +17,11 @@ export function EmptyState({
   title,
   description,
   action,
-  dark = false,
+  dark: darkProp,
 }: EmptyStateProps) {
+  // Bila tidak diisi, ikuti tema aplikasi (gelap di mode gelap).
+  const { theme } = useTheme();
+  const dark = darkProp ?? theme === "dark";
   return (
     <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
       <div
@@ -33,7 +37,7 @@ export function EmptyState({
         className={
           dark
             ? "mt-2 font-display text-base font-semibold text-white"
-            : "mt-2 font-display text-base font-semibold text-ink-800"
+            : "mt-2 font-display text-base font-semibold text-[#1F2937]"
         }
       >
         {title}

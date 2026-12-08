@@ -372,21 +372,21 @@ export function AssetDetailPage() {
               description="Aset ini belum pernah dipindahkan."
             />
           ) : (
-            <Table dark>
-              <TableHeader dark>
-                <TableRow dark>
-                  <TableHead dark>Waktu</TableHead>
-                  <TableHead dark>Dari Lokasi</TableHead>
-                  <TableHead dark>Ke Lokasi</TableHead>
-                  <TableHead dark>Dari Status</TableHead>
-                  <TableHead dark>Ke Status</TableHead>
-                  <TableHead dark>Oleh</TableHead>
-                  <TableHead dark>Catatan</TableHead>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Waktu</TableHead>
+                  <TableHead>Dari Lokasi</TableHead>
+                  <TableHead>Ke Lokasi</TableHead>
+                  <TableHead>Dari Status</TableHead>
+                  <TableHead>Ke Status</TableHead>
+                  <TableHead>Oleh</TableHead>
+                  <TableHead>Catatan</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {movements.map((m) => (
-                  <TableRow dark key={m.id}>
+                  <TableRow key={m.id}>
                     <TableCell className="whitespace-nowrap">
                       {formatDateTime(m.created_at)}
                     </TableCell>

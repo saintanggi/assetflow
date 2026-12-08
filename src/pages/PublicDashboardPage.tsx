@@ -96,7 +96,7 @@ export function PublicDashboardPage() {
   }, [debouncedQ, kategori]);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-ink-800 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
+    <div className="relative min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
       {/* Cahaya latar kaca (oranye + biru) */}
       <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl" />
       <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl" />
@@ -144,6 +144,7 @@ export function PublicDashboardPage() {
         <Card>
           <CardContent>
             <EmptyState
+              dark={false}
               icon={PackageSearch}
               title="Tidak ada aset ditemukan"
               description="Coba ubah kata kunci pencarian atau filter kategori."
@@ -173,7 +174,7 @@ export function PublicDashboardPage() {
                 )}
               </div>
               <CardContent className="space-y-2 p-4">
-                <h3 className="line-clamp-1 font-semibold text-ink-800">{asset.name}</h3>
+                <h3 className="line-clamp-1 font-semibold text-[#1F2937]">{asset.name}</h3>
                 <p className="line-clamp-1 text-sm text-ink-500">
                   {asset.category ?? "Tanpa kategori"}
                   {[asset.brand, asset.model].filter(Boolean).length > 0 &&
@@ -204,7 +205,7 @@ export function PublicDashboardPage() {
                   </div>
                   <div className="flex items-center justify-between border-t border-ink-100 pt-1">
                     <span className="font-medium text-ink-700">Total Stok</span>
-                    <b className="text-ink-800">
+                    <b className="text-[#1F2937]">
                       {Number(asset.total_stock).toLocaleString("id-ID")}
                     </b>
                   </div>

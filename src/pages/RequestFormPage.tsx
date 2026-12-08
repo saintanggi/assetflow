@@ -366,7 +366,7 @@ export function RequestFormPage() {
                   );
                 })()}
                 {r.open && r.results.length > 0 && (
-                  <div className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-white/15 bg-ink-800 shadow-xl">
+                  <div className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-white/15 bg-shell shadow-xl">
                     {r.results.map((it) => (
                       <button
                         key={it.id}

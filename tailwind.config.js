@@ -4,13 +4,26 @@ export default {
   theme: {
     extend: {
       colors: {
+        // TEMA GELAP/TERANG (8 Des 2026) — token bertanda "ikut tema" nilainya
+        // berupa CSS variable; nilainya didefinisikan di src/index.css untuk
+        // :root/[data-theme="dark"] (gelap, tampilan sekarang) dan
+        // [data-theme="light"] (terang). Class di komponen TIDAK berubah —
+        // yang berubah hanya nilai warnanya. Token TANPA variable (mis.
+        // ink-100/200/500/800, brand-50/600, ok/warn/info-50/500/600/700)
+        // sengaja TIDAK ikut tema: dipakai untuk permukaan terang literal
+        // (input, dialog, kartu terang, badge) yang harus tetap terang di
+        // kedua mode. Kalau menambah permukaan terang baru, pakai nilai
+        // literal (mis. bg-[#ffffff]) BUKAN token yang ikut tema.
+        // "shell" = latar krom aplikasi (halaman, sidebar, header, dropdown).
+        white: "rgb(var(--c-white) / <alpha-value>)",
+        shell: "rgb(var(--c-shell) / <alpha-value>)",
         // Neutral surfaces — putih dominan, latar kerja abu-abu sangat muda
         ink: {
           50: "#F7F8FA", // main background (area kerja)
           100: "#F3F4F6", // subtle fill / hover
           200: "#E5E7EB", // border
-          300: "#D1D5DB", // border kuat / disabled
-          400: "#9CA3AF", // muted text
+          300: "rgb(var(--c-ink-300) / <alpha-value>)", // ikut tema: teks redup
+          400: "rgb(var(--c-ink-400) / <alpha-value>)", // ikut tema: teks redup
           500: "#6B7280", // secondary text
           600: "#4B5563",
           700: "#374151",
@@ -21,8 +34,8 @@ export default {
         // Identitas merek: merah (primer, menu aktif, aksen)
         brand: {
           50: "#FEF2F2", // light red background
-          100: "#FEE2E2",
-          200: "#FECACA",
+          100: "rgb(var(--c-brand-100) / <alpha-value>)", // ikut tema: teks terang
+          200: "rgb(var(--c-brand-200) / <alpha-value>)", // ikut tema: teks terang
           300: "#FCA5A5",
           400: "#F87171",
           500: "#DC2626", // error
@@ -34,21 +47,21 @@ export default {
         // Warna status fungsional (hanya untuk makna, bukan dekorasi)
         ok: {
           50: "#F0FDF4",
-          100: "#DCFCE7",
+          100: "rgb(var(--c-ok-100) / <alpha-value>)", // ikut tema: teks terang
           500: "#16A34A",
           600: "#15803D",
           700: "#166534",
         },
         warn: {
           50: "#FFFBEB",
-          100: "#FEF3C7",
+          100: "rgb(var(--c-warn-100) / <alpha-value>)", // ikut tema: teks terang
           500: "#F59E0B",
           600: "#D97706",
           700: "#B45309",
         },
         info: {
           50: "#EFF6FF",
-          100: "#DBEAFE",
+          100: "rgb(var(--c-info-100) / <alpha-value>)", // ikut tema: teks terang
           500: "#3B82F6",
           600: "#2563EB",
           700: "#1D4ED8",

@@ -545,7 +545,7 @@ export function TransactionForm({
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="trx-date" className="text-ink-100">Tanggal</Label>
+          <Label htmlFor="trx-date" className="text-white">Tanggal</Label>
           <Input
             id="trx-date"
             type="date"
@@ -557,7 +557,7 @@ export function TransactionForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="trx-ref" className="text-ink-100">Referensi (opsional)</Label>
+          <Label htmlFor="trx-ref" className="text-white">Referensi (opsional)</Label>
           <Input
             id="trx-ref"
             value={reference}
@@ -569,7 +569,7 @@ export function TransactionForm({
         </div>
         {needSource && !isKeluar && (
           <div className="space-y-1.5">
-            <Label htmlFor="trx-source" className="text-ink-100">Lokasi Asal</Label>
+            <Label htmlFor="trx-source" className="text-white">Lokasi Asal</Label>
             <Select
               id="trx-source"
               options={locationOptions}
@@ -582,7 +582,7 @@ export function TransactionForm({
         )}
         {needDest && !isMasuk && (
           <div className="space-y-1.5">
-            <Label htmlFor="trx-dest" className="text-ink-100">Lokasi Tujuan</Label>
+            <Label htmlFor="trx-dest" className="text-white">Lokasi Tujuan</Label>
             <Select
               id="trx-dest"
               options={locationOptions}
@@ -596,7 +596,7 @@ export function TransactionForm({
         {usesJenisStok && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor="trx-jenis" className="text-ink-100">Jenis Stok</Label>
+              <Label htmlFor="trx-jenis" className="text-white">Jenis Stok</Label>
               <Select
                 id="trx-jenis"
                 options={[...JENIS_STOK_OPTIONS]}
@@ -612,7 +612,7 @@ export function TransactionForm({
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="trx-gerai" className="text-ink-100">Gerai (opsional)</Label>
+              <Label htmlFor="trx-gerai" className="text-white">Gerai (opsional)</Label>
               <Input
                 id="trx-gerai"
                 list="trx-gerai-list"
@@ -629,7 +629,7 @@ export function TransactionForm({
               </datalist>
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="trx-sj-photo" className="text-ink-100">
+              <Label htmlFor="trx-sj-photo" className="text-white">
                 {isMasuk
                   ? "Foto Surat Jalan / No PO (wajib, minimal 1)"
                   : "Foto Surat Jalan (wajib, minimal 1)"}
@@ -646,7 +646,7 @@ export function TransactionForm({
                         alt={`Foto surat jalan ${idx + 1}`}
                         className="h-24 w-full object-cover"
                       />
-                      <span className="absolute left-1 top-1 rounded bg-ink-900/80 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      <span className="absolute left-1 top-1 rounded bg-ink-900/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#ffffff]">
                         #{idx + 1}
                       </span>
                       <button
@@ -654,7 +654,7 @@ export function TransactionForm({
                         aria-label={`Hapus foto ${idx + 1}`}
                         onClick={() => removePhoto(p.id)}
                         disabled={submitting}
-                        className="absolute right-1 top-1 rounded bg-ink-900/80 p-1 text-white transition hover:bg-brand-600 disabled:opacity-50"
+                        className="absolute right-1 top-1 rounded bg-ink-900/80 p-1 text-[#ffffff] transition hover:bg-brand-600 disabled:opacity-50"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -715,7 +715,7 @@ export function TransactionForm({
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label className="text-ink-100">Daftar Barang</Label>
+          <Label className="text-white">Daftar Barang</Label>
           <Button
             type="button"
             variant="outline"
@@ -762,7 +762,7 @@ export function TransactionForm({
                 </p>
               )}
               {row.open && (
-                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-white/15 bg-ink-800/95 text-white shadow-lg backdrop-blur-xl">
+                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-white/15 bg-shell/95 text-white shadow-lg backdrop-blur-xl">
                   {row.searching ? (
                     <div className="px-3 py-2 text-sm text-ink-300">Mencari…</div>
                   ) : row.results.length === 0 ? (
@@ -822,7 +822,7 @@ export function TransactionForm({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="trx-notes" className="text-ink-100">Catatan (opsional)</Label>
+        <Label htmlFor="trx-notes" className="text-white">Catatan (opsional)</Label>
         <Textarea
           id="trx-notes"
           value={notes}

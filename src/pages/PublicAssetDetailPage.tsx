@@ -19,7 +19,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
       <p className="text-xs font-medium uppercase tracking-wide text-ink-500">{label}</p>
-      <div className="mt-1 text-sm text-ink-800">{children}</div>
+      <div className="mt-1 text-sm text-[#1F2937]">{children}</div>
     </div>
   );
 }
@@ -64,7 +64,7 @@ export function PublicAssetDetailPage() {
   }, [publicCode]);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-ink-800 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
+    <div className="relative min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
       {/* Cahaya latar kaca (oranye + biru) */}
       <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl" />
       <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl" />
@@ -95,13 +95,14 @@ export function PublicAssetDetailPage() {
         <Card>
           <CardContent>
             <EmptyState
+              dark={false}
               icon={PackageSearch}
               title="Aset tidak ditemukan"
               description="Aset dengan kode tersebut tidak ada atau belum dipublikasikan."
               action={
                 <Link
                   to="/publik"
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-soft transition-all hover:bg-brand-700"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
                 >
                   Lihat katalog publik
                 </Link>

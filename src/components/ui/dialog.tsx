@@ -34,13 +34,13 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
       <div
         role="dialog"
         aria-modal="true"
-        className="animate-dialog-in relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-white/60 bg-white/85 p-6 shadow-pop backdrop-blur-xl sm:rounded-xl"
+        className="animate-dialog-in relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-white/60 bg-[#ffffff]/85 p-6 shadow-pop backdrop-blur-xl sm:rounded-xl"
       >
         <button
           type="button"
           aria-label="Tutup"
           onClick={() => onOpenChange(false)}
-          className="absolute right-4 top-4 rounded-md p-1 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          className="absolute right-4 top-4 rounded-md p-1 text-ink-500 transition-colors hover:bg-ink-100 hover:text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
         >
           <X className="h-4 w-4" />
         </button>
@@ -57,7 +57,7 @@ export function DialogHeader({ className, ...props }: HTMLAttributes<HTMLDivElem
 
 export function DialogTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h2 className={cn("font-display text-lg font-semibold text-ink-800", className)} {...props} />
+    <h2 className={cn("font-display text-lg font-semibold text-[#1F2937]", className)} {...props} />
   );
 }
 

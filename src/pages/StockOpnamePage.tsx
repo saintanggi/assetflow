@@ -429,7 +429,7 @@ export function StockOpnamePage() {
                     <ScanLine className="mr-1.5 h-4 w-4" /> Pindai (+1)
                   </Button>
                 </div>
-                <div className="flex items-center gap-3 text-xs text-ink-200">
+                <div className="flex items-center gap-3 text-xs text-ink-300">
                   <span>
                     Terisi:{" "}
                     <b className="text-white">
@@ -454,13 +454,13 @@ export function StockOpnamePage() {
                   </Button>
                 </div>
               </div>
-              <Table dark>
-                <TableHeader dark>
-                  <TableRow dark>
-                    <TableHead dark>SKU</TableHead>
-                    <TableHead dark>Nama Barang</TableHead>
-                    <TableHead dark className="text-right">Stok Sistem</TableHead>
-                    <TableHead dark className="w-40">Hasil Hitung</TableHead>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Nama Barang</TableHead>
+                    <TableHead className="text-right">Stok Sistem</TableHead>
+                    <TableHead className="w-40">Hasil Hitung</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -512,22 +512,22 @@ export function StockOpnamePage() {
           ) : counts.length === 0 ? (
             <p className="text-sm text-ink-300">Belum ada draft opname.</p>
           ) : (
-            <Table dark>
-              <TableHeader dark>
-                <TableRow dark>
-                  <TableHead dark>No. Dokumen</TableHead>
-                  <TableHead dark>Tanggal</TableHead>
-                  <TableHead dark>Lokasi</TableHead>
-                  <TableHead dark className="text-right">Selisih</TableHead>
-                  <TableHead dark>Status</TableHead>
-                  <TableHead dark className="text-right">Aksi</TableHead>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>No. Dokumen</TableHead>
+                  <TableHead>Tanggal</TableHead>
+                  <TableHead>Lokasi</TableHead>
+                  <TableHead className="text-right">Selisih</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {counts.map((c) => {
                   const v = varianceStats(c);
                   return (
-                    <TableRow dark key={c.id}>
+                    <TableRow key={c.id}>
                       <TableCell className="font-medium">{c.doc_number}</TableCell>
                       <TableCell>{formatDate(c.created_at)}</TableCell>
                       <TableCell>{locationLabel(c.location_id)}</TableCell>

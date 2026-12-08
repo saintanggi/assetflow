@@ -263,7 +263,7 @@ export function SheetSyncPanel() {
         </p>
 
         <div className="space-y-1">
-          <Label htmlFor="sync-sheet-url" className="text-xs text-ink-100">Link Google Sheet (dokumen pengiriman)</Label>
+          <Label htmlFor="sync-sheet-url" className="text-xs text-white">Link Google Sheet (dokumen pengiriman)</Label>
           <Input
             id="sync-sheet-url"
             value={url}
@@ -278,20 +278,20 @@ export function SheetSyncPanel() {
 
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
-            <Label htmlFor="sync-sheet-mode" className="text-xs text-ink-100">Sheet yang dipakai</Label>
+            <Label htmlFor="sync-sheet-mode" className="text-xs text-white">Sheet yang dipakai</Label>
             <select
               id="sync-sheet-mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as "newest" | "named")}
               className="w-full rounded-md border border-white/15 bg-white/10 px-2 py-1.5 text-xs text-white [color-scheme:dark]"
             >
-              <option value="newest" className="bg-ink-800 text-white">Selalu sheet terbaru</option>
-              <option value="named" className="bg-ink-800 text-white">Sheet tertentu</option>
+              <option value="newest">Selalu sheet terbaru</option>
+              <option value="named">Sheet tertentu</option>
             </select>
           </div>
           {mode === "named" && (
             <div className="space-y-1">
-              <Label htmlFor="sync-sheet-name" className="text-xs text-ink-100">Nama sheet</Label>
+              <Label htmlFor="sync-sheet-name" className="text-xs text-white">Nama sheet</Label>
               <Input
                 id="sync-sheet-name"
                 value={sheetName}

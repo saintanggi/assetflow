@@ -129,7 +129,7 @@ export function ProofImage({ url, label, variant = "thumb" }: ProofImageProps) {
             className="h-10 w-14 object-cover"
           />
           {hasMultiple && (
-            <span className="absolute bottom-0.5 right-0.5 rounded bg-ink-900/85 px-1 text-[10px] font-semibold text-white">
+            <span className="absolute bottom-0.5 right-0.5 rounded bg-ink-900/85 px-1 text-[10px] font-semibold text-[#ffffff]">
               +{displayUrls.length - 1}
             </span>
           )}
@@ -151,7 +151,7 @@ export function ProofImage({ url, label, variant = "thumb" }: ProofImageProps) {
                   alt={`Foto surat jalan ${idx + 1}`}
                   className="h-32 w-full object-cover transition group-hover:opacity-90"
                 />
-                <span className="absolute bottom-1 right-1 rounded bg-ink-900/80 px-1.5 py-0.5 text-[11px] font-medium text-white">
+                <span className="absolute bottom-1 right-1 rounded bg-ink-900/80 px-1.5 py-0.5 text-[11px] font-medium text-[#ffffff]">
                   Foto {idx + 1}
                 </span>
               </button>

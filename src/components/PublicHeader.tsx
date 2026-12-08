@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 /** Header kaca gelap untuk halaman publik (di luar shell aplikasi). */
 export function PublicHeader() {
   return (
-    <header className="sticky top-0 z-30 border-b border-white/10 bg-ink-800/70 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-shell/70 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
         <Link to="/publik" className="flex items-center gap-3">
           <img

@@ -45,7 +45,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-ink-800 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)] px-4 py-12">
+    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)] px-4 py-12">
       {/* Orbs latar — sama seperti dashboard & halaman login */}
       <div
         aria-hidden
@@ -62,7 +62,7 @@ export function ForgotPasswordPage() {
             alt="Logo Inventory Warehouse"
             className="mb-2 h-11 w-11 rounded-xl shadow-soft"
           />
-          <CardTitle className="font-display text-2xl text-ink-800">Lupa kata sandi</CardTitle>
+          <CardTitle className="font-display text-2xl text-[#1F2937]">Lupa kata sandi</CardTitle>
           <CardDescription>
             Masukkan email akun Anda — kami akan mengirimkan tautan untuk mengatur ulang
             kata sandi.
@@ -74,7 +74,7 @@ export function ForgotPasswordPage() {
               <div className="rounded-full bg-brand-50 p-4 ring-1 ring-brand-600/20">
                 <MailCheck className="h-8 w-8 text-brand-700" />
               </div>
-              <h3 className="mt-4 text-base font-semibold text-ink-800">
+              <h3 className="mt-4 text-base font-semibold text-[#1F2937]">
                 Tautan reset telah dikirim
               </h3>
               <p className="mt-2 text-sm text-ink-500">
@@ -83,7 +83,7 @@ export function ForgotPasswordPage() {
               </p>
               <Link
                 to="/login"
-                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-soft transition-all hover:bg-brand-700"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
               >
                 Kembali ke halaman masuk
               </Link>

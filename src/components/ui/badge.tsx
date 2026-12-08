@@ -11,13 +11,15 @@ type BadgeVariant =
   | "info";
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100",
+  // Badge selalu terang (latar -50 + teks -700) di kedua mode — karena itu
+  // ring-*-100 di sini dipin ke nilai literal, BUKAN token yang ikut tema.
+  default: "bg-brand-50 text-brand-700 ring-1 ring-inset ring-[#FEE2E2]",
   secondary: "bg-ink-100 text-ink-600 ring-1 ring-inset ring-ink-200",
-  destructive: "bg-rose-50 text-brand-700 ring-1 ring-inset ring-brand-200",
-  outline: "bg-white text-ink-600 ring-1 ring-inset ring-ink-200",
-  success: "bg-ok-50 text-ok-700 ring-1 ring-inset ring-ok-100",
-  warning: "bg-warn-50 text-warn-700 ring-1 ring-inset ring-warn-100",
-  info: "bg-info-50 text-info-700 ring-1 ring-inset ring-info-100",
+  destructive: "bg-rose-50 text-brand-700 ring-1 ring-inset ring-[#FECACA]",
+  outline: "bg-[#ffffff] text-ink-600 ring-1 ring-inset ring-ink-200",
+  success: "bg-ok-50 text-ok-700 ring-1 ring-inset ring-[#DCFCE7]",
+  warning: "bg-warn-50 text-warn-700 ring-1 ring-inset ring-[#FEF3C7]",
+  info: "bg-info-50 text-info-700 ring-1 ring-inset ring-[#DBEAFE]",
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {

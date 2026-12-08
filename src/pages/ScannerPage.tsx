@@ -349,7 +349,7 @@ export function ScannerPage() {
                     <>
                       <p className="text-sm text-white">
                         Terdeteksi <strong>tautan publik aset</strong> dengan kode{" "}
-                        <code className="rounded bg-white/10 px-1 text-ink-100">{result.publicCode}</code>.
+                        <code className="rounded bg-white/10 px-1 text-white">{result.publicCode}</code>.
                       </p>
                       <Button
                         onClick={() => window.open(result.url, "_blank", "noreferrer")}

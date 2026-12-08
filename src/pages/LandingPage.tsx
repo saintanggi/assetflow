@@ -43,7 +43,7 @@ const FEATURES: Feature[] = [
 
 export function LandingPage() {
   return (
-    <div className="bg-ink-50 text-white">
+    <div className="bg-ink-50 text-[#1F2937]">
       {/* Hero */}
       <section className="relative overflow-hidden">
         <div
@@ -67,14 +67,14 @@ export function LandingPage() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               to="/publik"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-semibold text-white shadow-soft transition-all hover:bg-brand-700"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
             >
               Lihat Katalog Publik
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               to="/login"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-ink-200 bg-ink-100 px-6 text-base font-medium text-white backdrop-blur transition-colors hover:bg-ink-100"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-ink-200 bg-ink-100 px-6 text-base font-medium text-[#1F2937] backdrop-blur transition-colors hover:bg-ink-100"
             >
               Masuk
             </Link>
@@ -96,7 +96,7 @@ export function LandingPage() {
             {FEATURES.map(({ icon: Icon, title, description }) => (
               <div
                 key={title}
-                className="rounded-xl border border-ink-200 bg-white p-6 shadow-card transition-colors hover:border-brand-200 hover:shadow-pop"
+                className="rounded-xl border border-ink-200 bg-[#ffffff] p-6 shadow-card transition-colors hover:border-brand-200 hover:shadow-pop"
               >
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-600/20">
                   <Icon className="h-5 w-5" />
@@ -121,7 +121,7 @@ export function LandingPage() {
           </p>
           <Link
             to="/publik"
-            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-semibold text-white shadow-soft transition-all hover:bg-brand-700"
+            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
           >
             Buka Katalog Publik
             <ArrowRight className="h-4 w-4" />

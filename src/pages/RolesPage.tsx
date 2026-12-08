@@ -118,12 +118,12 @@ export function RolesPage() {
           <Skeleton className="h-64 w-full bg-white/10" />
         </div>
       ) : (
-        <Table dark>
-          <TableHeader dark>
-            <TableRow dark>
-              <TableHead dark className="min-w-64">Izin</TableHead>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="min-w-64">Izin</TableHead>
               {orderedRoles.map((r) => (
-                <TableHead dark key={r.id} className="text-center">
+                <TableHead key={r.id} className="text-center">
                   {r.name === "super_admin" ? (
                     <Badge variant="default" className={badgeDarkClass.default}>Super Admin</Badge>
                   ) : (
@@ -135,7 +135,7 @@ export function RolesPage() {
           </TableHeader>
           <TableBody>
             {PERMISSIONS.map((p) => (
-              <TableRow dark key={p.code}>
+              <TableRow key={p.code}>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-semibold text-white">
