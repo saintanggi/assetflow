@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AI_TOOLS,
   SYSTEM_PROMPT,
+  cleanReply,
   runAgentChat,
   toolBarangKeluar,
   toolCariStok,
@@ -76,6 +77,12 @@ describe("prompt & definisi tool", () => {
   it("system prompt melarang mengarang angka", () => {
     expect(SYSTEM_PROMPT).toContain("mengarang angka");
     expect(SYSTEM_PROMPT).toContain("Bahasa Indonesia");
+  });
+
+  it("system prompt membedakan nama barang dan gerai, dan melarang markdown", () => {
+    expect(SYSTEM_PROMPT).toContain("BUKAN gerai");
+    expect(SYSTEM_PROMPT).toContain("Regency");
+    expect(SYSTEM_PROMPT).toContain("markdown");
   });
 
   it("tiga tool terdefinisi dengan nama yang benar", () => {
@@ -213,6 +220,62 @@ describe("toolBarangKeluar", () => {
     });
     expect(out).toContain("Tanggal tidak valid");
   });
+
+  it("nama_barang menyaring ke barang yang cocok saja", async () => {
+    const calls: string[] = [];
+    const out = await toolBarangKeluar(mockDb(tables, calls), {
+      tanggal_mulai: "2026-12-08",
+      tanggal_selesai: "2026-12-08",
+      nama_barang: "kipas regency",
+    });
+    const parsed = JSON.parse(out) as {
+      total_baris: number;
+      total_qty_keluar: number;
+      baris: { barang: string }[];
+    };
+    expect(parsed.total_baris).toBe(1);
+    expect(parsed.total_qty_keluar).toBe(1);
+    expect(parsed.baris[0].barang).toBe('Kipas Angin Wall 18" Regency');
+    assertSelectOnly(calls);
+  });
+
+  it("nama_barang salah eja mengembalikan saran nama yang mirip", async () => {
+    const calls: string[] = [];
+    const tablesDenganKatalog = {
+      ...tables,
+      inventory_items: {
+        data: [
+          { name: 'Kipas Angin Wall 18" Regency' },
+          { name: 'Kipas Angin Wall 18" Sekai HWN 1858' },
+          { name: "Speaker PC" },
+        ],
+        error: null,
+      },
+    };
+    const out = await toolBarangKeluar(mockDb(tablesDenganKatalog, calls), {
+      tanggal_mulai: "2026-12-08",
+      tanggal_selesai: "2026-12-08",
+      nama_barang: "kipas regensi",
+    });
+    const parsed = JSON.parse(out) as { total_baris: number; saran_nama_barang: string[] };
+    expect(parsed.total_baris).toBe(0);
+    expect(parsed.saran_nama_barang).toContain('Kipas Angin Wall 18" Regency');
+    expect(parsed.saran_nama_barang).not.toContain("Speaker PC");
+    assertSelectOnly(calls);
+  });
+
+  it("gerai yang bukan gerai mengembalikan daftar gerai yang benar-benar kirim", async () => {
+    const calls: string[] = [];
+    const out = await toolBarangKeluar(mockDb(tables, calls), {
+      tanggal_mulai: "2026-12-08",
+      tanggal_selesai: "2026-12-08",
+      gerai: "Regency",
+    });
+    const parsed = JSON.parse(out) as { total_baris: number; gerai_tersedia: string[] };
+    expect(parsed.total_baris).toBe(0);
+    expect(parsed.gerai_tersedia).toContain("SiCepat Ekspres Bekasi Selatan LM");
+    assertSelectOnly(calls);
+  });
 });
 
 describe("toolLaporanBulanan", () => {
@@ -306,6 +369,25 @@ describe("runAgentChat", () => {
     expect(body.messages[0].role).toBe("system");
     expect(body.messages[0].content).toContain("2026-12-09");
     expect(body.messages[1]).toEqual({ role: "user", content: "Halo" });
+  });
+
+  it("sisa **tebal** dari model dibersihkan sebelum sampai ke pengguna", async () => {
+    expect(cleanReply("Total **9 unit** ke **6 gerai**")).toBe("Total 9 unit ke 6 gerai");
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { role: "assistant", content: "Stok **Speaker PC** ada **201** unit." } }],
+      }),
+    }));
+    const { reply } = await runAgentChat({
+      messages: [{ role: "user", content: "Stok Speaker PC berapa?" }],
+      db,
+      apiKey: "kunci-tes",
+      fetchImpl,
+      todayId: "2026-12-09",
+    });
+    expect(reply).toBe("Stok Speaker PC ada 201 unit.");
   });
 
   it("tool_call cari_stok dijalankan lalu jawaban akhir dipakai", async () => {

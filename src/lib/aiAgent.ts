@@ -26,9 +26,12 @@ export const SYSTEM_PROMPT = `Kamu adalah asisten gudang untuk aplikasi AssetFlo
 
 Aturan yang WAJIB kamu ikuti:
 - Jawab HANYA berdasarkan hasil tool yang diberikan. Jangan mengarang angka, nama barang, tanggal, gerai, atau nomor tiket.
+- Bedakan NAMA BARANG dan GERAI. Gerai selalu berbentuk "SiCepat Ekspres <kota> <cabang> LM/FM" (contoh: "SiCepat Ekspres Bekasi Selatan LM"). Kata seperti Regency, Sekai, Miyako, Toledo, Acer, Daikin adalah MEREK/MODEL di dalam nama barang (contoh: "Kipas Angin Wall 18\" Regency"), BUKAN gerai. Bila pengguna menyebut kata seperti itu, pakai sebagai nama_barang di tool barang_keluar, JANGAN sebagai gerai.
+- Bila sebuah tool mengembalikan 0 baris, JANGAN langsung menyimpulkan "tidak ditemukan". Coba dulu pencarian yang lebih luas: hapus filter gerai, atau cari nama barangnya dulu dengan cari_stok. Baru simpulkan setelah pencarian luas itu juga kosong — dan saat itu tawarkan nama barang yang paling mirip dari hasil tool.
 - Jika tool tidak menemukan data, katakan dengan jelas bahwa data tidak ditemukan, lalu sarankan apa yang bisa dicoba (misalnya ejaan nama barang lain atau rentang tanggal lain).
 - Sebutkan sumber angka bila relevan: tanggal, gerai, nomor tiket/dokumen.
 - Jawab singkat, jelas, dalam Bahasa Indonesia. Gunakan poin-poin bila perlu.
+- Jangan memakai format markdown apa pun dalam jawaban (tanpa **tebal**, tanpa # judul, tanpa tabel markdown). Tulis teks biasa; poin-poin memakai tanda "-" di awal baris.
 - Kamu hanya boleh MEMBACA data. Kamu tidak bisa mengubah stok, membuat, atau menghapus data apa pun.
 - Jika pertanyaan di luar data gudang, jawab singkat bahwa kamu hanya bisa membantu seputar data AssetFlow.`;
 
@@ -70,7 +73,7 @@ export const AI_TOOLS: ToolDefinition[] = [
     function: {
       name: "barang_keluar",
       description:
-        "Daftar barang keluar (pengiriman) pada rentang tanggal. Bila gerai diisi, hanya baris dari gerai tersebut. Bila tanggal tidak diisi, dipakai hari kemarin.",
+        "Daftar barang keluar (pengiriman) pada rentang tanggal. Bila pengguna menyebut nama/merek barang (mis. 'kipas Regency', 'printer TSC'), isi nama_barang — Regency/Sekai/Miyako adalah nama barang, BUKAN gerai. Bila gerai diisi, hanya baris dari gerai tersebut (gerai berbentuk 'SiCepat Ekspres ... LM/FM'). Bila tanggal tidak diisi, dipakai hari kemarin.",
       parameters: {
         type: "object",
         properties: {
@@ -81,6 +84,11 @@ export const AI_TOOLS: ToolDefinition[] = [
           tanggal_selesai: {
             type: "string",
             description: "Tanggal akhir rentang, format YYYY-MM-DD.",
+          },
+          nama_barang: {
+            type: "string",
+            description:
+              "Nama/merek barang yang dicari (opsional, toleran terhadap huruf kapital, spasi, dan underscore), contoh: 'kipas Regency'.",
           },
           gerai: {
             type: "string",
@@ -250,7 +258,13 @@ function firstOf<T>(value: T | T[] | null | undefined): T | null {
 
 export async function toolBarangKeluar(
   db: SupabaseClient,
-  args: { tanggal_mulai?: string; tanggal_selesai?: string; gerai?: string; todayId?: string }
+  args: {
+    tanggal_mulai?: string;
+    tanggal_selesai?: string;
+    nama_barang?: string;
+    gerai?: string;
+    todayId?: string;
+  }
 ): Promise<string> {
   const today = args.todayId ?? todayJakartaId();
   let mulai = (args.tanggal_mulai ?? "").trim();
@@ -270,12 +284,13 @@ export async function toolBarangKeluar(
     return `Rentang tanggal terbalik: tanggal_mulai (${mulai}) lebih besar dari tanggal_selesai (${selesai}).`;
   }
   const geraiFilter = (args.gerai ?? "").trim().toLowerCase();
+  const namaBarang = (args.nama_barang ?? "").trim();
 
   let rows: LedgerOutRow[];
   try {
     rows = await fetchAllPages<LedgerOutRow>(
-      (from, to) =>
-        db
+      (from, to) => {
+        const query = db
           .from("inventory_ledger")
           .select(
             "item_id, qty_change, transaction_id, " +
@@ -284,9 +299,12 @@ export async function toolBarangKeluar(
           )
           .eq("inventory_transactions.type", "out")
           .gte("inventory_transactions.transaction_date", mulai)
-          .lte("inventory_transactions.transaction_date", selesai)
-          .order("created_at", { ascending: true })
-          .range(from, to),
+          .lte("inventory_transactions.transaction_date", selesai);
+        const filtered = namaBarang
+          ? query.ilike("inventory_items.name", buildSearchPattern(namaBarang))
+          : query;
+        return filtered.order("created_at", { ascending: true }).range(from, to);
+      },
       { maxRows: 5000 }
     );
   } catch (e) {
@@ -344,20 +362,102 @@ export async function toolBarangKeluar(
         };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null)
-      .filter((r) => !geraiFilter || r.gerai.toLowerCase().includes(geraiFilter));
+      .filter((r) => !geraiFilter || r.gerai.toLowerCase().includes(geraiFilter))
+      // Pengaman lapis kedua untuk filter nama (query ilike di atas sudah
+      // menyaring di server; ini menjaga hasil tetap benar bila pola LIKE
+      // dan pencocokan client berbeda).
+      .filter((r) => !namaBarang || nameMatchesQuery(namaBarang, r.barang));
     mapped.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.dokumen.localeCompare(b.dokumen));
     const totalQty = mapped.reduce((s, r) => s + r.qty, 0);
-    return JSON.stringify({
+    const hasil: Record<string, unknown> = {
       rentang: `${mulai} s.d. ${selesai}`,
+      nama_barang: namaBarang || "(semua barang)",
       gerai: geraiFilter || "(semua gerai)",
       total_baris: mapped.length,
       total_qty_keluar: totalQty,
       ditampilkan: Math.min(mapped.length, 50),
       baris: mapped.slice(0, 50),
-    });
+    };
+    if (mapped.length === 0) {
+      // 0 baris bukan vonis: beri bahan rekomendasi supaya model bisa
+      // mengoreksi dugaannya (nama mirip / gerai yang benar-benar kirim),
+      // bukan langsung menjawab "tidak ditemukan".
+      if (namaBarang) {
+        hasil.saran_nama_barang = await cariNamaBarangMirip(db, namaBarang);
+      } else if (geraiFilter) {
+        hasil.gerai_tersedia = await cariGeraiDiRentang(db, mulai, selesai);
+      }
+    }
+    return JSON.stringify(hasil);
   } catch (e) {
     return `Gagal mengambil detail barang keluar: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}.`;
   }
+}
+
+/** Normalisasi untuk pencocokan nama yang toleran (kapital/spasi/underscore diabaikan). */
+function normalizeName(value: string): string {
+  return value.toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "");
+}
+
+function queryWords(query: string): string[] {
+  return query
+    .toLocaleLowerCase("id-ID")
+    .split(/[^a-z0-9]+/i)
+    .filter((w) => w.length > 0);
+}
+
+/** True bila semua kata kunci muncul pada nama (urutan bebas, boleh ada kata di antaranya). */
+function nameMatchesQuery(query: string, name: string): boolean {
+  const target = normalizeName(name);
+  return queryWords(query).every((w) => target.includes(w));
+}
+
+/** True bila nama berbagi minimal satu kata kunci yang bermakna (>2 huruf) dengan query. */
+function sharesWord(query: string, name: string): boolean {
+  const target = normalizeName(name);
+  return queryWords(query).some((w) => w.length > 2 && target.includes(w));
+}
+
+/** Nama barang katalog yang mirip dengan kata kunci (untuk rekomendasi saat 0 baris). */
+async function cariNamaBarangMirip(db: SupabaseClient, query: string): Promise<string[]> {
+  const words = [...new Set(queryWords(query).filter((w) => w.length > 2))]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 3);
+  const found = new Map<string, string>();
+  for (const word of words) {
+    const { data, error } = await db
+      .from("inventory_items")
+      .select("name")
+      .eq("is_active", true)
+      .ilike("name", `%${word}%`)
+      .limit(5);
+    if (error) continue;
+    for (const it of (data ?? []) as { name: string }[]) {
+      if (sharesWord(query, it.name)) found.set(it.name, it.name);
+    }
+  }
+  return [...found.values()].slice(0, 5);
+}
+
+/** Daftar gerai yang benar-benar mengirim pada rentang tanggal (untuk koreksi filter gerai). */
+async function cariGeraiDiRentang(
+  db: SupabaseClient,
+  mulai: string,
+  selesai: string
+): Promise<string[]> {
+  const { data, error } = await db
+    .from("inventory_transaction_items")
+    .select("gerai, inventory_transactions!inner(transaction_date, type)")
+    .eq("inventory_transactions.type", "out")
+    .gte("inventory_transactions.transaction_date", mulai)
+    .lte("inventory_transactions.transaction_date", selesai)
+    .limit(1000);
+  if (error || !data) return [];
+  const gerai = new Set<string>();
+  for (const t of data as { gerai: string | null }[]) {
+    if (t.gerai?.trim()) gerai.add(t.gerai.trim());
+  }
+  return [...gerai].sort((a, b) => a.localeCompare(b, "id-ID")).slice(0, 10);
 }
 
 // ---------------------------------------------------------------------------
@@ -519,6 +619,7 @@ async function runTool(db: SupabaseClient, name: string, argsJson: string): Prom
           tanggal_mulai: typeof args.tanggal_mulai === "string" ? args.tanggal_mulai : undefined,
           tanggal_selesai:
             typeof args.tanggal_selesai === "string" ? args.tanggal_selesai : undefined,
+          nama_barang: typeof args.nama_barang === "string" ? args.nama_barang : undefined,
           gerai: typeof args.gerai === "string" ? args.gerai : undefined,
         });
       case "laporan_bulanan":
@@ -584,6 +685,11 @@ async function callNim(
   }
 }
 
+/** Bersihkan sisa format markdown dari jawaban model (widget menampilkan teks polos). */
+export function cleanReply(text: string): string {
+  return text.replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+}
+
 export async function runAgentChat(input: {
   messages: ChatMessage[];
   db: SupabaseClient;
@@ -617,7 +723,7 @@ export async function runAgentChat(input: {
       return { reply: "Maaf, saya tidak mendapatkan jawaban yang bisa dibaca dari AI. Coba lagi." };
     }
     if (parsed.toolCalls.length === 0) {
-      return { reply: parsed.content || "Maaf, saya tidak mendapatkan jawaban dari AI. Coba lagi." };
+      return { reply: cleanReply(parsed.content) || "Maaf, saya tidak mendapatkan jawaban dari AI. Coba lagi." };
     }
     if (round === MAX_TOOL_ROUNDS) {
       return {

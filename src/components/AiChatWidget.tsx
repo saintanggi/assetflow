@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Send, X } from "lucide-react";
 import { AgentMascot } from "./AgentMascot";
+import { parseBoldSegments } from "../lib/chatText";
 import { sendChat } from "../lib/aiChat";
 import type { ChatMsg } from "../lib/aiChat";
 import { cn } from "../lib/utils";
@@ -126,7 +127,9 @@ export function AiChatWidget() {
                         : "rounded-bl-md bg-white/10 text-white"
                   )}
                 >
-                  {m.content}
+                  {parseBoldSegments(m.content).map((seg, i) =>
+                    seg.bold ? <strong key={i}>{seg.text}</strong> : <span key={i}>{seg.text}</span>
+                  )}
                 </div>
               </div>
             ))}
