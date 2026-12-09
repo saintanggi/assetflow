@@ -58,6 +58,7 @@ import {
 } from "../lib/sound";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/button";
+import { AiChatWidget } from "../components/AiChatWidget";
 import { Toaster } from "sonner";
 
 interface NavItem {
@@ -933,6 +934,7 @@ export function AppLayout(): ReactNode {
         </main>
       </div>
       <BottomNav permintaanBadge={permintaanBadge} sisaBadge={queueCounts.sisa} />
+      <AiChatWidget />
       <Toaster richColors position="top-right" />
     </div>
   );
