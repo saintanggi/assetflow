@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, MessageCircle, Send, X } from "lucide-react";
+import { Send, X } from "lucide-react";
+import { AgentMascot } from "./AgentMascot";
 import { sendChat } from "../lib/aiChat";
 import type { ChatMsg } from "../lib/aiChat";
 import { cn } from "../lib/utils";
@@ -19,7 +20,7 @@ const PESAN_AWAL: WidgetMessage = {
   id: 0,
   role: "assistant",
   content:
-    "Halo! Saya asisten gudang AssetFlow. Tanya stok barang, barang keluar per tanggal/gerai, atau laporan bulanan — saya jawab dari data sistem. Coba salah satu contoh di bawah ini.",
+    "Halo! Saya Agent gudang AssetFlow. Tanya stok barang, barang keluar per tanggal/gerai, atau laporan bulanan — saya jawab dari data sistem. Coba salah satu contoh di bawah ini.",
 };
 
 let nextId = 1;
@@ -87,16 +88,17 @@ export function AiChatWidget() {
       {open && (
         <div
           role="dialog"
-          aria-label="Tanya AssetFlow"
+          aria-label="Tanya Agent"
           className="fixed bottom-[7.5rem] right-4 z-50 flex h-[min(480px,calc(100dvh-11rem))] w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-shell/95 shadow-pop backdrop-blur-xl print:hidden lg:bottom-24 lg:right-6"
         >
           <div className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[#ffffff]">
-              <Bot className="h-5 w-5" />
-            </span>
+            <AgentMascot className="h-9 w-9 shrink-0 rounded-full" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">Tanya AssetFlow</p>
-              <p className="truncate text-xs text-ink-300">Asisten gudang — hanya membaca data</p>
+              <p className="truncate text-sm font-semibold text-white">Tanya Agent</p>
+              <p className="flex items-center gap-1.5 truncate text-xs text-ink-300">
+                <span className="agent-online-dot inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-ok-500" />
+                Asisten gudang — hanya membaca data
+              </p>
             </div>
             <button
               type="button"
@@ -110,7 +112,10 @@ export function AiChatWidget() {
 
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
             {messages.map((m) => (
-              <div key={m.id} className={cn("flex", m.role === "user" && "justify-end")}>
+              <div key={m.id} className={cn("flex items-end gap-2", m.role === "user" && "justify-end")}>
+                {m.role === "assistant" && (
+                  <AgentMascot className="h-6 w-6 shrink-0 rounded-full" />
+                )}
                 <div
                   className={cn(
                     "max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-relaxed",
@@ -126,7 +131,8 @@ export function AiChatWidget() {
               </div>
             ))}
             {sending && (
-              <div className="flex">
+              <div className="flex items-end gap-2">
+                <AgentMascot className="h-6 w-6 shrink-0 rounded-full" />
                 <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md bg-white/10 px-3 py-2.5">
                   <span className="h-2 w-2 animate-bounce rounded-full bg-ink-300" />
                   <span
@@ -189,13 +195,20 @@ export function AiChatWidget() {
       {/* Tombol melayang */}
       <button
         type="button"
-        aria-label={open ? "Tutup asisten AI" : "Tanya AI"}
+        aria-label={open ? "Tutup Agent" : "Tanya Agent"}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-brand-600 py-3 pl-3.5 pr-4 text-sm font-semibold text-[#ffffff] shadow-pop transition-transform hover:scale-105 print:hidden lg:bottom-6 lg:right-6"
+        className="group fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-brand-600 py-2.5 pl-2.5 pr-4 text-sm font-semibold text-[#ffffff] shadow-pop transition-transform hover:scale-105 print:hidden lg:bottom-6 lg:right-6"
       >
-        {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
-        <span>{open ? "Tutup" : "Tanya AI"}</span>
+        {open ? (
+          <X className="h-5 w-5" />
+        ) : (
+          <span className="relative flex h-8 w-8 shrink-0">
+            <span className="agent-ring pointer-events-none absolute -inset-1 rounded-full border-2 border-white/50" />
+            <AgentMascot className="agent-float h-8 w-8 rounded-full transition-transform group-hover:-rotate-6" />
+          </span>
+        )}
+        <span>{open ? "Tutup" : "Tanya Agent"}</span>
       </button>
     </>
   );

@@ -280,6 +280,78 @@ body {
   animation: gd-pulse 1.2s ease-in-out infinite;
 }
 
+/* Animasi maskot "Agent" (9 Des 2026) — hanya transform/opacity, tanpa
+ * library, tanpa video. Robot melayang halus, cincin tombol berdenyut,
+ * mata berkedip, lampu antena berdenyut, titik online berdenyut. */
+@keyframes agent-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes agent-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  70%,
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+@keyframes agent-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  93% {
+    transform: scaleY(0.1);
+  }
+  96% {
+    transform: scaleY(1);
+  }
+}
+@keyframes agent-antenna {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes agent-online {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+.agent-float {
+  animation: agent-float 3s ease-in-out infinite;
+}
+.agent-ring {
+  animation: agent-ring 2.4s ease-out infinite;
+}
+.agent-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: agent-blink 4.5s ease-in-out infinite;
+}
+.agent-antenna-dot {
+  animation: agent-antenna 1.6s ease-in-out infinite;
+}
+.agent-online-dot {
+  animation: agent-online 1.8s ease-in-out infinite;
+}
+
 /* Kartu login masuk — naik + membesar halus sekali saat muncul. */
 @keyframes login-in {
   from {
@@ -335,7 +407,12 @@ body {
   .gd-bob,
   .gd-bob-slow,
   .gd-belt,
-  .gd-pulse {
+  .gd-pulse,
+  .agent-float,
+  .agent-ring,
+  .agent-eyes,
+  .agent-antenna-dot,
+  .agent-online-dot {
     animation: none;
   }
   html {
