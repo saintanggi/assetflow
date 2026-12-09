@@ -11,6 +11,7 @@ import { badgeDarkClass } from "../lib/statusColors";
 import { useAuth } from "../context/AuthContext";
 import { formatDate, formatQty } from "../lib/format";
 import { exportToExcel } from "../lib/excel";
+import { sortLogRowsOldestFirst } from "../lib/transactionLog";
 import { parseProofUrls } from "../lib/proofUrls";
 import { PageHeader } from "../components/PageHeader";
 import { ProofImage } from "../components/ProofImage";
@@ -490,9 +491,11 @@ export function TransactionLogPage() {
       toast.error("Tidak ada data untuk diekspor.");
       return;
     }
+    // File Excel dibaca seperti jurnal: tanggal tertua di atas, terbaru di
+    // bawah. Tampilan layar tidak berubah (tetap terbaru di atas).
     exportToExcel(
       "log-transaksi",
-      filtered.map((r) => ({
+      sortLogRowsOldestFirst(filtered).map((r) => ({
         Tanggal: r.txnDate,
         Ticket: r.ticket,
         "No Dokumen": r.docNumber,
