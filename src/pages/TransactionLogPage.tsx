@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
 import { cn } from "../lib/utils";
 import { badgeDarkClass } from "../lib/statusColors";
 import { useAuth } from "../context/AuthContext";
 import { formatDate, formatQty } from "../lib/format";
 import { exportToExcel } from "../lib/excel";
 import { sortLogRowsOldestFirst } from "../lib/transactionLog";
+import {
+  classifyJenisStok,
+  fetchTransactionDetailRows,
+  fetchTransactionLog,
+} from "../lib/transactionLogRpc";
+import type { JenisFilter, JenisStokFilter, LogRow, TransactionLogFilters } from "../lib/transactionLogRpc";
 import { parseProofUrls } from "../lib/proofUrls";
 import { PageHeader } from "../components/PageHeader";
 import { ProofImage } from "../components/ProofImage";
@@ -30,46 +35,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog";
-
-interface LogRow {
-  id: string;
-  transactionId: string;
-  itemId: string;
-  qtyChange: number;
-  qtyAfter: number;
-  createdAt: string;
-  txnDate: string;
-  docNumber: string;
-  txnType: string;
-  reference: string;
-  ticket: string;
-  notes: string;
-  sku: string;
-  barcode: string;
-  itemName: string;
-  resi: string;
-  gerai: string;
-  suratJalanUrl: string;
-  location: string;
-  locationCode: string;
-  jenisStokLabel: string;
-  /** Status Asset efektif: dari transaksi (setelah koreksi) atau request. */
-  statusAset: string;
-  /** Status Asset yang tercatat di baris permintaan (fallback). */
-  requestStatusAset: string;
-  /** true bila baris ini bagian dari koreksi jenis stok admin. */
-  corrected: boolean;
-  userName: string;
-}
-
-/** Klasifikasi jenis stok (Baru / Retur / Unready) dari kode lokasi. */
-function classifyJenisStok(code: string): { label: string; variant: "success" | "warning" | "destructive" } | null {
-  const c = (code ?? "").toUpperCase();
-  if (c.includes("RETUR")) return { label: "Retur", variant: "warning" };
-  if (c.includes("UNREADY")) return { label: "Unready", variant: "destructive" };
-  if (c.includes("BARU")) return { label: "Baru", variant: "success" };
-  return null;
-}
 
 /** Label tipe transaksi untuk dialog detail. */
 function txnTypeLabel(t: string): string {
@@ -100,11 +65,22 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 const DARK_OUTLINE_BTN =
   "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
 
+/** Ukuran halaman default Log Transaksi. */
+const DEFAULT_PAGE_SIZE = 50;
+/** Jeda debounce pencarian sebelum RPC dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
 export function TransactionLogPage() {
   const { isSuperAdmin } = useAuth();
   const [searchParams] = useSearchParams();
+  // rows = HANYA halaman aktif (server-side); total dihitung server.
   const [rows, setRows] = useState<LogRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalIn, setTotalIn] = useState(0);
+  const [totalOut, setTotalOut] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Filter awal boleh datang dari URL (mis. kartu dashboard Inbound/Outbound hari ini).
   const [dateFrom, setDateFrom] = useState(() => {
     const v = searchParams.get("dari") ?? "";
@@ -114,12 +90,14 @@ export function TransactionLogPage() {
     const v = searchParams.get("sampai") ?? "";
     return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
   });
-  const [jenis, setJenis] = useState(() => {
+  const [jenis, setJenis] = useState<JenisFilter>(() => {
     const v = searchParams.get("jenis");
     return v === "in" || v === "out" ? v : "";
   });
-  const [jenisStok, setJenisStok] = useState("");
+  const [jenisStok, setJenisStok] = useState<JenisStokFilter>("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [exporting, setExporting] = useState(false);
   // Koreksi jenis stok (khusus super admin).
   const [editRow, setEditRow] = useState<LogRow | null>(null);
   const [editJenis, setEditJenis] = useState("");
@@ -130,213 +108,93 @@ export function TransactionLogPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   // Detail transaksi (klik baris) — gerai, keterangan & rincian lengkap.
   const [detailRow, setDetailRow] = useState<LogRow | null>(null);
+  // Rincian barang dialog diambil terpisah per transactionId (bukan dari
+  // `rows` halaman aktif — transaksi bisa punya baris di luar halaman).
+  const [detailRows, setDetailRows] = useState<LogRow[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
 
-  const load = async () => {
+  // Ganti filter → kembali ke halaman 1 (dibatched dengan perubahan filter
+  // supaya load() efek di bawah hanya jalan sekali).
+  const changeDateFrom = (v: string) => { setDateFrom(v); setPageIndex(0); };
+  const changeDateTo = (v: string) => { setDateTo(v); setPageIndex(0); };
+  const changeJenis = (v: string) => {
+    setJenis(v === "in" || v === "out" ? v : "");
+    setPageIndex(0);
+  };
+  const changeJenisStok = (v: string) => {
+    setJenisStok(v === "baru" || v === "retur" || v === "unready" ? v : "");
+    setPageIndex(0);
+  };
+  const resetFilters = () => {
+    setDateFrom("");
+    setDateTo("");
+    setJenis("");
+    setJenisStok("");
+    setPageIndex(0);
+  };
+
+  // Pencarian di-debounce: input tetap responsif, RPC hanya jalan setelah jeda.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const raw = await fetchAllPages<{
-        id: string;
-        item_id: string;
-        qty_change: number | string;
-        qty_after: number | string;
-        created_at: string;
-        transaction_id: string;
-        inventory_transactions: { doc_number: string; transaction_date: string; type: string; reference: string | null; notes: string | null; created_by: string | null; surat_jalan_url: string | null } | { doc_number: string; transaction_date: string; type: string; reference: string | null; notes: string | null; created_by: string | null; surat_jalan_url: string | null }[];
-        inventory_items: { sku: string; name: string; barcode: string | null } | { sku: string; name: string; barcode: string | null }[];
-        locations: { code: string; name: string; warehouses: { name: string }[] | null } | { code: string; name: string; warehouses: { name: string }[] | null }[];
-      }>(
-        (from, to) =>
-          supabase
-            .from("inventory_ledger")
-            .select(
-              "id, item_id, qty_change, qty_after, created_at, transaction_id, " +
-                "inventory_transactions!inner(doc_number, transaction_date, type, reference, notes, created_by, surat_jalan_url), " +
-                "inventory_items!inner(sku, name, barcode), " +
-                "locations!inner(code, name, warehouses(name))"
-            )
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to)
-      );
-      const txIds = [...new Set(raw.map((r) => r.transaction_id))];
-      const reqNums = [...new Set(
-        raw.map((r) => {
-          const tx = Array.isArray(r.inventory_transactions) ? r.inventory_transactions[0] : r.inventory_transactions;
-          const m = tx?.reference?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
-          return m ? m[1] : null;
-        }).filter(Boolean) as string[]
-      )];
-      const userIds = [...new Set(
-        raw.map((r) => {
-          const tx = Array.isArray(r.inventory_transactions) ? r.inventory_transactions[0] : r.inventory_transactions;
-          return tx?.created_by;
-        }).filter(Boolean) as string[]
-      )];
-
-      // Resi, gerai, dan status asset per baris transaksi.
-      const itemDetail = new Map<
-        string,
-        { resi: string; gerai: string; statusAset: string }
-      >();
-      for (const batch of chunkArray(txIds, 100)) {
-        const tis = await fetchAllPages<{
-          transaction_id: string;
-          item_id: string;
-          resi: string | null;
-          gerai: string | null;
-          status_aset: string | null;
-        }>((from, to) =>
-          supabase
-            .from("inventory_transaction_items")
-            .select("transaction_id, item_id, resi, gerai, status_aset")
-            .in("transaction_id", batch)
-            .order("id", { ascending: true })
-            .range(from, to)
-        );
-        for (const t of tis) {
-          const k = `${t.transaction_id}|${t.item_id}`;
-          itemDetail.set(k, {
-            resi: t.resi ?? "",
-            gerai: t.gerai ?? "",
-            statusAset: t.status_aset ?? "",
-          });
-        }
-      }
-
-      // Tiket + status asset permintaan (fallback bila transaksi tidak punya).
-      const ticketMap = new Map<string, string>();
-      const requestItemStatus = new Map<string, string>();
-      for (const batch of chunkArray(reqNums, 100)) {
-        const reqs = await fetchAllPages<{
-          request_number: string;
-          ticket_no: string;
-          request_items: { item_id: string; status_aset: string | null }[] | null;
-        }>((from, to) =>
-          supabase
-            .from("requests")
-            .select("request_number, ticket_no, request_items(item_id, status_aset)")
-            .in("request_number", batch)
-            .order("id", { ascending: true })
-            .range(from, to)
-        );
-        for (const q of reqs) {
-          ticketMap.set(q.request_number, q.ticket_no);
-          for (const ri of q.request_items ?? []) {
-            if (ri.status_aset)
-              requestItemStatus.set(`${q.request_number}|${ri.item_id}`, ri.status_aset);
-          }
-        }
-      }
-
-      // Nama user (profiles + fallback user_accounts).
-      const userMap = new Map<string, string>();
-      for (const batch of chunkArray(userIds, 100)) {
-        const { data: profs } = await supabase
-          .from("profiles")
-          .select("id, full_name")
-          .in("id", batch);
-        for (const p of (profs ?? []) as { id: string; full_name: string | null }[])
-          if (p.full_name) userMap.set(p.id, p.full_name);
-        const { data: uas } = await supabase
-          .from("user_accounts")
-          .select("auth_user_id, display_name")
-          .in("auth_user_id", batch);
-        for (const ua of (uas ?? []) as { auth_user_id: string | null; display_name: string }[])
-          if (ua.auth_user_id && ua.display_name) userMap.set(ua.auth_user_id, ua.display_name);
-      }
-
-      const mapped: LogRow[] = raw.map((r) => {
-        const tx = (Array.isArray(r.inventory_transactions) ? r.inventory_transactions[0] : r.inventory_transactions) ?? null;
-        const it = (Array.isArray(r.inventory_items) ? r.inventory_items[0] : r.inventory_items) ?? null;
-        const loc = (Array.isArray(r.locations) ? r.locations[0] : r.locations) ?? null;
-        const itemId = r.item_id ?? "";
-        const det =
-          itemDetail.get(`${r.transaction_id}|${itemId}`) ?? {
-            resi: "",
-            gerai: "",
-            statusAset: "",
-          };
-        const m = tx?.reference?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
-        const ticket = m ? ticketMap.get(m[1]) ?? m[1] : "";
-        const requestStatus = m ? requestItemStatus.get(`${m[1]}|${itemId}`) ?? "" : "";
-        const statusAset = det.statusAset || requestStatus || "";
-        const locationCode = loc?.code ?? "";
-        const jenisInfo = classifyJenisStok(locationCode);
-        return {
-          id: r.id,
-          transactionId: r.transaction_id,
-          itemId: r.item_id,
-          qtyChange: Number(r.qty_change),
-          qtyAfter: Number(r.qty_after),
-          createdAt: r.created_at,
-          txnDate: tx?.transaction_date ?? r.created_at.slice(0, 10),
-          docNumber: tx?.doc_number ?? "",
-          txnType: tx?.type ?? "",
-          reference: tx?.reference ?? "",
-          ticket,
-          notes: tx?.notes ?? "",
-          sku: it?.sku ?? "",
-          barcode: it?.barcode ?? "",
-          itemName: it?.name ?? "",
-          resi: det.resi,
-          gerai: det.gerai,
-          suratJalanUrl: tx?.surat_jalan_url ?? "",
-          location: loc ? `${loc.warehouses?.[0]?.name ?? ""} — ${loc.name}`.replace(/^ — /, "") : "",
-          locationCode,
-          jenisStokLabel: jenisInfo?.label ?? "",
-          statusAset,
-          requestStatusAset: requestStatus ?? "",
-          corrected:
-            (tx?.reference ?? "").startsWith("KOREKSI-ADMIN/") ||
-            /koreksi jenis stok/i.test(tx?.notes ?? ""),
-          userName: tx?.created_by ? userMap.get(tx.created_by) ?? tx.created_by.slice(0, 8) : "—",
-        };
-      });
-      setRows(mapped);
+      const filters: TransactionLogFilters = {
+        dateFrom,
+        dateTo,
+        jenis,
+        jenisStok,
+        search: debouncedSearch,
+      };
+      const res = await fetchTransactionLog(supabase, filters, pageIndex + 1, pageSize);
+      setRows(res.rows);
+      setTotalCount(res.totalCount);
+      setTotalIn(res.totalIn);
+      setTotalOut(res.totalOut);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal memuat log transaksi.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [dateFrom, dateTo, jenis, jenisStok, debouncedSearch, pageIndex, pageSize]);
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
-  const filtered = useMemo(() => {
-    return rows.filter((r) => {
-      if (dateFrom && r.txnDate < dateFrom) return false;
-      if (dateTo && r.txnDate > dateTo) return false;
-      if (jenis === "in" && r.qtyChange <= 0) return false;
-      if (jenis === "out" && r.qtyChange >= 0) return false;
-      if (jenisStok === "baru" && !r.locationCode.toUpperCase().includes("BARU")) return false;
-      if (jenisStok === "retur" && !r.locationCode.toUpperCase().includes("RETUR")) return false;
-      if (jenisStok === "unready" && !r.locationCode.toUpperCase().includes("UNREADY")) return false;
-      const query = searchQuery.trim().toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "");
-      if (query) {
-        const searchable = [
-          r.txnDate, r.ticket, r.docNumber, r.resi, r.sku, r.barcode, r.itemName,
-          r.gerai, r.notes, r.reference, r.location, r.locationCode,
-          r.jenisStokLabel, r.statusAset, r.userName,
-        ].some((value) =>
-          String(value ?? "").toLocaleLowerCase("id-ID").replace(/[\s_]+/g, "").includes(query)
-        );
-        if (!searchable) return false;
-      }
-      return true;
-    });
-  }, [rows, dateFrom, dateTo, jenis, jenisStok, searchQuery]);
+  // load() terbaru untuk dipakai ulang setelah saveCorrection/confirmDelete
+  // (muat ulang halaman aktif dengan filter aktif).
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
-  const totalIn = useMemo(
-    () => filtered.filter((r) => r.qtyChange > 0).reduce((s, r) => s + r.qtyChange, 0),
-    [filtered]
-  );
-  const totalOut = useMemo(
-    () => filtered.filter((r) => r.qtyChange < 0).reduce((s, r) => s + Math.abs(r.qtyChange), 0),
-    [filtered]
-  );
+  // Ambil SEMUA baris transaksi saat dialog detail dibuka.
+  useEffect(() => {
+    if (!detailRow) {
+      setDetailRows([]);
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    fetchTransactionDetailRows(supabase, detailRow.transactionId)
+      .then((r) => {
+        if (!cancelled) setDetailRows(r);
+      })
+      .catch(() => {
+        if (!cancelled) setDetailRows([]);
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detailRow]);
 
   const columns: ColumnDef<LogRow, unknown>[] = [
     {
@@ -459,7 +317,7 @@ export function TransactionLogPage() {
           : "Jenis stok diperbarui."
       );
       setEditRow(null);
-      await load();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengoreksi.");
     } finally {
@@ -478,7 +336,7 @@ export function TransactionLogPage() {
       const res = data as { deleted: boolean; doc: string; ledger_rows: number } | null;
       toast.success(`Log ${res?.doc ?? ""} dihapus, stok dikembalikan.`);
       setDeleteRow(null);
-      await load();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus.");
     } finally {
@@ -486,37 +344,54 @@ export function TransactionLogPage() {
     }
   };
 
-  const handleExport = () => {
-    if (filtered.length === 0) {
-      toast.error("Tidak ada data untuk diekspor.");
-      return;
+  const handleExport = async () => {
+    // Guard klik ganda: export adalah aksi eksplisit yang boleh menunggu.
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const filters: TransactionLogFilters = {
+        dateFrom,
+        dateTo,
+        jenis,
+        jenisStok,
+        search: debouncedSearch,
+      };
+      const res = await fetchTransactionLog(supabase, filters, 1, 50_000, true);
+      if (res.rows.length === 0) {
+        toast.error("Tidak ada data untuk diekspor.");
+        return;
+      }
+      // File Excel dibaca seperti jurnal: tanggal tertua di atas, terbaru di
+      // bawah. Tampilan layar tidak berubah (tetap terbaru di atas).
+      exportToExcel(
+        "log-transaksi",
+        sortLogRowsOldestFirst(res.rows).map((r) => ({
+          Tanggal: r.txnDate,
+          Ticket: r.ticket,
+          "No Dokumen": r.docNumber,
+          Tipe: txnTypeLabel(r.txnType),
+          "No Resi": r.resi,
+          Gerai: r.gerai,
+          SKU: r.sku,
+          Barcode: r.barcode,
+          Barang: r.itemName,
+          IN: r.qtyChange > 0 ? r.qtyChange : "",
+          OUT: r.qtyChange < 0 ? Math.abs(r.qtyChange) : "",
+          "Stok Setelah": r.qtyAfter,
+          "Jenis Stok": r.jenisStokLabel,
+          "Status Asset": r.statusAset,
+          Lokasi: r.location,
+          Referensi: r.reference,
+          "Bukti Surat Jalan": parseProofUrls(r.suratJalanUrl).join(" | "),
+          Keterangan: r.notes,
+          User: r.userName,
+        }))
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal mengekspor.");
+    } finally {
+      setExporting(false);
     }
-    // File Excel dibaca seperti jurnal: tanggal tertua di atas, terbaru di
-    // bawah. Tampilan layar tidak berubah (tetap terbaru di atas).
-    exportToExcel(
-      "log-transaksi",
-      sortLogRowsOldestFirst(filtered).map((r) => ({
-        Tanggal: r.txnDate,
-        Ticket: r.ticket,
-        "No Dokumen": r.docNumber,
-        Tipe: txnTypeLabel(r.txnType),
-        "No Resi": r.resi,
-        Gerai: r.gerai,
-        SKU: r.sku,
-        Barcode: r.barcode,
-        Barang: r.itemName,
-        IN: r.qtyChange > 0 ? r.qtyChange : "",
-        OUT: r.qtyChange < 0 ? Math.abs(r.qtyChange) : "",
-        "Stok Setelah": r.qtyAfter,
-        "Jenis Stok": r.jenisStokLabel,
-        "Status Asset": r.statusAset,
-        Lokasi: r.location,
-        Referensi: r.reference,
-        "Bukti Surat Jalan": parseProofUrls(r.suratJalanUrl).join(" | "),
-        Keterangan: r.notes,
-        User: r.userName,
-      }))
-    );
   };
 
   return (
@@ -525,7 +400,13 @@ export function TransactionLogPage() {
         title="Log Transaksi"
         description="Buku kas pergerakan barang — setiap baris IN/OUT tercatat detail."
         actions={
-          <Button variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={handleExport}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={DARK_OUTLINE_BTN}
+            onClick={handleExport}
+            disabled={exporting}
+          >
             <Download className="mr-1 h-4 w-4" /> Download Excel
           </Button>
         }
@@ -561,18 +442,18 @@ export function TransactionLogPage() {
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={(e) => changeDateFrom(e.target.value)}
               className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
             <span className="text-sm text-ink-300">s/d</span>
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={(e) => changeDateTo(e.target.value)}
               className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
             {(dateFrom || dateTo || jenis || jenisStok) && (
-              <Button variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={() => { setDateFrom(""); setDateTo(""); setJenis(""); setJenisStok(""); }}>
+              <Button variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={resetFilters}>
                 Reset
               </Button>
             )}
@@ -582,7 +463,7 @@ export function TransactionLogPage() {
                   placeholder="Jenis stok: Semua"
                   value={jenisStok}
                   className="border-white/15 bg-white/10 text-white"
-                  onValueChange={setJenisStok}
+                  onValueChange={changeJenisStok}
                   options={[
                     { value: "baru", label: "Stok Baru" },
                     { value: "retur", label: "Stok Retur" },
@@ -595,7 +476,7 @@ export function TransactionLogPage() {
                   placeholder="Semua IN & OUT"
                   value={jenis}
                   className="border-white/15 bg-white/10 text-white"
-                  onValueChange={setJenis}
+                  onValueChange={changeJenis}
                   options={[
                     { value: "in", label: "IN saja" },
                     { value: "out", label: "OUT saja" },
@@ -607,7 +488,7 @@ export function TransactionLogPage() {
 
           <DataTable
             columns={columns}
-            data={filtered}
+            data={rows}
             loading={loading}
             searchValue={searchQuery}
             onSearchChange={setSearchQuery}
@@ -616,6 +497,19 @@ export function TransactionLogPage() {
             searchPlaceholder="Cari tanggal, tiket, resi, barang, gerai, jenis stok…"
             emptyTitle="Tidak ada log"
             emptyDescription="Belum ada pergerakan barang pada filter saat ini."
+            pageSize={pageSize}
+            serverSearch
+            manualPagination={{
+              pageIndex,
+              pageCount: Math.ceil(totalCount / pageSize),
+              totalRows: totalCount,
+              onPageChange: setPageIndex,
+              pageSize,
+              onPageSizeChange: (size) => {
+                setPageSize(size);
+                setPageIndex(0);
+              },
+            }}
           />
         </CardContent>
       </GlassCard>
@@ -673,7 +567,7 @@ export function TransactionLogPage() {
             {(() => {
               const corrected =
                 detailRow.corrected ||
-                rows.some((r) => r.transactionId === detailRow.transactionId && r.corrected);
+                detailRows.some((r) => r.corrected);
               return corrected ? (
                 <p className="mt-3 rounded-lg border border-warn-500/40 bg-warn-500/10 px-3 py-2 text-xs text-warn-100">
                   Koreksi stok tercatat: status asset di bawah adalah status setelah koreksi
@@ -701,9 +595,20 @@ export function TransactionLogPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows
-                    .filter((r) => r.transactionId === detailRow.transactionId)
-                    .map((r) => (
+                  {detailLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center text-ink-500">
+                        Memuat rincian…
+                      </TableCell>
+                    </TableRow>
+                  ) : detailRows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center text-ink-500">
+                        Tidak ada rincian barang.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    detailRows.map((r) => (
                       <TableRow key={r.id}>
                         <TableCell className="font-medium">{r.sku}</TableCell>
                         <TableCell>{r.itemName}</TableCell>
@@ -724,7 +629,8 @@ export function TransactionLogPage() {
                         </TableCell>
                         <TableCell>{r.gerai || "—"}</TableCell>
                       </TableRow>
-                    ))}
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </div>

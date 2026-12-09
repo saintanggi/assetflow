@@ -72,6 +72,33 @@ interface DataTableProps<TData> {
    * detail). Tombol di dalam baris harus stopPropagation sendiri.
    */
   onRowClick?: (row: TData) => void;
+  /**
+   * Paginasi manual (server-side). Bila diisi, paginasi + jumlah total
+   * memakai angka server; bila tidak ada, perilaku persis seperti biasa
+   * (paginasi client-side atas data yang diterima).
+   */
+  manualPagination?: ManualPagination;
+  /**
+   * Bila true, DataTable TIDAK menerapkan filter client-side sendiri;
+   * pencarian tetap dikontrol dari luar via searchValue/onSearchChange
+   * (mis. Log Transaksi yang mencari lewat RPC).
+   */
+  serverSearch?: boolean;
+}
+
+/** Kendali paginasi server-side untuk DataTable (mode manual). */
+export interface ManualPagination {
+  /** Indeks halaman aktif, 0-based. */
+  pageIndex: number;
+  /** Jumlah halaman menurut server. */
+  pageCount: number;
+  /** Jumlah total baris menurut server. */
+  totalRows: number;
+  onPageChange: (pageIndex: number) => void;
+  /** Ukuran halaman yang dipakai server; bila tidak diisi, DataTable memakai
+   *  ukuran internalnya sendiri. */
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
 }
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -91,6 +118,8 @@ export function DataTable<TData>({
   variant: variantProp,
   compact = false,
   onRowClick,
+  manualPagination,
+  serverSearch = false,
 }: DataTableProps<TData>) {
   // Varian mengikuti tema aplikasi bila halaman tidak memilih eksplisit.
   const { theme } = useTheme();
@@ -101,12 +130,42 @@ export function DataTable<TData>({
   const globalFilter = searchValue ?? internalFilter;
   const setGlobalFilter = onSearchChange ?? setInternalFilter;
   const [sorting, setSorting] = useState<SortingState>([]);
+  // Ukuran halaman internal mode manual bila induk tidak mengendalikannya.
+  const [manualPageSize, setManualPageSize] = useState(
+    manualPagination?.pageSize ?? pageSize
+  );
+  const manual = manualPagination;
+  const manualPageSizeEffective = manual?.pageSize ?? manualPageSize;
+  const handleManualPageSizeChange = (size: number) => {
+    if (!manual) return;
+    if (manual.onPageSizeChange) manual.onPageSizeChange(size);
+    else setManualPageSize(size);
+  };
   const table = useReactTable({
     data,
     columns,
-    state: { globalFilter, sorting },
+    state: {
+      globalFilter,
+      sorting,
+      ...(manual
+        ? { pagination: { pageIndex: manual.pageIndex, pageSize: manualPageSizeEffective } }
+        : {}),
+    },
     onGlobalFilterChange: setGlobalFilter,
     onSortingChange: setSorting,
+    onPaginationChange: manual
+      ? (updater) => {
+          const next =
+            typeof updater === "function"
+              ? updater({ pageIndex: manual.pageIndex, pageSize: manualPageSizeEffective })
+              : updater;
+          if (next.pageIndex !== manual.pageIndex) manual.onPageChange(next.pageIndex);
+          if (next.pageSize !== manualPageSizeEffective) handleManualPageSizeChange(next.pageSize);
+        }
+      : undefined,
+    // Mode manual: TanStack tidak memotong baris & tidak menghitung halaman.
+    manualPagination: !!manual,
+    pageCount: manual ? manual.pageCount : undefined,
     // Filter toleran: abaikan kapital, spasi, dan underscore.
     // "ac indoor" cocok dengan "AC_Indoor_1.5_PK_Daikin".
     globalFilterFn: (row, _columnId, filterValue) => {
@@ -121,8 +180,9 @@ export function DataTable<TData>({
       });
     },
     getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
+    // serverSearch: jangan filter client-side; hasil sudah difilter server.
+    ...(serverSearch ? {} : { getFilteredRowModel: getFilteredRowModel() }),
+    ...(!manual ? { getPaginationRowModel: getPaginationRowModel() } : {}),
     getSortedRowModel: getSortedRowModel(),
     initialState: { pagination: { pageSize } },
   });
@@ -136,9 +196,15 @@ export function DataTable<TData>({
     );
   }
 
-  const totalRows = table.getFilteredRowModel().rows.length;
-  const pageIndex = table.getState().pagination.pageIndex;
-  const currentSize = table.getState().pagination.pageSize;
+  // Mode manual: total + halaman dari server; bila serverSearch tanpa mode
+  // manual, data sudah difilter server sehingga total = panjang data.
+  const totalRows = manual
+    ? manual.totalRows
+    : serverSearch
+      ? data.length
+      : table.getFilteredRowModel().rows.length;
+  const pageIndex = manual ? manual.pageIndex : table.getState().pagination.pageIndex;
+  const currentSize = manual ? manualPageSizeEffective : table.getState().pagination.pageSize;
   const firstRow = totalRows === 0 ? 0 : pageIndex * currentSize + 1;
   const lastRow = Math.min(totalRows, (pageIndex + 1) * currentSize);
 
@@ -181,7 +247,11 @@ export function DataTable<TData>({
           <select
             id="dt-page-size"
             value={currentSize}
-            onChange={(e) => table.setPageSize(Number(e.target.value))}
+            onChange={(e) => {
+              const size = Number(e.target.value);
+              if (manual) handleManualPageSizeChange(size);
+              else table.setPageSize(size);
+            }}
             className={
               dark
                 ? "h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/30 focus-visible:border-brand-600"

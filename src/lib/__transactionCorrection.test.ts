@@ -18,9 +18,13 @@ describe("koreksi status aset transaksi", () => {
   });
 
   it("Log Transaksi menampilkan status aset transaksi terbarukan, bukan menimpanya dengan status request", () => {
+    // Pemetaan baris ledger → LogRow pindah ke src/lib/transactionLogRpc.ts
+    // (dialog detail); halaman memakai hasilnya lewat fetchTransactionLog /
+    // fetchTransactionDetailRows. Precedence status tetap dijaga di sana.
+    const mapper = readFileSync("src/lib/transactionLogRpc.ts", "utf8");
+    expect(mapper).toContain("const statusAset = det.statusAset || requestStatus || \"\"");
+    expect(mapper).toContain("requestStatusAset: requestStatus ?? \"\"");
     const page = readFileSync("src/pages/TransactionLogPage.tsx", "utf8");
-    expect(page).toContain("const statusAset = det.statusAset || requestStatus || \"\"");
-    expect(page).toContain("requestStatusAset: requestStatus ?? \"\"");
     expect(page).toContain("Koreksi stok tercatat");
   });
 });
