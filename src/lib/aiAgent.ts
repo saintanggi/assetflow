@@ -29,6 +29,7 @@ Aturan yang WAJIB kamu ikuti:
 - Bedakan NAMA BARANG dan GERAI. Gerai selalu berbentuk "SiCepat Ekspres <kota> <cabang> LM/FM" (contoh: "SiCepat Ekspres Bekasi Selatan LM"). Kata seperti Regency, Sekai, Miyako, Toledo, Acer, Daikin adalah MEREK/MODEL di dalam nama barang (contoh: "Kipas Angin Wall 18\" Regency"), BUKAN gerai. Bila pengguna menyebut kata seperti itu, pakai sebagai nama_barang di tool barang_keluar, JANGAN sebagai gerai.
 - Bila sebuah tool mengembalikan 0 baris, JANGAN langsung menyimpulkan "tidak ditemukan". Coba dulu pencarian yang lebih luas: hapus filter gerai, atau cari nama barangnya dulu dengan cari_stok. Baru simpulkan setelah pencarian luas itu juga kosong — dan saat itu tawarkan nama barang yang paling mirip dari hasil tool.
 - Jika tool tidak menemukan data, katakan dengan jelas bahwa data tidak ditemukan, lalu sarankan apa yang bisa dicoba (misalnya ejaan nama barang lain atau rentang tanggal lain).
+- Bila pengguna meminta laporan/file Excel (mis. "buatkan laporannya jadi file Excel"), pakai tool buat_laporan_excel. Hasilnya disertai file yang bisa diunduh dari chat; beri tahu pengguna untuk menekan tombol unduh di bawah jawabanmu, dan jangan menempel isi semua baris ke dalam jawaban teks.
 - Sebutkan sumber angka bila relevan: tanggal, gerai, nomor tiket/dokumen.
 - Jawab singkat, jelas, dalam Bahasa Indonesia. Gunakan poin-poin bila perlu.
 - Jangan memakai format markdown apa pun dalam jawaban (tanpa **tebal**, tanpa # judul, tanpa tabel markdown). Tulis teks biasa; poin-poin memakai tanda "-" di awal baris.
@@ -89,6 +90,37 @@ export const AI_TOOLS: ToolDefinition[] = [
             type: "string",
             description:
               "Nama/merek barang yang dicari (opsional, toleran terhadap huruf kapital, spasi, dan underscore), contoh: 'kipas Regency'.",
+          },
+          gerai: {
+            type: "string",
+            description: "Nama gerai (opsional), contoh: 'SiCepat Ekspres Bekasi Selatan LM'.",
+          },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "buat_laporan_excel",
+      description:
+        "Buat laporan barang keluar sebagai file Excel yang bisa diunduh dari chat. Pakai tool ini bila pengguna meminta laporan/file Excel (mis. 'buatkan laporannya jadi file Excel'). Mengembalikan ringkasan + file berisi semua baris yang cocok (maks 1000 baris).",
+      parameters: {
+        type: "object",
+        properties: {
+          tanggal_mulai: {
+            type: "string",
+            description: "Tanggal awal rentang, format YYYY-MM-DD.",
+          },
+          tanggal_selesai: {
+            type: "string",
+            description: "Tanggal akhir rentang, format YYYY-MM-DD.",
+          },
+          nama_barang: {
+            type: "string",
+            description:
+              "Nama/merek barang yang dicari (opsional, toleran terhadap huruf kapital, spasi, dan underscore), contoh: 'printer barcode'.",
           },
           gerai: {
             type: "string",
@@ -256,16 +288,23 @@ function firstOf<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? value[0] ?? null : value;
 }
 
-export async function toolBarangKeluar(
-  db: SupabaseClient,
-  args: {
-    tanggal_mulai?: string;
-    tanggal_selesai?: string;
-    nama_barang?: string;
-    gerai?: string;
-    todayId?: string;
-  }
-): Promise<string> {
+/** Satu baris barang keluar setelah digabung dengan gerai + tiket. */
+export interface BarangKeluarBaris {
+  tanggal: string;
+  tiket: string;
+  dokumen: string;
+  barang: string;
+  sku: string;
+  qty: number;
+  gerai: string;
+}
+
+/** Normalisasi rentang tanggal barang keluar (kemarin bila tidak diisi). */
+function parseRentangKeluar(args: {
+  tanggal_mulai?: string;
+  tanggal_selesai?: string;
+  todayId?: string;
+}): { mulai: string; selesai: string } {
   const today = args.todayId ?? todayJakartaId();
   let mulai = (args.tanggal_mulai ?? "").trim();
   let selesai = (args.tanggal_selesai ?? "").trim();
@@ -278,38 +317,46 @@ export async function toolBarangKeluar(
     mulai = selesai;
   }
   if (!isValidDateId(mulai) || !isValidDateId(selesai)) {
-    return "Tanggal tidak valid. Pakai format YYYY-MM-DD, contoh: tanggal_mulai '2026-12-08', tanggal_selesai '2026-12-08'.";
+    throw new Error(
+      "Tanggal tidak valid. Pakai format YYYY-MM-DD, contoh: tanggal_mulai '2026-12-08', tanggal_selesai '2026-12-08'."
+    );
   }
   if (mulai > selesai) {
-    return `Rentang tanggal terbalik: tanggal_mulai (${mulai}) lebih besar dari tanggal_selesai (${selesai}).`;
-  }
-  const geraiFilter = (args.gerai ?? "").trim().toLowerCase();
-  const namaBarang = (args.nama_barang ?? "").trim();
-
-  let rows: LedgerOutRow[];
-  try {
-    rows = await fetchAllPages<LedgerOutRow>(
-      (from, to) => {
-        const query = db
-          .from("inventory_ledger")
-          .select(
-            "item_id, qty_change, transaction_id, " +
-              "inventory_transactions!inner(doc_number, transaction_date, type, reference), " +
-              "inventory_items!inner(sku, name)"
-          )
-          .eq("inventory_transactions.type", "out")
-          .gte("inventory_transactions.transaction_date", mulai)
-          .lte("inventory_transactions.transaction_date", selesai);
-        const filtered = namaBarang
-          ? query.ilike("inventory_items.name", buildSearchPattern(namaBarang))
-          : query;
-        return filtered.order("created_at", { ascending: true }).range(from, to);
-      },
-      { maxRows: 5000 }
+    throw new Error(
+      `Rentang tanggal terbalik: tanggal_mulai (${mulai}) lebih besar dari tanggal_selesai (${selesai}).`
     );
-  } catch (e) {
-    return `Gagal mengambil barang keluar: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}.`;
   }
+  return { mulai, selesai };
+}
+
+/**
+ * Ambil semua baris barang keluar pada rentang + filter (dipakai tool
+ * barang_keluar dan buat_laporan_excel). Melempar Error bila query gagal.
+ */
+async function fetchBarangKeluarRows(
+  db: SupabaseClient,
+  opts: { mulai: string; selesai: string; namaBarang: string; geraiFilter: string }
+): Promise<BarangKeluarBaris[]> {
+  const { mulai, selesai, namaBarang, geraiFilter } = opts;
+  const rows = await fetchAllPages<LedgerOutRow>(
+    (from, to) => {
+      const query = db
+        .from("inventory_ledger")
+        .select(
+          "item_id, qty_change, transaction_id, " +
+            "inventory_transactions!inner(doc_number, transaction_date, type, reference), " +
+            "inventory_items!inner(sku, name)"
+        )
+        .eq("inventory_transactions.type", "out")
+        .gte("inventory_transactions.transaction_date", mulai)
+        .lte("inventory_transactions.transaction_date", selesai);
+      const filtered = namaBarang
+        ? query.ilike("inventory_items.name", buildSearchPattern(namaBarang))
+        : query;
+      return filtered.order("created_at", { ascending: true }).range(from, to);
+    },
+    { maxRows: 5000 }
+  );
 
   // Gerai + tiket per baris (pola yang sama dengan halaman Log Transaksi).
   const txIds = [...new Set(rows.map((r) => r.transaction_id))];
@@ -323,75 +370,198 @@ export async function toolBarangKeluar(
     const m = tx.reference?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
     if (m) reqNums.add(m[1]);
   }
+  for (const batch of chunkArray(txIds, 100)) {
+    const { data, error } = await db
+      .from("inventory_transaction_items")
+      .select("transaction_id, item_id, gerai")
+      .in("transaction_id", batch);
+    if (error) throw new Error(error.message);
+    for (const t of (data ?? []) as { transaction_id: string; item_id: string; gerai: string | null }[]) {
+      geraiByKey.set(`${t.transaction_id}|${t.item_id}`, t.gerai ?? "");
+    }
+  }
+  const ticketByReq = new Map<string, string>();
+  for (const batch of chunkArray([...reqNums], 100)) {
+    const { data, error } = await db
+      .from("requests")
+      .select("request_number, ticket_no")
+      .in("request_number", batch);
+    if (error) throw new Error(error.message);
+    for (const q of (data ?? []) as { request_number: string; ticket_no: string }[]) {
+      ticketByReq.set(q.request_number, q.ticket_no);
+    }
+  }
+  const mapped = rows
+    .map((r) => {
+      const tx = firstOf(r.inventory_transactions);
+      const item = firstOf(r.inventory_items);
+      if (!tx || !item) return null;
+      const m = refByTx.get(r.transaction_id)?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
+      return {
+        tanggal: tx.transaction_date,
+        tiket: m ? ticketByReq.get(m[1]) ?? m[1] : "",
+        dokumen: tx.doc_number,
+        barang: item.name,
+        sku: item.sku,
+        qty: Math.abs(Number(r.qty_change) || 0),
+        gerai: geraiByKey.get(`${r.transaction_id}|${r.item_id}`) ?? "",
+      } as BarangKeluarBaris;
+    })
+    .filter((r): r is BarangKeluarBaris => r !== null)
+    .filter((r) => !geraiFilter || r.gerai.toLowerCase().includes(geraiFilter))
+    // Pengaman lapis kedua untuk filter nama (query ilike di atas sudah
+    // menyaring di server; ini menjaga hasil tetap benar bila pola LIKE
+    // dan pencocokan client berbeda).
+    .filter((r) => !namaBarang || nameMatchesQuery(namaBarang, r.barang));
+  mapped.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.dokumen.localeCompare(b.dokumen));
+  return mapped;
+}
+
+export async function toolBarangKeluar(
+  db: SupabaseClient,
+  args: {
+    tanggal_mulai?: string;
+    tanggal_selesai?: string;
+    nama_barang?: string;
+    gerai?: string;
+    todayId?: string;
+  }
+): Promise<string> {
+  let mulai: string;
+  let selesai: string;
   try {
-    for (const batch of chunkArray(txIds, 100)) {
-      const { data, error } = await db
-        .from("inventory_transaction_items")
-        .select("transaction_id, item_id, gerai")
-        .in("transaction_id", batch);
-      if (error) throw new Error(error.message);
-      for (const t of (data ?? []) as { transaction_id: string; item_id: string; gerai: string | null }[]) {
-        geraiByKey.set(`${t.transaction_id}|${t.item_id}`, t.gerai ?? "");
-      }
-    }
-    const ticketByReq = new Map<string, string>();
-    for (const batch of chunkArray([...reqNums], 100)) {
-      const { data, error } = await db
-        .from("requests")
-        .select("request_number, ticket_no")
-        .in("request_number", batch);
-      if (error) throw new Error(error.message);
-      for (const q of (data ?? []) as { request_number: string; ticket_no: string }[]) {
-        ticketByReq.set(q.request_number, q.ticket_no);
-      }
-    }
-    const mapped = rows
-      .map((r) => {
-        const tx = firstOf(r.inventory_transactions);
-        const item = firstOf(r.inventory_items);
-        if (!tx || !item) return null;
-        const m = refByTx.get(r.transaction_id)?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
-        return {
-          tanggal: tx.transaction_date,
-          tiket: m ? ticketByReq.get(m[1]) ?? m[1] : "",
-          dokumen: tx.doc_number,
-          barang: item.name,
-          sku: item.sku,
-          qty: Math.abs(Number(r.qty_change) || 0),
-          gerai: geraiByKey.get(`${r.transaction_id}|${r.item_id}`) ?? "",
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null)
-      .filter((r) => !geraiFilter || r.gerai.toLowerCase().includes(geraiFilter))
-      // Pengaman lapis kedua untuk filter nama (query ilike di atas sudah
-      // menyaring di server; ini menjaga hasil tetap benar bila pola LIKE
-      // dan pencocokan client berbeda).
-      .filter((r) => !namaBarang || nameMatchesQuery(namaBarang, r.barang));
-    mapped.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.dokumen.localeCompare(b.dokumen));
-    const totalQty = mapped.reduce((s, r) => s + r.qty, 0);
-    const hasil: Record<string, unknown> = {
-      rentang: `${mulai} s.d. ${selesai}`,
-      nama_barang: namaBarang || "(semua barang)",
-      gerai: geraiFilter || "(semua gerai)",
-      total_baris: mapped.length,
-      total_qty_keluar: totalQty,
-      ditampilkan: Math.min(mapped.length, 50),
-      baris: mapped.slice(0, 50),
-    };
-    if (mapped.length === 0) {
-      // 0 baris bukan vonis: beri bahan rekomendasi supaya model bisa
-      // mengoreksi dugaannya (nama mirip / gerai yang benar-benar kirim),
-      // bukan langsung menjawab "tidak ditemukan".
+    ({ mulai, selesai } = parseRentangKeluar(args));
+  } catch (e) {
+    return e instanceof Error ? e.message : "Tanggal tidak valid.";
+  }
+  const geraiFilter = (args.gerai ?? "").trim().toLowerCase();
+  const namaBarang = (args.nama_barang ?? "").trim();
+
+  let mapped: BarangKeluarBaris[];
+  try {
+    mapped = await fetchBarangKeluarRows(db, { mulai, selesai, namaBarang, geraiFilter });
+  } catch (e) {
+    return `Gagal mengambil barang keluar: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}.`;
+  }
+  const totalQty = mapped.reduce((s, r) => s + r.qty, 0);
+  const hasil: Record<string, unknown> = {
+    rentang: `${mulai} s.d. ${selesai}`,
+    nama_barang: namaBarang || "(semua barang)",
+    gerai: geraiFilter || "(semua gerai)",
+    total_baris: mapped.length,
+    total_qty_keluar: totalQty,
+    ditampilkan: Math.min(mapped.length, 50),
+    baris: mapped.slice(0, 50),
+  };
+  if (mapped.length === 0) {
+    // 0 baris bukan vonis: beri bahan rekomendasi supaya model bisa
+    // mengoreksi dugaannya (nama mirip / gerai yang benar-benar kirim),
+    // bukan langsung menjawab "tidak ditemukan".
+    try {
       if (namaBarang) {
         hasil.saran_nama_barang = await cariNamaBarangMirip(db, namaBarang);
       } else if (geraiFilter) {
         hasil.gerai_tersedia = await cariGeraiDiRentang(db, mulai, selesai);
       }
+    } catch {
+      // Saran bersifat pelengkap; kegagalannya tidak boleh menggagalkan jawaban.
     }
-    return JSON.stringify(hasil);
-  } catch (e) {
-    return `Gagal mengambil detail barang keluar: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}.`;
   }
+  return JSON.stringify(hasil);
+}
+
+// ---------------------------------------------------------------------------
+// Tool 2b — buat_laporan_excel (barang keluar + file Excel untuk diunduh)
+// ---------------------------------------------------------------------------
+
+export interface ChatFile {
+  nama_file: string;
+  baris: Record<string, string | number | null | undefined>[];
+}
+
+/** Batas baris yang dibawa di lampiran file (lebih dari ini tetap dilaporkan totalnya). */
+export const MAX_LAMPIRAN_BARIS = 1000;
+
+function slugNamaBarang(nama: string): string {
+  const slug = nama
+    .toLocaleLowerCase("id-ID")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug.slice(0, 40);
+}
+
+export async function toolBuatLaporanExcel(
+  db: SupabaseClient,
+  args: {
+    tanggal_mulai?: string;
+    tanggal_selesai?: string;
+    nama_barang?: string;
+    gerai?: string;
+    todayId?: string;
+  }
+): Promise<string> {
+  let mulai: string;
+  let selesai: string;
+  try {
+    ({ mulai, selesai } = parseRentangKeluar(args));
+  } catch (e) {
+    return e instanceof Error ? e.message : "Tanggal tidak valid.";
+  }
+  const geraiFilter = (args.gerai ?? "").trim().toLowerCase();
+  const namaBarang = (args.nama_barang ?? "").trim();
+
+  let mapped: BarangKeluarBaris[];
+  try {
+    mapped = await fetchBarangKeluarRows(db, { mulai, selesai, namaBarang, geraiFilter });
+  } catch (e) {
+    return `Gagal menyusun laporan Excel: ${e instanceof Error ? e.message : "kesalahan tidak dikenal"}.`;
+  }
+  if (mapped.length === 0) {
+    const saran: Record<string, unknown> = {
+      jenis: "laporan_excel",
+      rentang: `${mulai} s.d. ${selesai}`,
+      nama_barang: namaBarang || "(semua barang)",
+      gerai: geraiFilter || "(semua gerai)",
+      total_baris: 0,
+      total_qty_keluar: 0,
+    };
+    try {
+      if (namaBarang) {
+        saran.saran_nama_barang = await cariNamaBarangMirip(db, namaBarang);
+      } else if (geraiFilter) {
+        saran.gerai_tersedia = await cariGeraiDiRentang(db, mulai, selesai);
+      }
+    } catch {
+      // Saran bersifat pelengkap.
+    }
+    return JSON.stringify(saran);
+  }
+  const totalQty = mapped.reduce((s, r) => s + r.qty, 0);
+  const dilampirkan = mapped.slice(0, MAX_LAMPIRAN_BARIS);
+  const slug = namaBarang ? `${slugNamaBarang(namaBarang)}-` : "";
+  const tanggalFile = mulai === selesai ? mulai : `${mulai}-sd-${selesai}`;
+  const namaFile = `laporan-barang-keluar-${slug}${tanggalFile}.xlsx`;
+  const barisExcel: ChatFile["baris"] = dilampirkan.map((r) => ({
+    Tanggal: r.tanggal,
+    Tiket: r.tiket,
+    Dokumen: r.dokumen,
+    Barang: r.barang,
+    SKU: r.sku,
+    Qty: r.qty,
+    Gerai: r.gerai,
+  }));
+  return JSON.stringify({
+    jenis: "laporan_excel",
+    rentang: `${mulai} s.d. ${selesai}`,
+    nama_barang: namaBarang || "(semua barang)",
+    gerai: geraiFilter || "(semua gerai)",
+    total_baris: mapped.length,
+    total_qty_keluar: totalQty,
+    baris_dilampirkan: dilampirkan.length,
+    terpotong: mapped.length > MAX_LAMPIRAN_BARIS,
+    ringkasan_baris: mapped.slice(0, 10),
+    lampiran_excel: { nama_file: namaFile, baris: barisExcel },
+  });
 }
 
 /** Normalisasi untuk pencocokan nama yang toleran (kapital/spasi/underscore diabaikan). */
@@ -622,6 +792,14 @@ async function runTool(db: SupabaseClient, name: string, argsJson: string): Prom
           nama_barang: typeof args.nama_barang === "string" ? args.nama_barang : undefined,
           gerai: typeof args.gerai === "string" ? args.gerai : undefined,
         });
+      case "buat_laporan_excel":
+        return await toolBuatLaporanExcel(db, {
+          tanggal_mulai: typeof args.tanggal_mulai === "string" ? args.tanggal_mulai : undefined,
+          tanggal_selesai:
+            typeof args.tanggal_selesai === "string" ? args.tanggal_selesai : undefined,
+          nama_barang: typeof args.nama_barang === "string" ? args.nama_barang : undefined,
+          gerai: typeof args.gerai === "string" ? args.gerai : undefined,
+        });
       case "laporan_bulanan":
         return await toolLaporanBulanan(db, { bulan: String(args.bulan ?? "") });
       default:
@@ -690,13 +868,49 @@ export function cleanReply(text: string): string {
   return text.replace(/\*\*([^*]+)\*\*/g, "$1").trim();
 }
 
+/**
+ * Pisahkan lampiran file dari hasil tool: baris-baris Excel TIDAK boleh
+ * masuk ke percakapan model (boros konteks), tapi diteruskan ke pengguna
+ * lewat respons API. Mengembalikan isi tool yang sudah dirampingkan.
+ */
+export function pisahkanLampiran(toolResult: string): { content: string; file?: ChatFile } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(toolResult);
+  } catch {
+    return { content: toolResult };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { content: toolResult };
+  }
+  const lampiran = (parsed as Record<string, unknown>).lampiran_excel;
+  if (
+    typeof lampiran !== "object" ||
+    lampiran === null ||
+    typeof (lampiran as Record<string, unknown>).nama_file !== "string" ||
+    !Array.isArray((lampiran as Record<string, unknown>).baris) ||
+    !((lampiran as Record<string, unknown>).baris as unknown[]).every(
+      (r) => typeof r === "object" && r !== null && !Array.isArray(r)
+    )
+  ) {
+    return { content: toolResult };
+  }
+  const file = lampiran as unknown as ChatFile;
+  const slimmed: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (k !== "lampiran_excel") slimmed[k] = v;
+  }
+  slimmed.file_siap = `File Excel "${file.nama_file}" sudah disiapkan (${file.baris.length} baris) dan akan dikirim sebagai lampiran di bawah jawabanmu.`;
+  return { content: JSON.stringify(slimmed), file };
+}
+
 export async function runAgentChat(input: {
   messages: ChatMessage[];
   db: SupabaseClient;
   apiKey: string | undefined;
   fetchImpl?: NimFetch;
   todayId?: string;
-}): Promise<{ reply: string }> {
+}): Promise<{ reply: string; file?: ChatFile }> {
   const { messages, db, apiKey } = input;
   if (!apiKey) {
     return {
@@ -715,6 +929,10 @@ export async function runAgentChat(input: {
     ...history,
   ];
 
+  // File terakhir yang disiapkan tool buat_laporan_excel (diteruskan ke
+  // pengguna lewat respons API, bukan lewat teks jawaban).
+  let pendingFile: ChatFile | undefined;
+
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const result = await callNim(fetchImpl, apiKey, nimMessages);
     if (!result.ok) return { reply: result.error };
@@ -723,7 +941,9 @@ export async function runAgentChat(input: {
       return { reply: "Maaf, saya tidak mendapatkan jawaban yang bisa dibaca dari AI. Coba lagi." };
     }
     if (parsed.toolCalls.length === 0) {
-      return { reply: cleanReply(parsed.content) || "Maaf, saya tidak mendapatkan jawaban dari AI. Coba lagi." };
+      const reply =
+        cleanReply(parsed.content) || "Maaf, saya tidak mendapatkan jawaban dari AI. Coba lagi.";
+      return pendingFile ? { reply, file: pendingFile } : { reply };
     }
     if (round === MAX_TOOL_ROUNDS) {
       return {
@@ -743,7 +963,9 @@ export async function runAgentChat(input: {
     nimMessages.push(assistantMessage);
     for (const tc of parsed.toolCalls) {
       const toolResult = await runTool(db, tc.name, tc.args);
-      nimMessages.push({ role: "tool", tool_call_id: tc.id, content: toolResult });
+      const { content, file } = pisahkanLampiran(toolResult);
+      if (file) pendingFile = file;
+      nimMessages.push({ role: "tool", tool_call_id: tc.id, content });
     }
   }
   return { reply: "Maaf, saya tidak mendapatkan jawaban dari AI. Coba lagi." };

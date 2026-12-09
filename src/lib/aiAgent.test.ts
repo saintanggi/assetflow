@@ -4,8 +4,10 @@ import {
   AI_TOOLS,
   SYSTEM_PROMPT,
   cleanReply,
+  pisahkanLampiran,
   runAgentChat,
   toolBarangKeluar,
+  toolBuatLaporanExcel,
   toolCariStok,
   toolLaporanBulanan,
 } from "./aiAgent.js";
@@ -85,9 +87,10 @@ describe("prompt & definisi tool", () => {
     expect(SYSTEM_PROMPT).toContain("markdown");
   });
 
-  it("tiga tool terdefinisi dengan nama yang benar", () => {
+  it("empat tool terdefinisi dengan nama yang benar", () => {
     expect(AI_TOOLS.map((t) => t.function.name).sort()).toEqual([
       "barang_keluar",
+      "buat_laporan_excel",
       "cari_stok",
       "laporan_bulanan",
     ]);
@@ -278,6 +281,148 @@ describe("toolBarangKeluar", () => {
   });
 });
 
+describe("toolBuatLaporanExcel", () => {
+  const tables = {
+    inventory_ledger: {
+      data: [
+        {
+          item_id: "i1",
+          qty_change: -2,
+          transaction_id: "t1",
+          inventory_transactions: {
+            doc_number: "OUT-2026-000851",
+            transaction_date: "2026-12-08",
+            type: "out",
+            reference: "REQ-KIRIM/REQ-2026-000001",
+          },
+          inventory_items: { sku: "SPK-001", name: "Speaker PC" },
+        },
+        {
+          item_id: "i2",
+          qty_change: -1,
+          transaction_id: "t2",
+          inventory_transactions: {
+            doc_number: "OUT-2026-000852",
+            transaction_date: "2026-12-08",
+            type: "out",
+            reference: null,
+          },
+          inventory_items: { sku: "KIP-004", name: "Kipas Angin Wall 18\" Regency" },
+        },
+      ],
+      error: null,
+    },
+    inventory_transaction_items: {
+      data: [
+        { transaction_id: "t1", item_id: "i1", gerai: "SiCepat Ekspres Bekasi Selatan LM" },
+        { transaction_id: "t2", item_id: "i2", gerai: "SiCepat Ekspres Bekasi Selatan LM" },
+      ],
+      error: null,
+    },
+    requests: {
+      data: [{ request_number: "REQ-2026-000001", ticket_no: "A2610231463" }],
+      error: null,
+    },
+  };
+
+  it("mengembalikan lampiran Excel dengan header Indonesia + total yang benar", async () => {
+    const calls: string[] = [];
+    const out = await toolBuatLaporanExcel(mockDb(tables, calls), {
+      tanggal_mulai: "2026-12-08",
+      tanggal_selesai: "2026-12-08",
+    });
+    const parsed = JSON.parse(out) as {
+      jenis: string;
+      total_baris: number;
+      total_qty_keluar: number;
+      ringkasan_baris: { barang: string }[];
+      lampiran_excel: {
+        nama_file: string;
+        baris: Record<string, string | number>[];
+      };
+    };
+    expect(parsed.jenis).toBe("laporan_excel");
+    expect(parsed.total_baris).toBe(2);
+    expect(parsed.total_qty_keluar).toBe(3);
+    expect(parsed.ringkasan_baris).toHaveLength(2);
+    expect(parsed.lampiran_excel.nama_file).toContain("2026-12-08");
+    expect(parsed.lampiran_excel.nama_file.endsWith(".xlsx")).toBe(true);
+    const row = parsed.lampiran_excel.baris[0];
+    expect(Object.keys(row)).toEqual(["Tanggal", "Tiket", "Dokumen", "Barang", "SKU", "Qty", "Gerai"]);
+    expect(row.Barang).toBe("Speaker PC");
+    expect(row.Qty).toBe(2);
+    expect(row.Tiket).toBe("A2610231463");
+    assertSelectOnly(calls);
+  });
+
+  it("nama_barang ikut ke filter dan ke nama file", async () => {
+    const calls: string[] = [];
+    const out = await toolBuatLaporanExcel(mockDb(tables, calls), {
+      tanggal_mulai: "2026-12-08",
+      tanggal_selesai: "2026-12-08",
+      nama_barang: "kipas regency",
+    });
+    const parsed = JSON.parse(out) as {
+      total_baris: number;
+      lampiran_excel: { nama_file: string; baris: { Barang: string }[] };
+    };
+    expect(parsed.total_baris).toBe(1);
+    expect(parsed.lampiran_excel.baris[0].Barang).toBe('Kipas Angin Wall 18" Regency');
+    expect(parsed.lampiran_excel.nama_file).toContain("kipas-regency");
+  });
+
+  it("0 baris tidak membawa lampiran, tapi membawa saran nama", async () => {
+    const calls: string[] = [];
+    const tablesDenganKatalog = {
+      ...tables,
+      inventory_items: {
+        data: [
+          { name: 'Kipas Angin Wall 18" Regency' },
+          { name: 'Kipas Angin Wall 18" Sekai HWN 1858' },
+        ],
+        error: null,
+      },
+    };
+    const out = await toolBuatLaporanExcel(mockDb(tablesDenganKatalog, calls), {
+      tanggal_mulai: "2026-12-08",
+      tanggal_selesai: "2026-12-08",
+      nama_barang: "kipas regensi",
+    });
+    const parsed = JSON.parse(out) as {
+      total_baris: number;
+      lampiran_excel?: unknown;
+      saran_nama_barang: string[];
+    };
+    expect(parsed.total_baris).toBe(0);
+    expect(parsed.lampiran_excel).toBeUndefined();
+    expect(parsed.saran_nama_barang).toContain('Kipas Angin Wall 18" Regency');
+  });
+});
+
+describe("pisahkanLampiran", () => {
+  it("baris Excel dikeluarkan dari isi tool, file diteruskan terpisah", () => {
+    const toolResult = JSON.stringify({
+      jenis: "laporan_excel",
+      total_baris: 2,
+      lampiran_excel: {
+        nama_file: "laporan-barang-keluar-2026-12-08.xlsx",
+        baris: [{ Tanggal: "2026-12-08", Barang: "Speaker PC", Qty: 2 }],
+      },
+    });
+    const { content, file } = pisahkanLampiran(toolResult);
+    expect(file?.nama_file).toBe("laporan-barang-keluar-2026-12-08.xlsx");
+    expect(file?.baris).toHaveLength(1);
+    expect(content).not.toContain("lampiran_excel");
+    expect(content).not.toContain("Speaker PC");
+    expect(content).toContain("file_siap");
+  });
+
+  it("hasil tanpa lampiran dan teks biasa dilewatkan apa adanya", () => {
+    expect(pisahkanLampiran('{"total_baris":2}').file).toBeUndefined();
+    expect(pisahkanLampiran("bukan json").content).toBe("bukan json");
+  });
+});
+
 describe("toolLaporanBulanan", () => {
   const tables = {
     inventory_transactions: {
@@ -448,6 +593,115 @@ describe("runAgentChat", () => {
     expect(reply).toContain("201 unit Baru");
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(calls.join(" ")).toContain("from:inventory_items");
+    assertSelectOnly(calls);
+  });
+
+  it("tool_call buat_laporan_excel: file diteruskan, baris tidak masuk konteks model", async () => {
+    const calls: string[] = [];
+    const dbKeluar = mockDb(
+      {
+        inventory_ledger: {
+          data: [
+            {
+              item_id: "i1",
+              qty_change: -2,
+              transaction_id: "t1",
+              inventory_transactions: {
+                doc_number: "OUT-2026-000851",
+                transaction_date: "2026-12-08",
+                type: "out",
+                reference: "REQ-KIRIM/REQ-2026-000001",
+              },
+              inventory_items: { sku: "SPK-001", name: "Speaker PC" },
+            },
+            {
+              item_id: "i2",
+              qty_change: -1,
+              transaction_id: "t2",
+              inventory_transactions: {
+                doc_number: "OUT-2026-000852",
+                transaction_date: "2026-12-08",
+                type: "out",
+                reference: null,
+              },
+              inventory_items: { sku: "KIP-004", name: "Kipas Angin Wall 18\" Regency" },
+            },
+          ],
+          error: null,
+        },
+        inventory_transaction_items: {
+          data: [
+            { transaction_id: "t1", item_id: "i1", gerai: "SiCepat Ekspres Bekasi Selatan LM" },
+            { transaction_id: "t2", item_id: "i2", gerai: "SiCepat Ekspres Bekasi Selatan LM" },
+          ],
+          error: null,
+        },
+        requests: {
+          data: [{ request_number: "REQ-2026-000001", ticket_no: "A2610231463" }],
+          error: null,
+        },
+      },
+      calls
+    );
+    const responses = [
+      {
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: "",
+              tool_calls: [
+                {
+                  id: "call_1",
+                  type: "function",
+                  function: {
+                    name: "buat_laporan_excel",
+                    arguments:
+                      '{"tanggal_mulai":"2026-12-08","tanggal_selesai":"2026-12-08"}',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: "Laporannya sudah siap, silakan unduh lewat tombol di bawah.",
+            },
+          },
+        ],
+      },
+    ];
+    const seen: unknown[] = [];
+    const fetchImpl = vi.fn(async (_url: string, init: { body: string }) => {
+      seen.push(JSON.parse(init.body));
+      const next = responses.shift();
+      return { ok: true, status: 200, json: async () => next };
+    });
+    const { reply, file } = await runAgentChat({
+      messages: [{ role: "user", content: "Buatkan laporan Excel barang keluar kemarin" }],
+      db: dbKeluar,
+      apiKey: "kunci-tes",
+      fetchImpl,
+      todayId: "2026-12-09",
+    });
+    expect(reply).toContain("silakan unduh");
+    expect(file?.nama_file).toContain("2026-12-08");
+    expect(file?.baris).toHaveLength(2);
+    expect(file?.baris[0].Barang).toBe("Speaker PC");
+    // Pesan tool yang dikirim ke model pada ronde 2 sudah dirampingkan:
+    // berisi ringkasan + kabar file siap, tanpa lampiran Excel (baris
+    // lengkap berkunci header Indonesia seperti "Tanggal" ikut terbuang).
+    const body2 = seen[1] as { messages: { role: string; content: string }[] };
+    const toolMsg = body2.messages.find((m) => m.role === "tool");
+    expect(toolMsg?.content).toContain("file_siap");
+    expect(toolMsg?.content).not.toContain("lampiran_excel");
+    expect(toolMsg?.content).not.toContain('"Tanggal"');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
     assertSelectOnly(calls);
   });
 

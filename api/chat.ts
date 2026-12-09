@@ -83,8 +83,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { reply } = await runAgentChat({ messages, db, apiKey });
-    res.status(200).json({ reply });
+    const { reply, file } = await runAgentChat({ messages, db, apiKey });
+    res.status(200).json(file ? { reply, file } : { reply });
   } catch (e) {
     res.status(500).json({
       error: e instanceof Error ? `Terjadi kesalahan: ${e.message}` : "Terjadi kesalahan di server.",

@@ -1,30 +1,47 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, X } from "lucide-react";
+import { Download, Send, X } from "lucide-react";
 import { AgentMascot } from "./AgentMascot";
 import { parseBoldSegments } from "../lib/chatText";
+import { exportToExcel } from "../lib/excel";
 import { sendChat } from "../lib/aiChat";
-import type { ChatMsg } from "../lib/aiChat";
+import type { ChatFile, ChatMsg } from "../lib/aiChat";
 import { cn } from "../lib/utils";
 
 interface WidgetMessage extends ChatMsg {
   id: number;
   isError?: boolean;
+  file?: ChatFile;
 }
 
 const CONTOH_PERTANYAAN = [
   "Stok Speaker PC berapa?",
   "Barang keluar kemarin apa saja?",
   "Laporan bulan November 2026",
+  "Buatkan laporan Excel barang keluar kemarin",
 ];
 
 const PESAN_AWAL: WidgetMessage = {
   id: 0,
   role: "assistant",
   content:
-    "Halo! Saya Agent gudang AssetFlow. Tanya stok barang, barang keluar per tanggal/gerai, atau laporan bulanan — saya jawab dari data sistem. Coba salah satu contoh di bawah ini.",
+    "Halo! Saya Agent gudang AssetFlow. Tanya stok barang, barang keluar per tanggal/gerai, laporan bulanan, atau minta laporan Excel — saya jawab dari data sistem. Coba salah satu contoh di bawah ini.",
 };
 
 let nextId = 1;
+
+/** Tombol unduh file Excel yang disiapkan agent (dipakai di bawah jawaban). */
+function FileDownloadButton({ file }: { file: ChatFile }) {
+  return (
+    <button
+      type="button"
+      onClick={() => exportToExcel(file.nama_file, file.baris)}
+      className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-[#ffffff] transition-colors hover:bg-brand-500"
+    >
+      <Download className="h-3.5 w-3.5" />
+      Unduh {file.nama_file} ({file.baris.length} baris)
+    </button>
+  );
+}
 
 /**
  * Widget chat AI — tombol melayang di pojok kanan bawah + panel tanya jawab.
@@ -63,10 +80,13 @@ export function AiChatWidget() {
     setInput("");
     setSending(true);
     try {
-      const reply = await sendChat(
+      const { reply, file } = await sendChat(
         riwayat.map((m) => ({ role: m.role, content: m.content }))
       );
-      setMessages((prev) => [...prev, { id: nextId++, role: "assistant", content: reply }]);
+      setMessages((prev) => [
+        ...prev,
+        { id: nextId++, role: "assistant", content: reply, file },
+      ]);
     } catch (e) {
       setMessages((prev) => [
         ...prev,
@@ -130,6 +150,7 @@ export function AiChatWidget() {
                   {parseBoldSegments(m.content).map((seg, i) =>
                     seg.bold ? <strong key={i}>{seg.text}</strong> : <span key={i}>{seg.text}</span>
                   )}
+                  {m.file && <FileDownloadButton file={m.file} />}
                 </div>
               </div>
             ))}
