@@ -11,3 +11,6 @@ supabase/.temp
 *.dbpass
 tmp_hist_import/
 
+
+# Dump database lokal (data live sensitif) — jangan pernah di-commit
+backups/

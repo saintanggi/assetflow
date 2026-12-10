@@ -81,3 +81,102 @@ pg_restore --data-only --disable-triggers --no-owner --no-privileges \
 
 ### C. Restore File Foto Storage
 Isi seluruh bucket ada di `./hasil-restore/assetflow-backup-*/storage/<nama-bucket>/` (beserta `storage-manifest.json`). Unggah kembali ke bucket terkait via Supabase Dashboard → **Storage** atau Supabase CLI/API sesuai path folder aslinya.
+
+---
+
+## 4. Backup Lokal Mingguan (`backup-db.py`) — cron Senin 03:47 WIB
+
+Backup lokal adalah jaring pengaman utama (project berjalan di free tier
+tanpa backup otomatis Supabase). Skrip `backup-db.py` di root repo dibaca
+kredensialnya dari `.secrets/db-backup.env`, tanpa argumen, dan setiap jalan
+menghasilkan **sepasang** artefak di `backups/` dengan stamp yang sama:
+
+| Artefak | Isi | Cara restore |
+|---|---|---|
+| `assetflow-<stamp>.dump` | Dump format custom dari `pg_dump` asli: skema lengkap `public` + `auth` + `storage` + `supabase_migrations` (PK/FK/UNIQUE/indeks/trigger/RLS/fungsi) + data. Artefak utama. | `pg_restore` (lihat §4.1) |
+| `assetflow-<stamp>.sql.gz` | Dump SQL manual via psycopg2 (fallback yang selalu dihasilkan): skema `public` lengkap (sequence, PK/FK/UNIQUE/CHECK, indeks, fungsi, trigger, RLS) + data + isi `supabase_migrations.schema_migrations`. | `psql` (lihat §4.2) |
+
+Retensi: **KEEP = 4 pasangan terakhir**; pasangan yang lebih lama dihapus
+bersama (`.sql.gz` + `.dump` dengan stamp yang sama).
+
+**Syarat `pg_dump`:** binary `pg_dump` harus tersedia dengan versi **>=
+versi server** (server Supabase saat ini PostgreSQL 17; `pg_dump` 16
+menolak server 17). Di VM ini dipasang dari repo PGDG:
+
+```bash
+# (sekali saja per VM — instalasi apt TIDAK selamat dari ganti VM)
+curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+  | gpg --batch --yes --dearmor -o /usr/share/keyrings/pgdg.gpg
+chmod 644 /usr/share/keyrings/pgdg.gpg
+echo 'deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+  > /etc/apt/sources.list.d/pgdg.list
+apt-get update -o Dir::Etc::sourcelist="sources.list.d/pgdg.list" \
+  -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+apt-get install -y postgresql-client-17   # pg_dump/pg_restore/psql 17
+```
+
+Bila `pg_dump` tidak ditemukan atau versinya lebih tua dari server, skrip
+**tetap jalan** dan hanya menghasilkan `.sql.gz` (dengan peringatan
+WARNING di log) — artefak `.sql.gz` sendiri sudah berisi DDL lengkap dan
+terbukti bisa di-restore (lihat §4.3). Pasang ulang `postgresql-client-17`
+setelah ganti VM agar artefak `.dump` kembali dibuat.
+
+### 4.1 Restore `.dump` (utama)
+
+```bash
+# Ke project Supabase baru: aktifkan dulu ekstensi pg_trgm, pgcrypto,
+# uuid-ossp di Dashboard → Database → Extensions (pg_dump --schema tidak
+# menyertakan CREATE EXTENSION; dua indeks gin_trgm butuh pg_trgm).
+# TARGET_DB_URL = Session Pooler URL (port 5432) project tujuan.
+pg_restore --no-owner --no-privileges -d "$TARGET_DB_URL" \
+  backups/assetflow-<stamp>.dump
+```
+
+Peringatan `ERROR: schema "public" already exists` saat restore **jinak**
+dan bisa diabaikan — skema `public` sudah ada di database tujuan; objek
+lainnya tetap ter-restore. (Jangan pakai `--clean` bila ekstensi sudah
+terpasang di skema `public`: `DROP SCHEMA public` akan gagal karena
+ekstensi bergantung pada skema itu.)
+
+### 4.2 Restore `.sql.gz` (fallback)
+
+```bash
+gunzip -c backups/assetflow-<stamp>.sql.gz \
+  | psql "$TARGET_DB_URL" -v ON_ERROR_STOP=1
+```
+
+Catatan: dua FK di skema `public` merujuk `auth.users`
+(`profiles.id`, `qr_label_batches.created_by`) dan fungsi
+`resolve_login_email` membaca `auth.users.email` — di project Supabase
+pengguna auth sudah ada sehingga restore jalan; jangan restore `.sql.gz`
+ini ke database Postgres kosong yang belum punya skema `auth` beserta
+penggunanya (pakai `.dump` untuk kasus itu).
+
+### 4.3 Uji restore (wajib berkala)
+
+Skrip `verify-backup.py` (di root repo) memulihkan **kedua** artefak ke
+database scratch PostgreSQL 17 lokal (bukan database live), lalu
+membandingkan jumlah baris per tabel dan jumlah objek skema dengan live
+(read-only). Butuh server PostgreSQL 17 lokal + user OS `postgres`.
+
+```bash
+PYTHONPATH=/home/hatch/.local/lib/python3.12/site-packages python3 verify-backup.py
+# tanpa argumen: memakai pasangan backup terbaru di backups/
+# --sql-gz PATH / --dump PATH : periksa artefak tertentu
+# --skip-sql / --skip-dump    : lewati satu artefak
+```
+
+Keluar 0 + `HASIL: PASS` bila kedua artefak terbukti bisa dipulihkan.
+
+**Terakhir terverifikasi: 10 Des 2026** — pasangan `assetflow-20261210-1805`
+(`.sql.gz` 1,2 MB + `.dump` 1,7 MB): kedua artefak PASS; **17.112 baris,
+42 tabel public, objek skema identik semua** (PK 35, FK 59, UNIQUE 28,
+CHECK 32, indeks 56, trigger 56, policy RLS 74, fungsi 68, migrasi 10,
+baris jsonb audit 5.866); `pg_restore --list` 863 entri; parse
+`json.loads` atas 8.130 literal jsonb di `.sql.gz` = 0 error.
+
+**Batasan yang masih berlaku:** file foto di Supabase Storage (bucket
+`surat-jalan`, `asset-photos`, `item-photos`) **tidak** ikut backup lokal —
+hanya ada di lapisan GitHub Actions (§1–3) yang saat ini ditahan atas
+keputusan pemilik. Jangan menganggap foto ikut ter-backup dari cron lokal.
+
