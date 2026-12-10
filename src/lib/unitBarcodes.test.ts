@@ -630,6 +630,63 @@ describe("saveUnitBarcodes", () => {
   });
 });
 
+describe("saveUnitBarcodes referensi", () => {
+  it("menyimpan referensi saat diberikan (trim); tidak mengirim key saat kosong/tidak diberikan", async () => {
+    const payloads: Record<string, unknown>[] = [];
+    const db = mockDb((_table, calls) => {
+      const upsertCall = calls.find((c) => c.method === "upsert");
+      if (upsertCall) {
+        payloads.push(upsertCall.args[0] as Record<string, unknown>);
+        return {
+          data: [{ barcode: (upsertCall.args[0] as { barcode: string }).barcode }],
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    });
+    const result = await saveUnitBarcodes(db, [
+      {
+        barcode: "A1",
+        item_id: "i1",
+        kondisi: "BARU",
+        masuk_transaction_id: "tx1",
+        referensi: "  PO 3100011667 ",
+      },
+      { barcode: "A2", item_id: "i1", kondisi: "BARU", masuk_transaction_id: null, referensi: "" },
+      { barcode: "A3", item_id: "i1", kondisi: "RETUR", masuk_transaction_id: "tx1" },
+      { barcode: "A4", item_id: "i1", kondisi: "BARU", masuk_transaction_id: "tx1", referensi: null },
+    ]);
+    expect(result).toEqual({ inserted: 4, updated: 0, skipped: [] });
+    expect(payloads[0].referensi).toBe("PO 3100011667");
+    expect("referensi" in payloads[1]).toBe(false);
+    expect("referensi" in payloads[2]).toBe(false);
+    expect("referensi" in payloads[3]).toBe(false);
+    expect(payloads[1].masuk_transaction_id).toBeNull();
+  });
+
+  it("tidak menimpa referensi lama saat update unit terkirim tanpa referensi", async () => {
+    const payloads: Record<string, unknown>[] = [];
+    const db = mockDb((_table, calls) => {
+      const upsertCall = calls.find((c) => c.method === "upsert");
+      if (upsertCall) {
+        payloads.push(upsertCall.args[0] as Record<string, unknown>);
+        return {
+          data: [{ barcode: (upsertCall.args[0] as { barcode: string }).barcode }],
+          error: null,
+        };
+      }
+      // Pre-lookup: A1 sudah ada (terkirim).
+      return { data: [{ barcode: "A1", status: "terkirim" }], error: null };
+    });
+    const result = await saveUnitBarcodes(db, [
+      { barcode: "A1", item_id: "i1", kondisi: "BARU", masuk_transaction_id: "tx1" },
+    ]);
+    expect(result.updated).toBe(1);
+    expect(result.inserted).toBe(0);
+    expect("referensi" in payloads[0]).toBe(false);
+  });
+});
+
 describe("markBarcodesShipped", () => {
   it("mengembalikan jumlah ter-update", async () => {
     const db = mockDb(() => ({ data: [{ barcode: "A1" }, { barcode: "A2" }], error: null }));

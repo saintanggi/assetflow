@@ -24,6 +24,7 @@ import { StockOpnamePage } from "../pages/StockOpnamePage";
 import { TransactionHistoryPage } from "../pages/TransactionHistoryPage";
 import { TransactionLogPage } from "../pages/TransactionLogPage";
 import { LacakBarcodePage } from "../pages/LacakBarcodePage";
+import { DaftarBarcodePage } from "../pages/DaftarBarcodePage";
 import { StokKondisiPage } from "../pages/StokKondisiPage";
 import { KartuStokPage } from "../pages/KartuStokPage";
 import { LiveStockPage } from "../pages/LiveStockPage";
@@ -288,6 +289,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission code="inventory.view">
             <LacakBarcodePage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "/persediaan/daftar-barcode",
+        element: (
+          <RequirePermission code="inventory.view">
+            <DaftarBarcodePage />
           </RequirePermission>
         ),
       },

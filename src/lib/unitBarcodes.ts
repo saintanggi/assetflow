@@ -418,7 +418,13 @@ export interface SaveUnitBarcodesResult {
  */
 export async function saveUnitBarcodes(
   db: SupabaseClient,
-  rows: { barcode: string; item_id: string; kondisi: KondisiUnit; masuk_transaction_id: string }[]
+  rows: {
+    barcode: string;
+    item_id: string;
+    kondisi: KondisiUnit;
+    masuk_transaction_id: string | null;
+    referensi?: string | null;
+  }[]
 ): Promise<SaveUnitBarcodesResult> {
   const result: SaveUnitBarcodesResult = { inserted: 0, updated: 0, skipped: [] };
   if (rows.length === 0) return result;
@@ -459,6 +465,11 @@ export async function saveUnitBarcodes(
       result.skipped.push(`${row.barcode}: sudah terdaftar di gudang`);
       continue;
     }
+    // Referensi hanya dikirim bila berupa string non-kosong (trim): bila
+    // tidak diberikan, key tidak disertakan supaya nilai lama tidak
+    // tertimpa null di jalur Barang Masuk yang menerima ulang unit
+    // terkirim; saat insert, kolom jadi null dengan sendirinya.
+    const referensi = typeof row.referensi === "string" ? row.referensi.trim() : "";
     const { error } = await db
       .from("inventory_unit_barcodes")
       .upsert(
@@ -469,6 +480,7 @@ export async function saveUnitBarcodes(
           status: "di_gudang",
           masuk_transaction_id: row.masuk_transaction_id,
           keluar_transaction_id: null,
+          ...(referensi ? { referensi } : {}),
         },
         { onConflict: "barcode" }
       )
