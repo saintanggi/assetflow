@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { useNavigate } from "react-router-dom";
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
-import type { CameraDevice } from "html5-qrcode";
+import type { CameraDevice, Html5Qrcode } from "html5-qrcode";
 import { Camera, CameraOff, Search, Copy, Check, RotateCcw, ExternalLink } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { cn } from "../lib/utils";
@@ -43,11 +42,6 @@ type ScanResult =
   | { kind: "item"; id: string; sku: string; name: string }
   | { kind: "raw"; text: string };
 
-const FORMATS = [
-  Html5QrcodeSupportedFormats.QR_CODE,
-  Html5QrcodeSupportedFormats.CODE_128,
-];
-
 export function ScannerPage() {
   const navigate = useNavigate();
   const [cameras, setCameras] = useState<CameraDevice[]>([]);
@@ -63,9 +57,13 @@ export function ScannerPage() {
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const scanningRef = useRef(false);
 
+  // Daftar kamera saat halaman dibuka. Pustaka html5-qrcode dimuat dinamis
+  // di sini — chunk barcode hanya diunduh saat halaman ini dibuka, bukan
+  // saat aplikasi dibuka.
   useEffect(() => {
     let cancelled = false;
-    Html5Qrcode.getCameras()
+    void import("html5-qrcode")
+      .then(({ Html5Qrcode }) => Html5Qrcode.getCameras())
       .then((list) => {
         if (cancelled) return;
         setCameras(list);
@@ -195,8 +193,13 @@ export function ScannerPage() {
     try {
       if (!scannerRef.current) {
         // formatsToSupport didaftarkan di konfigurasi konstruktor (bukan config start).
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } =
+          await import("html5-qrcode");
         scannerRef.current = new Html5Qrcode("qr-reader", {
-          formatsToSupport: FORMATS,
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.QR_CODE,
+            Html5QrcodeSupportedFormats.CODE_128,
+          ],
           verbose: false,
         });
       }

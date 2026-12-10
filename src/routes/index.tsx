@@ -1,63 +1,185 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppLayout } from "../layouts/AppLayout";
 import { PublicLayout } from "../layouts/PublicLayout";
 import { RequireAuth, RequirePermission, RequireSuperAdmin } from "./guards";
-
-import { LandingPage } from "../pages/LandingPage";
-import { LoginPage } from "../pages/LoginPage";
-import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
-import { ResetPasswordPage } from "../pages/ResetPasswordPage";
-import { PublicDashboardPage } from "../pages/PublicDashboardPage";
-import { PublicAssetDetailPage } from "../pages/PublicAssetDetailPage";
-import { DashboardPage } from "../pages/DashboardPage";
-import { GudangDigitalPage } from "../pages/GudangDigitalPage";
-import { SuperAdminDashboardPage } from "../pages/SuperAdminDashboardPage";
-import { AssetListPage } from "../pages/AssetListPage";
-import { AssetDetailPage } from "../pages/AssetDetailPage";
-import { AssetFormPage } from "../pages/AssetFormPage";
-import { InventoryListPage } from "../pages/InventoryListPage";
-import { InventoryDetailPage } from "../pages/InventoryDetailPage";
-import { ReceivePage } from "../pages/ReceivePage";
-import { IssuePage } from "../pages/IssuePage";
-import { TransferPage } from "../pages/TransferPage";
-import { StockOpnamePage } from "../pages/StockOpnamePage";
-import { TransactionHistoryPage } from "../pages/TransactionHistoryPage";
-import { TransactionLogPage } from "../pages/TransactionLogPage";
-import { LacakBarcodePage } from "../pages/LacakBarcodePage";
-import { DaftarBarcodePage } from "../pages/DaftarBarcodePage";
-import { StokKondisiPage } from "../pages/StokKondisiPage";
-import { KartuStokPage } from "../pages/KartuStokPage";
-import { LiveStockPage } from "../pages/LiveStockPage";
-import { StockAlertsPage } from "../pages/StockAlertsPage";
-import { EmptyStockPage } from "../pages/EmptyStockPage";
-import { DeadStockPage } from "../pages/DeadStockPage";
-import { RequestListPage } from "../pages/RequestListPage";
-import { UserManagementPage } from "../pages/UserManagementPage";
-import { RequestFormPage } from "../pages/RequestFormPage";
-import { RequestDetailPage } from "../pages/RequestDetailPage";
-import { PurchaseOrderListPage } from "../pages/PurchaseOrderListPage";
-import { PurchaseOrderFormPage } from "../pages/PurchaseOrderFormPage";
-import { PurchaseOrderDetailPage } from "../pages/PurchaseOrderDetailPage";
-import { PendingPartialPage } from "../pages/PendingPartialPage";
-import { RequestUploadPage } from "../pages/RequestUploadPage";
-import { ScannerPage } from "../pages/ScannerPage";
-import { LabelPrintPage } from "../pages/LabelPrintPage";
-import { CategoriesPage } from "../pages/CategoriesPage";
-import { WarehousesPage } from "../pages/WarehousesPage";
-import { UnitsPage } from "../pages/UnitsPage";
-import { DepartmentsPage } from "../pages/DepartmentsPage";
-import { SuppliersPage } from "../pages/SuppliersPage";
-import { UsersPage } from "../pages/UsersPage";
-import { RolesPage } from "../pages/RolesPage";
-import { ReportsPage } from "../pages/ReportsPage";
-import { AuditLogPage } from "../pages/AuditLogPage";
-import { SettingsPage } from "../pages/SettingsPage";
 import { ForbiddenPage } from "../pages/ForbiddenPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
+/**
+ * Fallback saat chunk halaman sedang diunduh — spinner yang sama dengan
+ * layar muat auth (guards.tsx). Display-only: tidak mengubah desain halaman.
+ */
+function RouteLoading() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="flex flex-col items-center gap-3">
+        <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-ink-200 border-t-brand-600" />
+        <p className="text-sm text-ink-500">Memuat halaman…</p>
+      </div>
+    </div>
+  );
+}
+
+// Semua halaman dimuat malas (React.lazy) per route — chunk halaman hanya
+// diunduh saat route itu dibuka, bukan saat aplikasi pertama dimuat.
+// ForbiddenPage/NotFoundPage sengaja tetap statis: halaman error harus
+// tetap tampil walau chunk halaman gagal dimuat.
+const LandingPage = lazy(() =>
+  import("../pages/LandingPage").then((m) => ({ default: m.LandingPage })),
+);
+const LoginPage = lazy(() =>
+  import("../pages/LoginPage").then((m) => ({ default: m.LoginPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import("../pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import("../pages/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })),
+);
+const PublicDashboardPage = lazy(() =>
+  import("../pages/PublicDashboardPage").then((m) => ({ default: m.PublicDashboardPage })),
+);
+const PublicAssetDetailPage = lazy(() =>
+  import("../pages/PublicAssetDetailPage").then((m) => ({ default: m.PublicAssetDetailPage })),
+);
+const DashboardPage = lazy(() =>
+  import("../pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
+);
+const GudangDigitalPage = lazy(() =>
+  import("../pages/GudangDigitalPage").then((m) => ({ default: m.GudangDigitalPage })),
+);
+const SuperAdminDashboardPage = lazy(() =>
+  import("../pages/SuperAdminDashboardPage").then((m) => ({ default: m.SuperAdminDashboardPage })),
+);
+const AssetListPage = lazy(() =>
+  import("../pages/AssetListPage").then((m) => ({ default: m.AssetListPage })),
+);
+const AssetDetailPage = lazy(() =>
+  import("../pages/AssetDetailPage").then((m) => ({ default: m.AssetDetailPage })),
+);
+const AssetFormPage = lazy(() =>
+  import("../pages/AssetFormPage").then((m) => ({ default: m.AssetFormPage })),
+);
+const InventoryListPage = lazy(() =>
+  import("../pages/InventoryListPage").then((m) => ({ default: m.InventoryListPage })),
+);
+const InventoryDetailPage = lazy(() =>
+  import("../pages/InventoryDetailPage").then((m) => ({ default: m.InventoryDetailPage })),
+);
+const ReceivePage = lazy(() =>
+  import("../pages/ReceivePage").then((m) => ({ default: m.ReceivePage })),
+);
+const IssuePage = lazy(() =>
+  import("../pages/IssuePage").then((m) => ({ default: m.IssuePage })),
+);
+const TransferPage = lazy(() =>
+  import("../pages/TransferPage").then((m) => ({ default: m.TransferPage })),
+);
+const StockOpnamePage = lazy(() =>
+  import("../pages/StockOpnamePage").then((m) => ({ default: m.StockOpnamePage })),
+);
+const TransactionHistoryPage = lazy(() =>
+  import("../pages/TransactionHistoryPage").then((m) => ({ default: m.TransactionHistoryPage })),
+);
+const TransactionLogPage = lazy(() =>
+  import("../pages/TransactionLogPage").then((m) => ({ default: m.TransactionLogPage })),
+);
+const LacakBarcodePage = lazy(() =>
+  import("../pages/LacakBarcodePage").then((m) => ({ default: m.LacakBarcodePage })),
+);
+const DaftarBarcodePage = lazy(() =>
+  import("../pages/DaftarBarcodePage").then((m) => ({ default: m.DaftarBarcodePage })),
+);
+const StokKondisiPage = lazy(() =>
+  import("../pages/StokKondisiPage").then((m) => ({ default: m.StokKondisiPage })),
+);
+const KartuStokPage = lazy(() =>
+  import("../pages/KartuStokPage").then((m) => ({ default: m.KartuStokPage })),
+);
+const LiveStockPage = lazy(() =>
+  import("../pages/LiveStockPage").then((m) => ({ default: m.LiveStockPage })),
+);
+const StockAlertsPage = lazy(() =>
+  import("../pages/StockAlertsPage").then((m) => ({ default: m.StockAlertsPage })),
+);
+const EmptyStockPage = lazy(() =>
+  import("../pages/EmptyStockPage").then((m) => ({ default: m.EmptyStockPage })),
+);
+const DeadStockPage = lazy(() =>
+  import("../pages/DeadStockPage").then((m) => ({ default: m.DeadStockPage })),
+);
+const RequestListPage = lazy(() =>
+  import("../pages/RequestListPage").then((m) => ({ default: m.RequestListPage })),
+);
+const UserManagementPage = lazy(() =>
+  import("../pages/UserManagementPage").then((m) => ({ default: m.UserManagementPage })),
+);
+const RequestFormPage = lazy(() =>
+  import("../pages/RequestFormPage").then((m) => ({ default: m.RequestFormPage })),
+);
+const RequestDetailPage = lazy(() =>
+  import("../pages/RequestDetailPage").then((m) => ({ default: m.RequestDetailPage })),
+);
+const PurchaseOrderListPage = lazy(() =>
+  import("../pages/PurchaseOrderListPage").then((m) => ({ default: m.PurchaseOrderListPage })),
+);
+const PurchaseOrderFormPage = lazy(() =>
+  import("../pages/PurchaseOrderFormPage").then((m) => ({ default: m.PurchaseOrderFormPage })),
+);
+const PurchaseOrderDetailPage = lazy(() =>
+  import("../pages/PurchaseOrderDetailPage").then((m) => ({ default: m.PurchaseOrderDetailPage })),
+);
+const PendingPartialPage = lazy(() =>
+  import("../pages/PendingPartialPage").then((m) => ({ default: m.PendingPartialPage })),
+);
+const RequestUploadPage = lazy(() =>
+  import("../pages/RequestUploadPage").then((m) => ({ default: m.RequestUploadPage })),
+);
+const ScannerPage = lazy(() =>
+  import("../pages/ScannerPage").then((m) => ({ default: m.ScannerPage })),
+);
+const LabelPrintPage = lazy(() =>
+  import("../pages/LabelPrintPage").then((m) => ({ default: m.LabelPrintPage })),
+);
+const CategoriesPage = lazy(() =>
+  import("../pages/CategoriesPage").then((m) => ({ default: m.CategoriesPage })),
+);
+const WarehousesPage = lazy(() =>
+  import("../pages/WarehousesPage").then((m) => ({ default: m.WarehousesPage })),
+);
+const UnitsPage = lazy(() =>
+  import("../pages/UnitsPage").then((m) => ({ default: m.UnitsPage })),
+);
+const DepartmentsPage = lazy(() =>
+  import("../pages/DepartmentsPage").then((m) => ({ default: m.DepartmentsPage })),
+);
+const SuppliersPage = lazy(() =>
+  import("../pages/SuppliersPage").then((m) => ({ default: m.SuppliersPage })),
+);
+const UsersPage = lazy(() =>
+  import("../pages/UsersPage").then((m) => ({ default: m.UsersPage })),
+);
+const RolesPage = lazy(() =>
+  import("../pages/RolesPage").then((m) => ({ default: m.RolesPage })),
+);
+const ReportsPage = lazy(() =>
+  import("../pages/ReportsPage").then((m) => ({ default: m.ReportsPage })),
+);
+const AuditLogPage = lazy(() =>
+  import("../pages/AuditLogPage").then((m) => ({ default: m.AuditLogPage })),
+);
+const SettingsPage = lazy(() =>
+  import("../pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+);
+
 export const router = createBrowserRouter([
   {
-    element: <PublicLayout />,
+    element: (
+      <Suspense fallback={<RouteLoading />}>
+        <PublicLayout />
+      </Suspense>
+    ),
     children: [
       { path: "/", element: <LandingPage /> },
       { path: "/login", element: <LoginPage /> },
@@ -71,7 +193,9 @@ export const router = createBrowserRouter([
   {
     element: (
       <RequireAuth>
-        <AppLayout />
+        <Suspense fallback={<RouteLoading />}>
+          <AppLayout />
+        </Suspense>
       </RequireAuth>
     ),
     children: [

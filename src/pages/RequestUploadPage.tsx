@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "../lib/xlsxLazy";
 import { Download, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
@@ -28,6 +28,7 @@ import {
   aggregateGroup,
   asetLabelOf,
   buildDupIndex,
+  decideUploadRollback,
   filterDuplicateRows,
   findDuplicateRowsInFile,
   groupKeyOf,
@@ -463,6 +464,8 @@ export function RequestUploadPage() {
           .order("id")
           .range(from, to)
       );
+      // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat export.
+      const XLSX = await loadXlsx();
       const wb = XLSX.utils.book_new();
       const example = ["2026-10-13","A2610130001","Jakarta Sortation","","KOMPUTER RAKITAN",3,
         "V3165SB380260700885","","A130025539","","","ASSET BARU","TERKIRIM"];
@@ -494,65 +497,68 @@ export function RequestUploadPage() {
   /**
    * Ambil "sidik jari" baris yang sudah pernah diimpor (tiket + barang + barcode/resi)
    * supaya upload ulang file yang sama tidak menggandakan qty.
+   *
+   * SENGAJA tanpa filter tanggal (T-2, audit 10 Des 2026): request_date
+   * permintaan lama berubah ke tanggal file terbaru saat merge, jadi memuat
+   * hanya request_date yang sama dengan tanggal file membuat baris lama
+   * tidak ketemu — upload ulang file lama lolos sebagai baris baru dan
+   * stok terpotong dua kali. Tiket + barang + barcode/resi sudah cukup
+   * spesifik sebagai identitas baris (lihat dupKey di shippingUpload.ts).
    */
   const loadExisting = async (
     rows: ParsedShippingRow[],
   ): Promise<{ index: DupIndex; existingTickets: string[] }> => {
     const tickets = [...new Set(rows.map((r) => r.ticket).filter(Boolean))];
-    const dates = [...new Set(rows.map((r) => r.date))];
-    if (tickets.length === 0 || dates.length === 0) return { index: buildDupIndex([]), existingTickets: [] };
+    if (tickets.length === 0) return { index: buildDupIndex([]), existingTickets: [] };
     const stored: StoredItemRow[] = [];
     const existingTickets = new Set<string>();
     for (const tBatch of batches(tickets, 60)) {
-      for (const dBatch of batches(dates, 60)) {
-        const reqs2 = await fetchAllPages<{
-          id: string;
-          ticket_no: string;
-          request_date: string;
+      const reqs2 = await fetchAllPages<{
+        id: string;
+        ticket_no: string;
+        request_date: string;
+      }>((from, to) =>
+        supabase
+          .from("requests")
+          .select("id, ticket_no, request_date")
+          .in("ticket_no", tBatch)
+          .order("id", { ascending: true })
+          .range(from, to)
+      );
+      if (reqs2.length === 0) continue;
+      for (const r of reqs2) existingTickets.add(r.ticket_no);
+      const reqById = new Map(reqs2.map((r) => [r.id, r]));
+      for (const idBatch of batches([...reqById.keys()], 80)) {
+        const items = await fetchAllPages<{
+          request_id: string;
+          item_id: string;
+          barcode: string | null;
+          resi: string | null;
+          qty_requested: number | string;
+          item_status: string | null;
         }>((from, to) =>
           supabase
-            .from("requests")
-            .select("id, ticket_no, request_date")
-            .in("ticket_no", tBatch)
-            .in("request_date", dBatch)
+            .from("request_items")
+            .select("request_id, item_id, barcode, resi, qty_requested, item_status")
+            .in("request_id", idBatch)
             .order("id", { ascending: true })
             .range(from, to)
         );
-        if (reqs2.length === 0) continue;
-        for (const r of reqs2) existingTickets.add(r.ticket_no);
-        const reqById = new Map(reqs2.map((r) => [r.id, r]));
-        for (const idBatch of batches([...reqById.keys()], 80)) {
-          const items = await fetchAllPages<{
-            request_id: string;
-            item_id: string;
-            barcode: string | null;
-            resi: string | null;
-            qty_requested: number | string;
-            item_status: string | null;
-          }>((from, to) =>
-            supabase
-              .from("request_items")
-              .select("request_id, item_id, barcode, resi, qty_requested, item_status")
-              .in("request_id", idBatch)
-              .order("id", { ascending: true })
-              .range(from, to)
-          );
-          for (const it of items) {
-            const req = reqById.get(it.request_id);
-            if (!req) continue;
-            stored.push({
-              ticket_no: req.ticket_no,
-              request_date: req.request_date,
-              item_id: it.item_id,
-              barcode: it.barcode,
-              resi: it.resi,
-              qty_requested: it.qty_requested,
-              // Status ikut dibaca supaya filter duplikat tahu baris pending:
-              // baris TERKIRIM yang cocok dengan pending BUKAN duplikat,
-              // melainkan pelunasan pending itu.
-              item_status: it.item_status,
-            });
-          }
+        for (const it of items) {
+          const req = reqById.get(it.request_id);
+          if (!req) continue;
+          stored.push({
+            ticket_no: req.ticket_no,
+            request_date: req.request_date,
+            item_id: it.item_id,
+            barcode: it.barcode,
+            resi: it.resi,
+            qty_requested: it.qty_requested,
+            // Status ikut dibaca supaya filter duplikat tahu baris pending:
+            // baris TERKIRIM yang cocok dengan pending BUKAN duplikat,
+            // melainkan pelunasan pending itu.
+            item_status: it.item_status,
+          });
         }
       }
     }
@@ -681,8 +687,10 @@ export function RequestUploadPage() {
     setFileName(f.name);
     try {
       const buf = await f.arrayBuffer();
+      // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat baca file.
+      const XLSX = await loadXlsx();
       const wb = XLSX.read(buf, { cellDates: true });
-      const parsed = parseWorkbook(wb);
+      const parsed = parseWorkbook(wb, XLSX);
       if (parsed.sheets.length === 0) {
         toast.error(
           "Tidak ada sheet berisi tabel pengiriman (kolom NAMA BARANG). Pastikan memakai template yang disediakan."
@@ -823,6 +831,10 @@ export function RequestUploadPage() {
         let reqId: string | null = null;
         let merged = false;
         let insertedItemIds: string[] = [];
+        // T-1: jejak apa yang sudah terkirim di grup ini. Catch di bawah
+        // TIDAK PERNAH menghapus baris yang ada di daftar ini.
+        let shippedItemIds: string[] = [];
+        let shippedGroups = 0;
         // Pelunasan pending di grup ini (dihitung sebelum eksekusi supaya
         // pesan gagal tetap bisa menyebutnya).
         let groupFulfilledRows = 0;
@@ -1066,25 +1078,56 @@ export function RequestUploadPage() {
                 line.rows.map((x) => x.barcode).filter(Boolean)
               );
             }
+            // T-1: kirim SEMUA grup dalam SATU transaksi atomik
+            // (RPC ship_upload_groups, migrasi 20261210000004). Sebelumnya
+            // tiap grup dipanggil terpisah lewat ship_request_items —
+            // bila grup ke-2 gagal, grup ke-1 sudah commit (stok terpotong)
+            // lalu catch menghapus baris permintaannya: transaksi OUT jadi
+            // yatim tanpa baris yang menjelaskannya. Sekarang bila satu
+            // grup gagal, SEMUA grup dibatalkan — tidak ada stok yang
+            // terpotong setengah jalan.
+            const shipPayload: {
+              key: string;
+              request_id: string;
+              location_id: string;
+              lines: { request_item_id: string; qty: number; resi: string }[];
+              notes: string;
+            }[] = [];
             for (const g of shipGroups.values()) {
               const locId = locByKondisi.get(g.kode);
               if (!locId) throw new Error(`Lokasi ${g.kode} belum ada di database.`);
-              const { data: shipData, error: shipErr } = await supabase.rpc("ship_request_items", {
-                p_request_id: g.requestId,
-                p_location_id: locId,
-                p_lines: g.lines,
-                p_notes: `Upload dokumen pengiriman ${ticket ?? ""} (${g.kode})`.trim(),
-                p_allow_negative: true,
+              shipPayload.push({
+                key: `${g.requestId}|${g.kode}`,
+                request_id: g.requestId,
+                location_id: locId,
+                lines: g.lines,
+                notes: `Upload dokumen pengiriman ${ticket ?? ""} (${g.kode})`.trim(),
               });
-              if (shipErr) throw new Error(`Gagal kirim ${ticket ?? g.requestId} [${g.kode}]: ${shipErr.message}`);
-              // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
-              // `shipData` = id transaksi OUT (uuid); gerai = gerai file ini.
-              // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya
-              // kode yang benar-benar keluar yang ditandai).
+            }
+            const { data: shipData, error: shipErr } = await supabase.rpc("ship_upload_groups", {
+              p_groups: shipPayload,
+              p_allow_negative: true,
+            });
+            if (shipErr) throw new Error(`Gagal kirim ${ticket ?? ""}: ${shipErr.message}`);
+            // Semua grup terkirim — catat supaya catch TIDAK PERNAH
+            // menghapus baris-baris ini (lihat decideUploadRollback).
+            shippedGroups = shipGroups.size;
+            shippedItemIds = [
+              ...insertJobs.filter((j) => !j.line.isPending).map((j) => j.id),
+              ...[...linePlans.values()].flatMap((plan) => plan.used.map((u) => u.pendingId)),
+            ];
+            const txnByKey = new Map<string, string>();
+            for (const r of (shipData ?? []) as { key?: string; transaction_id?: string }[]) {
+              if (r.key && r.transaction_id) txnByKey.set(r.key, r.transaction_id);
+            }
+            // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+            // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya
+            // kode yang benar-benar keluar yang ditandai).
+            for (const g of shipGroups.values()) {
               await markShippedBarcodesBestEffort(
                 supabase,
                 collectBarcodesWithQty(g.barcodePairs),
-                typeof shipData === "string" ? shipData : null,
+                txnByKey.get(`${g.requestId}|${g.kode}`) ?? null,
                 first.branch ?? null
               );
             }
@@ -1109,6 +1152,12 @@ export function RequestUploadPage() {
                 })
                 .eq("id", id);
             }
+            // Baris TERKIRIM sudah ditandai qty_shipped di atas (tanpa
+            // transaksi OUT): catch di bawah tidak boleh menghapusnya.
+            shippedItemIds = [
+              ...insertJobs.filter((j) => !j.line.isPending).map((j) => j.id),
+              ...[...linePlans.values()].flatMap((plan) => plan.used.map((u) => u.pendingId)),
+            ];
             const affected = new Set<string>([reqId]);
             for (const plan of linePlans.values())
               for (const u of plan.used) affected.add(u.pendingRequestId);
@@ -1129,24 +1178,33 @@ export function RequestUploadPage() {
           fulfilledRows += groupFulfilledRows;
           fulfilledQty += groupFulfilledQty;
         } catch (e) {
-          // Gagal di satu permintaan: permintaan BARU yang sudah terbuat
-          // dihapus (rollback parsial); kalau gabung, hanya baris baru yang
-          // dihapus — permintaan lama beserta isinya tidak boleh hilang.
-          // Baris pending yang sudah dilunasi TIDAK dihapus: barangnya memang
-          // sudah dikirim (transaksi OUT-nya sudah tercatat).
+          // T-1: rollback HANYA boleh menghapus baris yang BELUM dikirim.
+          // Baris yang sudah terkirim (transaksi OUT tercatat, stok sudah
+          // terpotong) TIDAK PERNAH dihapus — kalau dihapus, stok berkurang
+          // tanpa baris permintaan yang menjelaskannya. Sejak RPC
+          // ship_upload_groups bersifat atomik, gagal kirim berarti TIDAK
+          // ADA grup yang terkirim; tapi bila kegagalan terjadi SETELAH
+          // kirim berhasil, baris yang sudah terkirim dipertahankan dan
+          // kegagalan ditandai jelas di hasil impor (shippedNote).
+          const decision = decideUploadRollback({
+            merged,
+            requestId: reqId,
+            insertedItemIds,
+            shippedItemIds,
+            shippedGroups,
+          });
           let rollbackNote = "";
-          if (!merged && reqId) {
+          if (decision.deleteRequest && reqId) {
             const { error: rbErr } = await supabase.from("requests").delete().eq("id", reqId);
             if (rbErr) {
               rollbackNote =
                 " (Peringatan: draft tiket belum otomatis terhapus karena hak akses — mohon cek/hapus manual oleh Super Admin.)";
             }
-          }
-          if (merged && insertedItemIds.length > 0) {
+          } else if (decision.deleteItemIds.length > 0) {
             const { error: rbErr } = await supabase
               .from("request_items")
               .delete()
-              .in("id", insertedItemIds);
+              .in("id", decision.deleteItemIds);
             if (rbErr) {
               rollbackNote =
                 " (Peringatan: sebagian baris draft belum otomatis terhapus — mohon cek tiket ini oleh Super Admin.)";
@@ -1157,9 +1215,10 @@ export function RequestUploadPage() {
             groupFulfilledQty > 0
               ? ` (Catatan: ${groupFulfilledRows} barang pending sudah sempat terkirim ${groupFulfilledQty} unit sebelum gagal — tidak dibatalkan karena barangnya memang sudah dikirim.)`
               : "";
+          const shippedNote = decision.shippedNote ? ` (${decision.shippedNote})` : "";
           failures.push({
             ticket: ticket ?? `baris grup ${n}`,
-            detail: formatShipError(rawMsg, itemNameById) + fulfilledNote + rollbackNote,
+            detail: formatShipError(rawMsg, itemNameById) + fulfilledNote + shippedNote + rollbackNote,
           });
         }
       }

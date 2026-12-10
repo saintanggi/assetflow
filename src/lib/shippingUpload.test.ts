@@ -4,6 +4,7 @@ import {
   SHIPPING_HEADERS,
   aggregateGroup,
   buildDupIndex,
+  decideUploadRollback,
   filterDuplicateRows,
   findDuplicateRowsInFile,
   groupKeyOf,
@@ -38,7 +39,7 @@ function readSheet(rows: (string | number | Date | "")[][], merges?: XLSX.Range[
   const raw = XLSX.write(wb, { type: "array", bookType: "xlsx" });
   const wb2 = XLSX.read(raw, { cellDates: true });
   const aoaBack = XLSX.utils.sheet_to_json<unknown[]>(wb2.Sheets["PENGIRIMAN"], { header: 1, defval: "" });
-  return parseShippingSheet(aoaBack);
+  return parseShippingSheet(aoaBack, XLSX);
 }
 
 const NAME_KEY = (r: ParsedShippingRow) => r.itemName.toUpperCase();
@@ -294,16 +295,16 @@ describe("parseQtyCell", () => {
 describe("tanggal", () => {
   it("Date tengah malam lokal tidak bergeser satu hari (WIB/UTC+7)", () => {
     // Sebelum diperbaiki: toISOString() -> "2026-10-13" untuk pengguna WIB.
-    expect(parseSheetDate(new Date(2026, 9, 14))).toBe("2026-10-14");
+    expect(parseSheetDate(new Date(2026, 9, 14), undefined, XLSX)).toBe("2026-10-14");
   });
   it("Date hasil SheetJS (23:59:56 hari sebelumnya) tidak mundur 1 hari", () => {
     // SheetJS 0.18.5 cellDates: serial tanggal tengah malam (mis. 6 Nov 2026)
     // dibaca sebagai 23:59:56 WIB 5 Nov karena offset historis 1899 (+06:42:04).
     // Tanpa koreksi, request_date tercatat 2026-11-05 padahal file 2026-11-06.
-    expect(parseSheetDateOrNull(new Date(2026, 10, 5, 23, 59, 56))).toBe("2026-11-06");
-    expect(parseSheetDateOrNull(new Date(2026, 10, 6, 0, 0, 4))).toBe("2026-11-06");
-    expect(parseSheetDateOrNull(new Date(2026, 10, 6, 0, 0, 0))).toBe("2026-11-06");
-    expect(parseSheetDateOrNull(new Date(2026, 10, 6, 12, 0, 0))).toBe("2026-11-06");
+    expect(parseSheetDateOrNull(new Date(2026, 10, 5, 23, 59, 56), XLSX)).toBe("2026-11-06");
+    expect(parseSheetDateOrNull(new Date(2026, 10, 6, 0, 0, 4), XLSX)).toBe("2026-11-06");
+    expect(parseSheetDateOrNull(new Date(2026, 10, 6, 0, 0, 0), XLSX)).toBe("2026-11-06");
+    expect(parseSheetDateOrNull(new Date(2026, 10, 6, 12, 0, 0), XLSX)).toBe("2026-11-06");
   });
   it("serial tanggal Excel tengah malam terbaca tanggal yang benar (end-to-end)", () => {
     // Jalur produksi penuh: tulis serial 46332 (= 6 Nov 2026) ke xlsx,
@@ -318,7 +319,7 @@ describe("tanggal", () => {
     const raw = XLSX.write(wb, { type: "array", bookType: "xlsx" });
     const wb2 = XLSX.read(raw, { cellDates: true });
     const aoaBack = XLSX.utils.sheet_to_json<unknown[]>(wb2.Sheets["PENGIRIMAN"], { header: 1, defval: "" });
-    const { rows: parsed } = parseShippingSheet(aoaBack);
+    const { rows: parsed } = parseShippingSheet(aoaBack, XLSX);
     expect(parsed[0].date).toBe("2026-11-06");
     expect(parsed[0].dateExplicit).toBe(true);
   });
@@ -431,14 +432,14 @@ describe("util lain", () => {
       [...SHIPPING_HEADERS],
       ["2026-10-14", "T1", "G", "", "", "", "", "", "", "", "", "", ""],
       ["2026-10-14", "T1", "G", "", "KURSI", 23, "", "R1", "", "", "", "", ""],
-    ]);
+    ], XLSX);
     expect(rows).toHaveLength(1);
     expect(rows[0].rowNo).toBe(4);
     expect(rows[0].qty).toBe(23);
   });
 
   it("menolak file tanpa kolom NAMA BARANG", () => {
-    expect(() => parseShippingSheet([["A", "B"], ["1", "2"]])).toThrow(/NAMA BARANG/);
+    expect(() => parseShippingSheet([["A", "B"], ["1", "2"]], XLSX)).toThrow(/NAMA BARANG/);
   });
 });
 
@@ -450,7 +451,7 @@ describe("pilih sheet dari file dengan banyak sheet", () => {
     XLSX2.utils.book_append_sheet(wb, XLSX2.utils.aoa_to_sheet([[...SHIPPING_HEADERS], ["2026-10-13", "T1", "G", "", "KURSI", 23, "", "R1", "", "", "", "ASSET RETUR", "TERKIRIM"]]), "13 OKT");
     XLSX2.utils.book_append_sheet(wb, XLSX2.utils.aoa_to_sheet([[...SHIPPING_HEADERS], ["2026-10-14", "T2", "G", "", "MEJA", 6, "", "R2", "", "", "", "ASSET BARU", "TERKIRIM"], ["2026-10-14", "T2", "G", "", "MEJA", "", "", "R3", "", "", "", "ASSET BARU", "TERKIRIM"]]), "14 OKT");
     const raw = XLSX2.write(wb, { type: "array", bookType: "xlsx" });
-    const parsed = parseWorkbook(XLSX2.read(raw, { cellDates: true }));
+    const parsed = parseWorkbook(XLSX2.read(raw, { cellDates: true }), XLSX2);
     expect(parsed.sheets.map((s) => s.name)).toEqual(["13 OKT", "14 OKT"]);
     expect(parsed.sheets.map((s) => s.rows.length)).toEqual([1, 2]);
     expect(parsed.skipped).toEqual([{ name: "02 JUN", reason: "bukan tabel pengiriman" }]);
@@ -599,7 +600,7 @@ describe("File lapangan: header 'In Progres' + nama ber-underscore", () => {
     const raw = XLSX.write(wb, { type: "array", bookType: "xlsx" });
     const wb2 = XLSX.read(raw, { cellDates: true });
     const aoaBack = XLSX.utils.sheet_to_json<unknown[]>(wb2.Sheets["PENGIRIMAN"], { header: 1, defval: "" });
-    return parseShippingSheet(aoaBack);
+    return parseShippingSheet(aoaBack, XLSX);
   }
 
   const barisLapangan: (string | number)[][] = [
@@ -788,5 +789,105 @@ describe("pelunasan pending (matchPendingForLine)", () => {
     expect(pendingSisaOf(pending({ item_status: "menunggu_stok", qty_requested: 5, qty_approved: null, qty_shipped: 2 }))).toBe(3);
     expect(pendingSisaOf(pending({ qty_approved: null, qty_requested: 5, qty_shipped: 1 }))).toBe(4);
     expect(pendingSisaOf(pending({ qty_approved: 6, qty_shipped: 6 }))).toBe(0);
+  });
+});
+
+describe("deteksi duplikat tanpa tanggal (T-2)", () => {
+  const fileRow = (over: Partial<ParsedShippingRow>): ParsedShippingRow => ({
+    ...({} as ParsedShippingRow), rowNo: 1, ticket: "A2612050001", date: "2026-12-05",
+    itemName: "ITEM", qty: 1, qtyExplicit: true, qtyUnreadable: false, hasBarcode: false,
+    barcode: "", resi: "", branch: "G", branchCode: "", ket: "", typeBarang: "",
+    statusRequest: "", statusAset: "", terkirim: "TERKIRIM", ...over,
+  });
+
+  it("upload ulang file 5 Des setelah merge 7 Des tetap terdeteksi duplikat", () => {
+    // Urutan pemicu T-2: upload file 5 Des → upload file 7 Des tiket sama
+    // (merge mengubah request_date baris lama jadi 7 Des) → upload ulang
+    // file 5 Des. Baris tersimpan bertanggal 7 Des, baris file bertanggal
+    // 5 Des — dengan kunci lama (pakai tanggal) ketiganya lolos sebagai
+    // baris baru dan stok terpotong 2x.
+    const index = buildDupIndex([
+      { ticket_no: "A2612050001", request_date: "2026-12-07", item_id: "I1", barcode: "BC-1", resi: null, qty_requested: 1 },
+      { ticket_no: "A2612050001", request_date: "2026-12-07", item_id: "I1", barcode: null, resi: "RS-1", qty_requested: 1 },
+      { ticket_no: "A2612050001", request_date: "2026-12-07", item_id: "I2", barcode: null, resi: null, qty_requested: 3 },
+    ]);
+    const rows = [
+      fileRow({ rowNo: 1, itemName: "ITEM", barcode: "BC-1", hasBarcode: true }),
+      fileRow({ rowNo: 2, itemName: "ITEM", resi: "RS-1" }),
+      fileRow({ rowNo: 3, itemName: "ITEM-2", qty: 3 }),
+    ];
+    const keyOf = (r: ParsedShippingRow) => (r.itemName === "ITEM-2" ? "I2" : "I1");
+    const { kept, skipped } = filterDuplicateRows(rows, keyOf, index);
+    expect(skipped).toHaveLength(3);
+    expect(kept).toHaveLength(0);
+  });
+
+  it("tiket berbeda tetap bukan duplikat walau barang + tanggal sama", () => {
+    const index = buildDupIndex([
+      { ticket_no: "A2612050001", request_date: "2026-12-07", item_id: "I1", barcode: "BC-1", resi: null, qty_requested: 1 },
+    ]);
+    const { kept, skipped } = filterDuplicateRows(
+      [fileRow({ ticket: "A2612050002", barcode: "BC-1", hasBarcode: true })],
+      () => "I1",
+      index,
+    );
+    expect(kept).toHaveLength(1);
+    expect(skipped).toHaveLength(0);
+  });
+
+  it("barcode yang sama dua kali dalam satu file tetap terdeteksi dobel tanpa peduli tanggal", () => {
+    const dups = findDuplicateRowsInFile(
+      [
+        fileRow({ rowNo: 1, date: "2026-12-05", barcode: "BC-1", hasBarcode: true }),
+        fileRow({ rowNo: 2, date: "2026-12-07", barcode: "BC-1", hasBarcode: true }),
+      ],
+      () => "I1",
+    );
+    expect(dups).toHaveLength(1);
+    expect(dups[0].rowNo).toBe(2);
+  });
+});
+
+describe("keputusan rollback impor (T-1, decideUploadRollback)", () => {
+  it("permintaan baru yang belum terkirim: header boleh dihapus", () => {
+    expect(decideUploadRollback({
+      merged: false, requestId: "R1", insertedItemIds: ["A", "B"],
+      shippedItemIds: [], shippedGroups: 0,
+    })).toEqual({ deleteRequest: true, deleteItemIds: [], shippedNote: null });
+  });
+
+  it("gabung tiket lama yang belum terkirim: hanya baris baru yang dihapus", () => {
+    expect(decideUploadRollback({
+      merged: true, requestId: "R1", insertedItemIds: ["A", "B"],
+      shippedItemIds: [], shippedGroups: 0,
+    })).toEqual({ deleteRequest: false, deleteItemIds: ["A", "B"], shippedNote: null });
+  });
+
+  it("ada grup yang sudah terkirim: TIDAK ADA yang dihapus, ada catatan", () => {
+    const d = decideUploadRollback({
+      merged: false, requestId: "R1", insertedItemIds: ["A", "B"],
+      shippedItemIds: ["A"], shippedGroups: 1,
+    });
+    expect(d.deleteRequest).toBe(false);
+    expect(d.deleteItemIds).toEqual([]);
+    expect(d.shippedNote).toContain("1 grup sudah terkirim");
+    expect(d.shippedNote).toContain("dipertahankan");
+  });
+
+  it("baris sudah terkirim tanpa info grup tetap tidak dihapus", () => {
+    const d = decideUploadRollback({
+      merged: true, requestId: "R1", insertedItemIds: ["A", "B"],
+      shippedItemIds: ["B"], shippedGroups: 0,
+    });
+    expect(d.deleteRequest).toBe(false);
+    expect(d.deleteItemIds).toEqual([]);
+    expect(d.shippedNote).toContain("sudah terkirim");
+  });
+
+  it("tidak ada request / tidak ada baris: tidak menghapus apa pun", () => {
+    expect(decideUploadRollback({
+      merged: false, requestId: null, insertedItemIds: [],
+      shippedItemIds: [], shippedGroups: 0,
+    })).toEqual({ deleteRequest: false, deleteItemIds: [], shippedNote: null });
   });
 });

@@ -13,7 +13,7 @@ import {
   AlertOctagon,
 } from "lucide-react";
 import { toast } from "sonner";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "../lib/xlsxLazy";
 import { supabase } from "../lib/supabase";
 import { exportToCsv } from "../lib/csv";
 import { formatDate, todayLocalDate } from "../lib/format";
@@ -263,11 +263,17 @@ export function EmptyStockPage() {
     [days]
   );
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     if (filtered.length === 0) {
       toast.warning("Tidak ada data untuk diekspor.");
       return;
     }
+    // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat export.
+    const XLSX = await loadXlsx().catch(() => {
+      toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.");
+      return null;
+    });
+    if (!XLSX) return;
     const dataRows = buildEmptyStockExportRows(filtered, days);
     const ws = XLSX.utils.json_to_sheet(dataRows);
     ws["!cols"] = [

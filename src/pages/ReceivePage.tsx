@@ -91,9 +91,9 @@ export function ReceivePage() {
   const okRows = preview?.filter((r) => r.ok) ?? [];
   const errRows = preview?.filter((r) => !r.ok) ?? [];
 
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
     try {
-      downloadBarcodeTemplate();
+      await downloadBarcodeTemplate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal mengunduh template.");
     }

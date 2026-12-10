@@ -363,7 +363,7 @@ export function TransactionLogPage() {
       }
       // File Excel dibaca seperti jurnal: tanggal tertua di atas, terbaru di
       // bawah. Tampilan layar tidak berubah (tetap terbaru di atas).
-      exportToExcel(
+      await exportToExcel(
         "log-transaksi",
         sortLogRowsOldestFirst(res.rows).map((r) => ({
           Tanggal: r.txnDate,

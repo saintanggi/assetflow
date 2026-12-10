@@ -416,9 +416,9 @@ export function DaftarBarcodePage() {
   };
 
   // ---- Seksi Daftar via Template ----
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
     try {
-      downloadBarcodeTemplate();
+      await downloadBarcodeTemplate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal mengunduh template.");
     }

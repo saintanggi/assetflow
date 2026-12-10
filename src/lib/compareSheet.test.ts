@@ -21,7 +21,7 @@ function readSheet(rows: (string | number | Date | "")[][]): ParsedShippingRow[]
     header: 1,
     defval: "",
   });
-  return parseShippingSheet(aoaBack).rows;
+  return parseShippingSheet(aoaBack, XLSX).rows;
 }
 
 // Kolom: tanggal, tiket, gerai, kode gerai, nama barang, qty, ket, resi,

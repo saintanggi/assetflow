@@ -1,6 +1,7 @@
 /** Library inti fitur "Penerimaan Barcode" (Barang Masuk per unit barcode/SN). */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "./xlsxLazy";
+import type { XlsxModule } from "./xlsxLazy";
 import { exportToExcel } from "./excel.js";
 import { buildSearchPattern, todayLocalDate } from "./format.js";
 import { parseSheetDateOrNull, toCode } from "./shippingUpload.js";
@@ -100,8 +101,8 @@ export function buildTemplateRows(): Record<string, string | number>[] {
 }
 
 /** Unduh template Excel Barang Masuk (3 baris contoh). */
-export function downloadBarcodeTemplate(): void {
-  exportToExcel("Template_Barang_Masuk_Barcode.xlsx", buildTemplateRows(), "Barang Masuk");
+export async function downloadBarcodeTemplate(): Promise<void> {
+  await exportToExcel("Template_Barang_Masuk_Barcode.xlsx", buildTemplateRows(), "Barang Masuk");
 }
 
 export interface TemplateRow {
@@ -122,12 +123,12 @@ export interface TemplateRow {
   tanggalDefault?: boolean;
 }
 
-function cellToString(value: unknown): string {
+function cellToString(value: unknown, xlsx: XlsxModule): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") {
     // Serial tanggal Excel (mis. 46000) di kolom Tanggal: ubah ke YYYY-MM-DD.
     if (value > 20000 && value < 80000) {
-      const parsed = XLSX.SSF.parse_date_code(value);
+      const parsed = xlsx.SSF.parse_date_code(value);
       if (parsed) {
         const pad = (n: number) => String(n).padStart(2, "0");
         return `${parsed.y}-${pad(parsed.m)}-${pad(parsed.d)}`;
@@ -159,7 +160,8 @@ const HO_SHEET_NAMES = ["barcode 2026", "barcode baru"];
  * yang semua selnya kosong dilewati; `line` = nomor baris Excel (header
  * baris 1, data mulai baris 2).
  */
-export function parseTemplateBuffer(data: ArrayBuffer): TemplateRow[] {
+export async function parseTemplateBuffer(data: ArrayBuffer): Promise<TemplateRow[]> {
+  const XLSX = await loadXlsx();
   const workbook = XLSX.read(data, { type: "array" });
   const sheetName =
     HO_SHEET_NAMES.map((name) =>
@@ -192,19 +194,20 @@ export function parseTemplateBuffer(data: ArrayBuffer): TemplateRow[] {
   }
   // Format template dikenali bila dua kolom kuncinya ketemu di header.
   if (colIndex.has("Nama Barang/SKU") && colIndex.has("Barcode/SN")) {
-    return parseAsTemplate(gridAbs, colIndex);
+    return parseAsTemplate(gridAbs, colIndex, XLSX);
   }
   // Bukan format template → coba format HO (file barcode head office).
-  if (isHoFormat(gridAbs)) return parseHoRows(gridAbs);
+  if (isHoFormat(gridAbs, XLSX)) return parseHoRows(gridAbs, XLSX);
   // Bukan keduanya: tetap dipetakan sebagai template (perilaku lama) supaya
   // file aneh tetap menghasilkan preview berisi error, bukan diam-diam kosong.
-  return parseAsTemplate(gridAbs, colIndex);
+  return parseAsTemplate(gridAbs, colIndex, XLSX);
 }
 
 /** Petakan grid sebagai format template (header TEMPLATE_HEADERS). */
 function parseAsTemplate(
   grid: unknown[][],
-  colIndex: Map<string, number>
+  colIndex: Map<string, number>,
+  xlsx: XlsxModule
 ): TemplateRow[] {
   const cell = (row: unknown[], header: (typeof TEMPLATE_HEADERS)[number]): unknown => {
     const idx = colIndex.get(header);
@@ -216,13 +219,13 @@ function parseAsTemplate(
     if (row.every((v) => v === null || v === undefined || String(v).trim() === "")) continue;
     rows.push({
       line: i + 1,
-      tanggal: cellToString(cell(row, "Tanggal")),
-      namaSku: cellToString(cell(row, "Nama Barang/SKU")),
-      barcode: normalizeBarcode(cellToString(cell(row, "Barcode/SN"))),
+      tanggal: cellToString(cell(row, "Tanggal"), xlsx),
+      namaSku: cellToString(cell(row, "Nama Barang/SKU"), xlsx),
+      barcode: normalizeBarcode(cellToString(cell(row, "Barcode/SN"), xlsx)),
       qty: parseQty(cell(row, "Qty")),
-      jenisStok: cellToString(cell(row, "Jenis Stok")).toUpperCase(),
-      gerai: cellToString(cell(row, "Gerai/Asal")),
-      keterangan: cellToString(cell(row, "Keterangan")),
+      jenisStok: cellToString(cell(row, "Jenis Stok"), xlsx).toUpperCase(),
+      gerai: cellToString(cell(row, "Gerai/Asal"), xlsx),
+      keterangan: cellToString(cell(row, "Keterangan"), xlsx),
       referensi: "",
     });
   }
@@ -240,7 +243,7 @@ function parseAsTemplate(
  * isinya sangat bervariasi di sheet "BARCODE 2026" (PO, angka polos,
  * teks bebas, atau kosong).
  */
-function isHoFormat(grid: unknown[][]): boolean {
+function isHoFormat(grid: unknown[][], xlsx: XlsxModule): boolean {
   const headerRow = grid[0].map((cell) => String(cell ?? "").trim().toLowerCase());
   // Header D 'NO BARCODE' saja sudah cukup khas untuk sheet HO (file
   // template memakai header 'Barcode/SN', dokumen pengiriman memakai
@@ -262,7 +265,7 @@ function isHoFormat(grid: unknown[][]): boolean {
   const fRows = sample.filter((r) => nonEmpty(r[5]));
   const fOk = fRows.filter(
     (r) =>
-      parseSheetDateOrNull(r[5]) !== null ||
+      parseSheetDateOrNull(r[5], xlsx) !== null ||
       String(r[5] ?? "").trim().toUpperCase() === "BELUM MASUK"
   ).length;
   return (
@@ -289,18 +292,18 @@ function isHoFormat(grid: unknown[][]): boolean {
  *   upload (hari ini), ditandai `tanggalDefault` supaya preview memberi
  *   catatan; bukan error (tanggal kosong umum di sheet ini).
  */
-function parseHoRows(grid: unknown[][]): TemplateRow[] {
+function parseHoRows(grid: unknown[][], xlsx: XlsxModule): TemplateRow[] {
   const rows: TemplateRow[] = [];
   for (let i = 1; i < grid.length; i++) {
     const row = grid[i];
-    const kategori = cellToString(row[1] ?? "");
-    const namaSku = cellToString(row[2] ?? "");
+    const kategori = cellToString(row[1] ?? "", xlsx);
+    const namaSku = cellToString(row[2] ?? "", xlsx);
     const barcode = normalizeBarcode(toCode(row[3] ?? ""));
     // Baris tanpa nama barang DAN tanpa barcode bukan unit — lewati
     // (mis. baris kosong / baris kategori saja di file yang jarang).
     if (!namaSku && !barcode) continue;
     const eRaw = row[4] ?? "";
-    const eText = typeof eRaw === "number" ? "" : cellToString(eRaw).trim();
+    const eText = typeof eRaw === "number" ? "" : cellToString(eRaw, xlsx).trim();
     // 'RETUR' persis hanya penanda status, bukan referensi (referensi
     // dikosongkan); keterangan lain ('STOCK RETUR PER 08 JUN', dsb.)
     // disimpan apa adanya sebagai referensi.
@@ -311,7 +314,7 @@ function parseHoRows(grid: unknown[][]): TemplateRow[] {
         ? `PO ${toCode(eRaw)}`
         : eText;
     const isRetur = /RETUR/i.test(eText) || /REPAIR/i.test(kategori);
-    const parsedTanggal = parseSheetDateOrNull(row[5] ?? "");
+    const parsedTanggal = parseSheetDateOrNull(row[5] ?? "", xlsx);
     const tanggalDefault = parsedTanggal === null;
     rows.push({
       line: i + 1,

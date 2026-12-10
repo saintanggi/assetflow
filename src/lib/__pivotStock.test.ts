@@ -186,8 +186,8 @@ describe("buildPivotWorkbook", () => {
     },
   ];
 
-  it("membuat sheet Ringkasan + Barang Baru + Return (tanpa Unready bila kosong)", () => {
-    const wb = buildPivotWorkbook({
+  it("membuat sheet Ringkasan + Barang Baru + Return (tanpa Unready bila kosong)", async () => {
+    const wb = await buildPivotWorkbook({
       rows,
       dates,
       whName: "Gudang Utama",
@@ -227,12 +227,12 @@ describe("buildPivotWorkbook", () => {
     expect(ring[8]).toEqual(["TOTAL", 2, 18]);
   });
 
-  it("menulis catatan rekonsiliasi bila ada baris yang tidak nyambung", () => {
+  it("menulis catatan rekonsiliasi bila ada baris yang tidak nyambung", async () => {
     const bad: PivotRow[] = [
       { ...rows[0], reconciled: false },
       rows[1],
     ];
-    const wb = buildPivotWorkbook({
+    const wb = await buildPivotWorkbook({
       rows: bad,
       dates,
       whName: "Gudang Utama",

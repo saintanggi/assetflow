@@ -24,7 +24,7 @@ import type { KondisiUnit, TemplateRow } from "./unitBarcodes";
  *   masuk_transaction_id }[]) => { inserted, updated, skipped: string[] }
  *   dengan skipped berisi "BARCODE: alasan" per baris gagal.
  * - parseTemplateFile(file) => Promise<TemplateRow[]>
- * - downloadBarcodeTemplate() => void; normalizeBarcode(); parsePastedBarcodes()
+ * - downloadBarcodeTemplate() => Promise<void>; normalizeBarcode(); parsePastedBarcodes()
  */
 
 /** Status aset per baris transaksi Barang Masuk (sama seperti JENIS_STATUS_ASET di TransactionForm). */

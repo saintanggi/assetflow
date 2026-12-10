@@ -83,7 +83,12 @@ function pesanError(e: unknown): string {
 
 /** Kumpulkan sidik jari baris yang sudah pernah diimpor (untuk idempotensi).
  *  Di-chunk supaya tidak terpotong batas 1.000 baris PostgREST maupun batas 200 tiket,
- *  dan ikut memuat baris tanpa nomor tiket (ticket_no IS NULL). */
+ *  dan ikut memuat baris tanpa nomor tiket (ticket_no IS NULL).
+ *
+ *  SENGAJA tanpa filter tanggal untuk permintaan bertiket (T-2): request_date
+ *  permintaan lama berubah saat merge, jadi filter tanggal membuat baris lama
+ *  tidak ketemu dan upload ulang lolos sebagai baris baru. Cabang tanpa tiket
+ *  tetap memakai tanggal — tanpa tiket, tanggal satu-satunya penanda grup. */
 async function loadStoredFingerprints(
   db: SupabaseClient,
   rows: ParsedShippingRow[],
@@ -95,26 +100,26 @@ async function loadStoredFingerprints(
 
   const reqById = new Map<string, { id: string; ticket_no: string | null; request_date: string }>();
 
-  // 1) Permintaan bertiket (chunk tiket 150 & tanggal 50, paginasi 1000).
-  for (let d = 0; d < dates.length; d += 50) {
-    const dateChunk = dates.slice(d, d + 50);
-    for (let t = 0; t < tickets.length; t += 150) {
-      const ticketChunk = tickets.slice(t, t + 150);
-      for (let from = 0; ; from += 1000) {
-        const { data: reqs, error } = await db
-          .from("requests")
-          .select("id, ticket_no, request_date")
-          .in("ticket_no", ticketChunk)
-          .in("request_date", dateChunk)
-          .range(from, from + 999);
-        if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
-        const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
-        for (const r of list) reqById.set(r.id, r);
-        if (list.length < 1000) break;
-      }
+  // 1) Permintaan bertiket (chunk tiket 150, paginasi 1000) — tanpa filter
+  // tanggal (T-2): sidik jari duplikat tidak memakai tanggal.
+  for (let t = 0; t < tickets.length; t += 150) {
+    const ticketChunk = tickets.slice(t, t + 150);
+    for (let from = 0; ; from += 1000) {
+      const { data: reqs, error } = await db
+        .from("requests")
+        .select("id, ticket_no, request_date")
+        .in("ticket_no", ticketChunk)
+        .range(from, from + 999);
+      if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
+      const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
+      for (const r of list) reqById.set(r.id, r);
+      if (list.length < 1000) break;
     }
-    // 2) Permintaan tanpa tiket (ticket_no IS NULL) pada tanggal yang sama.
-    if (hasBlankTicket) {
+  }
+  // 2) Permintaan tanpa tiket (ticket_no IS NULL) pada tanggal yang sama.
+  if (hasBlankTicket) {
+    for (let d = 0; d < dates.length; d += 50) {
+      const dateChunk = dates.slice(d, d + 50);
       for (let from = 0; ; from += 1000) {
         const { data: reqs, error } = await db
           .from("requests")
@@ -207,7 +212,7 @@ async function syncSource(
 
   try {
   const wb = await downloadWorkbook(cfg.spreadsheet_id);
-  const parsed = parseWorkbook(wb);
+  const parsed = parseWorkbook(wb, XLSX);
   if (parsed.sheets.length === 0) {
     throw new Error("Tidak ada sheet berisi tabel pengiriman (kolom NAMA BARANG) di file itu.");
   }
@@ -562,7 +567,7 @@ Deno.serve(async (req: Request) => {
         ? (body.dates as unknown[]).filter((d): d is string => typeof d === "string")
         : [];
       const wb = await downloadWorkbook(cfg.spreadsheet_id);
-      const parsed = parseWorkbook(wb);
+      const parsed = parseWorkbook(wb, XLSX);
       if (parsed.sheets.length === 0) {
         return json({ error: "Tidak ada sheet berisi tabel pengiriman di Google Sheet itu." }, 400);
       }
@@ -657,7 +662,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "test") {
       const wb = await downloadWorkbook(cfg.spreadsheet_id);
-      const parsed = parseWorkbook(wb);
+      const parsed = parseWorkbook(wb, XLSX);
       const terbaru = pickNewestSheet(parsed.sheets);
       return json({
         ok: true,

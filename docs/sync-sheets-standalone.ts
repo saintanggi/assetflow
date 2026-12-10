@@ -75,6 +75,21 @@ export async function downloadWorkbook(spreadsheetId: string): Promise<XLSX.Work
 // 4. Deteksi duplikat: baris tanpa BARCODE (mis. baris resi) dulu tidak pernah
 //    dianggap duplikat sehingga upload ulang file yang sama menggandakan qty.
 // =============================================================================
+/**
+ * Potongan SheetJS yang dipakai parser ini. Modul xlsx dioper sebagai
+ * parameter oleh pemanggil (web: dimuat dinamis via loadXlsx();
+ * Edge Function Deno: ./xlsx.ts) supaya file ini tidak mengimpor xlsx
+ * secara statis — dan salinan Edge Function-nya tetap jalan tanpa
+ * dependensi baru.
+ */
+export interface XlsxLike {
+  SSF: {
+    parse_date_code(v: number): { y: number; m: number; d: number } | null;
+  };
+  utils: {
+    sheet_to_json<T>(ws: unknown, opts: { header: 1; defval: string }): T[];
+  };
+}
 
 export const SHIPPING_HEADERS = [
   "In Progress Date",
@@ -223,7 +238,7 @@ export function parseDateText(s: string): string | null {
  * WIB (UTC+7) tanggal 14-10 lokal jadi 13-10 UTC sehingga request_date bergeser.
  */
 /** Sama seperti parseSheetDate, tetapi null bila sel tanggalnya kosong/tidak valid. */
-export function parseSheetDateOrNull(v: unknown): string | null {
+export function parseSheetDateOrNull(v: unknown, xlsx: XlsxLike): string | null {
   if (v instanceof Date && !isNaN(v.getTime())) {
     // BUG 6 Nov 2026: SheetJS (cellDates) mengubah serial tanggal tengah malam
     // menjadi Date beberapa detik SEBELUM tengah malam lokal — 23:59:56 hari
@@ -237,14 +252,14 @@ export function parseSheetDateOrNull(v: unknown): string | null {
     return isoOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
   }
   if (typeof v === "number" && v > 20000 && v < 80000) {
-    const d = XLSX.SSF.parse_date_code(v);
+    const d = xlsx.SSF.parse_date_code(v);
     if (d) return isoOf(d.y, d.m, d.d);
   }
   return parseDateText(toText(v));
 }
 
-export function parseSheetDate(v: unknown, fallback: string = todayIso()): string {
-  return parseSheetDateOrNull(v) ?? fallback;
+export function parseSheetDate(v: unknown, fallback: string = todayIso(), xlsx: XlsxLike): string {
+  return parseSheetDateOrNull(v, xlsx) ?? fallback;
 }
 
 /** Angka dari sel: 23 / "23" / "23 unit" / "1.234" (ribuan) / "23,5". */
@@ -310,7 +325,7 @@ export interface WorkbookParse {
 export function parseWorkbook(wb: {
   SheetNames: string[];
   Sheets: Record<string, unknown>;
-}): WorkbookParse {
+}, xlsx: XlsxLike): WorkbookParse {
   const sheets: SheetCandidate[] = [];
   const skipped: { name: string; reason: string }[] = [];
   for (const name of wb.SheetNames) {
@@ -321,7 +336,7 @@ export function parseWorkbook(wb: {
     }
     let aoa: unknown[][];
     try {
-      aoa = XLSX.utils.sheet_to_json<unknown[]>(ws as XLSX.WorkSheet, { header: 1, defval: "" });
+      aoa = xlsx.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: "" });
     } catch {
       skipped.push({ name, reason: "gagal dibaca" });
       continue;
@@ -330,7 +345,7 @@ export function parseWorkbook(wb: {
       skipped.push({ name, reason: "bukan tabel pengiriman" });
       continue;
     }
-    const rows = parseShippingSheet(aoa).rows;
+    const rows = parseShippingSheet(aoa, xlsx).rows;
     if (rows.length === 0) {
       skipped.push({ name, reason: "tidak ada baris data" });
       continue;
@@ -340,7 +355,7 @@ export function parseWorkbook(wb: {
   return { sheets, skipped };
 }
 
-export function parseShippingSheet(aoa: unknown[][]): ParsedSheet {
+export function parseShippingSheet(aoa: unknown[][], xlsx: XlsxLike): ParsedSheet {
   const headerIndex = findHeaderRow(aoa);
   const headers = (aoa[headerIndex] ?? []).map((c) => toText(c).toUpperCase());
   const col = (...names: string[]): number => {
@@ -380,7 +395,7 @@ export function parseShippingSheet(aoa: unknown[][]): ParsedSheet {
     if (!itemName || itemName.toUpperCase() === "NAMA BARANG") continue;
     const barcode = toCode(cell(r, cBarcode));
     const qtyParsed = parseQtyCell(cell(r, cQty), Boolean(barcode));
-    const tanggal = cDate >= 0 ? parseSheetDateOrNull(cell(r, cDate)) : null;
+    const tanggal = cDate >= 0 ? parseSheetDateOrNull(cell(r, cDate), xlsx) : null;
     rows.push({
       rowNo: i + 1,
       date: tanggal ?? todayIso(),
@@ -625,6 +640,11 @@ export function aggregateAll(
 
 export interface StoredItemRow {
   ticket_no: string;
+  /**
+   * Tanggal permintaan tersimpan. HANYA info — TIDAK dipakai sidik jari
+   * duplikat (T-2): request_date bisa berubah saat merge upload berikutnya,
+   * sehingga kunci yang memakai tanggal menjadi buta terhadap baris lama.
+   */
   request_date: string;
   item_id: string;
   barcode: string | null;
@@ -652,8 +672,18 @@ export interface DupIndex {
   pendingCounts: Map<string, number>;
 }
 
-const dupKey = (ticket: string, date: string, itemKey: string, tag: string): string =>
-  `${ticket.toUpperCase()}|${date}|${itemKey}|${tag}`;
+/**
+ * Sidik jari baris — SENGAJA tanpa tanggal (T-2, audit 10 Des 2026).
+ *
+ * Alasan: request_date permintaan lama DIUBAH ke tanggal file terbaru saat
+ * merge (RequestUploadPage). Bila kunci memakai tanggal, urutan
+ * "upload 5 Des → merge 7 Des → upload ulang file 5 Des" tidak menemukan
+ * baris lama (tersimpan 7 Des, dicari 5 Des) → impor ganda, stok terpotong
+ * 2x. Tiket + barang + barcode/resi sudah cukup spesifik: satu nomor tiket
+ * = satu pengiriman, dan barcode/resi unik per unit.
+ */
+const dupKey = (ticket: string, itemKey: string, tag: string): string =>
+  `${ticket.toUpperCase()}|${itemKey}|${tag}`;
 
 const ANON = "ANON";
 
@@ -677,11 +707,11 @@ export function buildDupIndex(stored: StoredItemRow[]): DupIndex {
     const resis = splitText(s.resi);
     if (barcodes.length === 0 && resis.length === 0) {
       const qty = parseNumberLike(s.qty_requested) ?? 1;
-      add(map, dupKey(s.ticket_no, s.request_date, s.item_id, ANON), qty > 0 ? qty : 1);
+      add(map, dupKey(s.ticket_no, s.item_id, ANON), qty > 0 ? qty : 1);
       continue;
     }
-    for (const b of barcodes) add(map, dupKey(s.ticket_no, s.request_date, s.item_id, `BC:${b}`), 1);
-    for (const r of resis) add(map, dupKey(s.ticket_no, s.request_date, s.item_id, `RS:${r}`), 1);
+    for (const b of barcodes) add(map, dupKey(s.ticket_no, s.item_id, `BC:${b}`), 1);
+    for (const r of resis) add(map, dupKey(s.ticket_no, s.item_id, `RS:${r}`), 1);
   }
   return { counts, pendingCounts };
 }
@@ -739,20 +769,88 @@ export function filterDuplicateRows(
     const resis = splitText(r.resi);
     let duplicate = false;
     if (barcodes.length === 0 && resis.length === 0) {
-      duplicate = isDuplicate(dupKey(r.ticket, r.date, itemKey, ANON), r.qty > 0 ? r.qty : 1, newIsPending);
+      duplicate = isDuplicate(dupKey(r.ticket, itemKey, ANON), r.qty > 0 ? r.qty : 1, newIsPending);
     } else {
       for (const b of barcodes) {
-        if (isDuplicate(dupKey(r.ticket, r.date, itemKey, `BC:${b}`), 1, newIsPending)) { duplicate = true; break; }
+        if (isDuplicate(dupKey(r.ticket, itemKey, `BC:${b}`), 1, newIsPending)) { duplicate = true; break; }
       }
       if (!duplicate) {
         for (const s of resis) {
-          if (isDuplicate(dupKey(r.ticket, r.date, itemKey, `RS:${s}`), 1, newIsPending)) { duplicate = true; break; }
+          if (isDuplicate(dupKey(r.ticket, itemKey, `RS:${s}`), 1, newIsPending)) { duplicate = true; break; }
         }
       }
     }
     (duplicate ? skipped : kept).push(r);
   }
   return { kept, skipped };
+}
+
+// ---------------------------------------------------------------- rollback impor (T-1)
+
+/**
+ * Keputusan rollback bila satu grup tiket gagal di tengah impor dokumen.
+ *
+ * Aturan (T-1, audit 10 Des 2026): rollback HANYA boleh menghapus baris yang
+ * BELUM dikirim. Baris yang sudah terkirim (transaksi OUT-nya sudah tercatat
+ * dan stok sudah terpotong) TIDAK PERNAH dihapus — kalau dihapus, stok
+ * berkurang tanpa baris permintaan yang menjelaskannya dan rekonsiliasi
+ * Stok Awal + IN − OUT jadi tidak tertelusur.
+ *
+ * Dipakai halaman Upload Dokumen di catch per grup. Sejak RPC
+ * ship_upload_groups (migrasi 20261210000004) bersifat atomik, satu grup
+ * gagal berarti TIDAK ADA grup yang terkirim di pemanggilan itu
+ * (shippedGroups = 0); tapi helper ini tetap jadi pengaman lapis kedua untuk
+ * jalur tanpa potong stok dan untuk kegagalan SETELAH kirim berhasil
+ * (mis. update status header gagal).
+ */
+export interface UploadRollbackInput {
+  /** Grup ini gabung ke tiket lama (true) atau permintaan baru (false). */
+  merged: boolean;
+  /** Id permintaan grup ini (baru maupun gabungan). */
+  requestId: string | null;
+  /** Id baris request_items yang baru dimasukkan grup ini. */
+  insertedItemIds: string[];
+  /** Id baris (baru maupun pending lama) yang sudah terkirim di grup ini. */
+  shippedItemIds: string[];
+  /** Jumlah grup kirim yang sudah berhasil sebelum gagal. */
+  shippedGroups: number;
+}
+
+export interface UploadRollbackDecision {
+  /** Hapus header permintaan baru? Hanya bila TIDAK ADA yang terkirim. */
+  deleteRequest: boolean;
+  /** Id baris yang boleh dihapus: hanya yang belum terkirim. */
+  deleteItemIds: string[];
+  /** Catatan untuk hasil impor bila ada yang sudah terkirim (null bila tidak ada). */
+  shippedNote: string | null;
+}
+
+export function decideUploadRollback(input: UploadRollbackInput): UploadRollbackDecision {
+  const shipped = new Set(input.shippedItemIds);
+  const anyShipped = input.shippedGroups > 0 || shipped.size > 0;
+  if (anyShipped) {
+    // Ada yang sudah terkirim: JANGAN hapus apa pun. Baris + permintaan
+    // dipertahankan supaya transaksi OUT tetap tertelusur; operator
+    // memeriksa tiket ini secara manual (pesan ada di shippedNote).
+    return {
+      deleteRequest: false,
+      deleteItemIds: [],
+      shippedNote:
+        `${input.shippedGroups > 0 ? `${input.shippedGroups} grup sudah terkirim` : "sebagian baris sudah terkirim"}` +
+        ` sebelum gagal — baris dipertahankan agar stok tetap tertelusur, cek tiket ini secara manual.`,
+    };
+  }
+  if (!input.merged && input.requestId) {
+    // Permintaan baru, belum ada yang terkirim: hapus header-nya saja
+    // (baris ikut terhapus via cascade) seperti perilaku lama.
+    return { deleteRequest: true, deleteItemIds: [], shippedNote: null };
+  }
+  if (input.merged && input.insertedItemIds.length > 0) {
+    // Gabung ke tiket lama, belum ada yang terkirim: hanya baris baru
+    // yang dihapus — permintaan lama beserta isinya tidak boleh hilang.
+    return { deleteRequest: false, deleteItemIds: [...input.insertedItemIds], shippedNote: null };
+  }
+  return { deleteRequest: false, deleteItemIds: [], shippedNote: null };
 }
 
 // ---------------------------------------------------------------- pelunasan pending
@@ -872,7 +970,9 @@ export interface FulfillmentPlan {
   needsApprove: boolean;
 }
 
-/** Baris dengan tiket + barang + barcode/resi sama di dalam satu file (indikasi dobel isi). */
+/** Baris dengan tiket + barang + barcode/resi sama di dalam satu file (indikasi dobel isi).
+ * Kunci SENGAJA tanpa tanggal (alasan yang sama seperti dupKey, T-2): barcode/resi
+ * yang sama dua kali dalam satu file adalah dobel apa pun tanggal barisnya. */
 export function findDuplicateRowsInFile(
   rows: ParsedShippingRow[],
   itemKeyOf: (row: ParsedShippingRow) => string,
@@ -883,7 +983,7 @@ export function findDuplicateRowsInFile(
     const itemKey = itemKeyOf(r);
     const id = r.barcode || r.resi;
     if (!r.ticket || !itemKey || !id) continue;
-    const key = `${r.ticket.toUpperCase()}|${r.date}|${itemKey}|${id}`;
+    const key = `${r.ticket.toUpperCase()}|${itemKey}|${id}`;
     if (seen.has(key)) dups.push(r);
     else seen.add(key);
   }
@@ -1029,7 +1129,12 @@ function pesanError(e: unknown): string {
 
 /** Kumpulkan sidik jari baris yang sudah pernah diimpor (untuk idempotensi).
  *  Di-chunk supaya tidak terpotong batas 1.000 baris PostgREST maupun batas 200 tiket,
- *  dan ikut memuat baris tanpa nomor tiket (ticket_no IS NULL). */
+ *  dan ikut memuat baris tanpa nomor tiket (ticket_no IS NULL).
+ *
+ *  SENGAJA tanpa filter tanggal untuk permintaan bertiket (T-2): request_date
+ *  permintaan lama berubah saat merge, jadi filter tanggal membuat baris lama
+ *  tidak ketemu dan upload ulang lolos sebagai baris baru. Cabang tanpa tiket
+ *  tetap memakai tanggal — tanpa tiket, tanggal satu-satunya penanda grup. */
 async function loadStoredFingerprints(
   db: SupabaseClient,
   rows: ParsedShippingRow[],
@@ -1041,26 +1146,26 @@ async function loadStoredFingerprints(
 
   const reqById = new Map<string, { id: string; ticket_no: string | null; request_date: string }>();
 
-  // 1) Permintaan bertiket (chunk tiket 150 & tanggal 50, paginasi 1000).
-  for (let d = 0; d < dates.length; d += 50) {
-    const dateChunk = dates.slice(d, d + 50);
-    for (let t = 0; t < tickets.length; t += 150) {
-      const ticketChunk = tickets.slice(t, t + 150);
-      for (let from = 0; ; from += 1000) {
-        const { data: reqs, error } = await db
-          .from("requests")
-          .select("id, ticket_no, request_date")
-          .in("ticket_no", ticketChunk)
-          .in("request_date", dateChunk)
-          .range(from, from + 999);
-        if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
-        const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
-        for (const r of list) reqById.set(r.id, r);
-        if (list.length < 1000) break;
-      }
+  // 1) Permintaan bertiket (chunk tiket 150, paginasi 1000) — tanpa filter
+  // tanggal (T-2): sidik jari duplikat tidak memakai tanggal.
+  for (let t = 0; t < tickets.length; t += 150) {
+    const ticketChunk = tickets.slice(t, t + 150);
+    for (let from = 0; ; from += 1000) {
+      const { data: reqs, error } = await db
+        .from("requests")
+        .select("id, ticket_no, request_date")
+        .in("ticket_no", ticketChunk)
+        .range(from, from + 999);
+      if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
+      const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
+      for (const r of list) reqById.set(r.id, r);
+      if (list.length < 1000) break;
     }
-    // 2) Permintaan tanpa tiket (ticket_no IS NULL) pada tanggal yang sama.
-    if (hasBlankTicket) {
+  }
+  // 2) Permintaan tanpa tiket (ticket_no IS NULL) pada tanggal yang sama.
+  if (hasBlankTicket) {
+    for (let d = 0; d < dates.length; d += 50) {
+      const dateChunk = dates.slice(d, d + 50);
       for (let from = 0; ; from += 1000) {
         const { data: reqs, error } = await db
           .from("requests")
@@ -1153,7 +1258,7 @@ async function syncSource(
 
   try {
   const wb = await downloadWorkbook(cfg.spreadsheet_id);
-  const parsed = parseWorkbook(wb);
+  const parsed = parseWorkbook(wb, XLSX);
   if (parsed.sheets.length === 0) {
     throw new Error("Tidak ada sheet berisi tabel pengiriman (kolom NAMA BARANG) di file itu.");
   }
@@ -1508,7 +1613,7 @@ Deno.serve(async (req: Request) => {
         ? (body.dates as unknown[]).filter((d): d is string => typeof d === "string")
         : [];
       const wb = await downloadWorkbook(cfg.spreadsheet_id);
-      const parsed = parseWorkbook(wb);
+      const parsed = parseWorkbook(wb, XLSX);
       if (parsed.sheets.length === 0) {
         return json({ error: "Tidak ada sheet berisi tabel pengiriman di Google Sheet itu." }, 400);
       }
@@ -1603,7 +1708,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "test") {
       const wb = await downloadWorkbook(cfg.spreadsheet_id);
-      const parsed = parseWorkbook(wb);
+      const parsed = parseWorkbook(wb, XLSX);
       const terbaru = pickNewestSheet(parsed.sheets);
       return json({
         ok: true,

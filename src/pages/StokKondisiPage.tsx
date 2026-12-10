@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { HTMLAttributes } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "../lib/xlsxLazy";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowRightLeft, Download, Pencil } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -477,11 +477,17 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
     );
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (rows.length === 0) {
       toast.error("Tidak ada data untuk diekspor.");
       return;
     }
+    // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat export.
+    const XLSX = await loadXlsx().catch(() => {
+      toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.");
+      return null;
+    });
+    if (!XLSX) return;
     const headers = [
       "NO",
       "ITEM",

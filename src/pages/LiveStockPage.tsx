@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "../lib/xlsxLazy";
 import { AlertTriangle, ChevronDown, FileSpreadsheet, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
@@ -336,7 +336,7 @@ export function LiveStockPage() {
    * total per kategori. Setiap sheet berisi Stok Awal / IN / OUT / Stok Akhir
    * (sisa qty) + baris TOTAL di bawah.
    */
-  const exportExcel = () => {
+  const exportExcel = async () => {
     if (rows.length === 0) {
       toast.error("Tidak ada data untuk diekspor.");
       return;
@@ -360,6 +360,13 @@ export function LiveStockPage() {
     const total = sumRows(rows);
     const whName =
       warehouseOptions.find((w) => w.value === warehouseId)?.label ?? "-";
+
+    // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat export.
+    const XLSX = await loadXlsx().catch(() => {
+      toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.");
+      return null;
+    });
+    if (!XLSX) return;
 
     const wb = XLSX.utils.book_new();
 
@@ -615,7 +622,9 @@ export function LiveStockPage() {
       }
       const whName =
         warehouseOptions.find((w) => w.value === warehouseId)?.label ?? "-";
-      const wb = buildPivotWorkbook({
+      // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat export.
+      const XLSX = await loadXlsx();
+      const wb = await buildPivotWorkbook({
         rows: pivotRows,
         dates,
         whName,

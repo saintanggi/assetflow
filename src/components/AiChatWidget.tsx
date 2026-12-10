@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Send, X } from "lucide-react";
+import { toast } from "sonner";
 import { AgentMascot } from "./AgentMascot";
 import { parseBoldSegments } from "../lib/chatText";
 import { exportToExcel } from "../lib/excel";
@@ -34,7 +35,11 @@ function FileDownloadButton({ file }: { file: ChatFile }) {
   return (
     <button
       type="button"
-      onClick={() => exportToExcel(file.nama_file, file.baris)}
+      onClick={() =>
+        void exportToExcel(file.nama_file, file.baris).catch(() =>
+          toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.")
+        )
+      }
       className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-[#ffffff] transition-colors hover:bg-brand-500"
     >
       <Download className="h-3.5 w-3.5" />

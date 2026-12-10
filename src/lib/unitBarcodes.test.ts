@@ -126,8 +126,8 @@ describe("buildTemplateRows", () => {
 });
 
 describe("downloadBarcodeTemplate", () => {
-  it("memanggil exportToExcel dengan nama file + sheet yang benar", () => {
-    downloadBarcodeTemplate();
+  it("memanggil exportToExcel dengan nama file + sheet yang benar", async () => {
+    await downloadBarcodeTemplate();
     expect(exportToExcel).toHaveBeenCalledWith(
       "Template_Barang_Masuk_Barcode.xlsx",
       buildTemplateRows(),
@@ -137,7 +137,7 @@ describe("downloadBarcodeTemplate", () => {
 });
 
 describe("parseTemplateBuffer", () => {
-  it("membaca baris, header case-insensitive, lewati baris kosong, line = nomor Excel", () => {
+  it("membaca baris, header case-insensitive, lewati baris kosong, line = nomor Excel", async () => {
     const buffer = buildXlsxBuffer(
       [
         {
@@ -171,7 +171,7 @@ describe("parseTemplateBuffer", () => {
       ],
       ["tanggal", "nama barang/sku", "barcode/sn", "qty", "jenis stok", "gerai/asal", "keterangan"]
     );
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toEqual({
       line: 2,
@@ -191,11 +191,11 @@ describe("parseTemplateBuffer", () => {
     expect(rows[2].qty).toBeNull();
   });
 
-  it("workbook kosong → array kosong", () => {
+  it("workbook kosong → array kosong", async () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([]), "Kosong");
     const buffer = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
-    expect(parseTemplateBuffer(buffer)).toEqual([]);
+    expect(await parseTemplateBuffer(buffer)).toEqual([]);
   });
 });
 
@@ -218,12 +218,12 @@ describe("parseTemplateBuffer format HO (file barcode head office)", () => {
     ["", "SCANNER PDA", "SCANNER PDA", "", "PO 3100011636", 45961],
   ];
 
-  it("memakai sheet BARCODE BARU walau bukan sheet pertama; barcode angka jadi string utuh; RETUR + PO + tanggal serial benar", () => {
+  it("memakai sheet BARCODE BARU walau bukan sheet pertama; barcode angka jadi string utuh; RETUR + PO + tanggal serial benar", async () => {
     const buffer = buildHoBuffer([
       { name: "02 JUN", aoa: [["junk", "bukan data"]] },
       { name: "BARCODE BARU", aoa: [HO_HEADER, ...HO_ROWS] },
     ]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(5);
     expect(rows[0]).toEqual({
       line: 2,
@@ -255,15 +255,15 @@ describe("parseTemplateBuffer format HO (file barcode head office)", () => {
     expect(rows[4].namaSku).toBe("SCANNER PDA");
   });
 
-  it("tanpa sheet BARCODE BARU, format HO tetap dikenali dari isi", () => {
+  it("tanpa sheet BARCODE BARU, format HO tetap dikenali dari isi", async () => {
     const buffer = buildHoBuffer([{ name: "DATA", aoa: [HO_HEADER, ...HO_ROWS] }]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(5);
     expect(rows[0].referensi).toBe("PO 3100011667");
     expect(rows[1].jenisStok).toBe("RETUR");
   });
 
-  it("E kosong → BARU tanpa referensi; E 'retur' kecil dikenali", () => {
+  it("E kosong → BARU tanpa referensi; E 'retur' kecil dikenali", async () => {
     const buffer = buildHoBuffer([
       {
         name: "BARCODE BARU",
@@ -274,25 +274,25 @@ describe("parseTemplateBuffer format HO (file barcode head office)", () => {
         ],
       },
     ]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ jenisStok: "BARU", referensi: "" });
     expect(rows[1]).toMatchObject({ jenisStok: "RETUR", referensi: "" });
   });
 
-  it("baris tanpa nama DAN tanpa barcode dilewati", () => {
+  it("baris tanpa nama DAN tanpa barcode dilewati", async () => {
     const buffer = buildHoBuffer([
       {
         name: "BARCODE BARU",
         aoa: [HO_HEADER, ["", "MEJA", "", "", "", ""], ...HO_ROWS.slice(0, 1)],
       },
     ]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(1);
     expect(rows[0].barcode).toBe("0107974");
   });
 
-  it("file bukan template bukan HO → fallback template, tidak throw", () => {
+  it("file bukan template bukan HO → fallback template, tidak throw", async () => {
     const buffer = buildHoBuffer([
       {
         name: "LAIN",
@@ -304,7 +304,7 @@ describe("parseTemplateBuffer format HO (file barcode head office)", () => {
         ],
       },
     ]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(3);
     expect(rows[0].namaSku).toBe("");
     expect(rows[0].barcode).toBe("");
@@ -334,7 +334,7 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
     ["", "MEJA", "MEJA (MEJA KERJA OXIHOM)", "0111000", "UM", "BELUM MASUK"],
   ];
 
-  it("sheet tanpa kolom A (!ref mulai di B) tetap terpetakan benar", () => {
+  it("sheet tanpa kolom A (!ref mulai di B) tetap terpetakan benar", async () => {
     // File HO asli punya kolom A kosong semua sehingga !ref-nya B1:...;
     // SheetJS mengindeks baris relatif terhadap awal range, jadi tanpa
     // koreksi offset semua kolom HO bergeser satu ke kiri (nama barang
@@ -352,7 +352,7 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
     expect(String(ws["!ref"] ?? "")).toMatch(/^B1:/);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "BARCODE 2026");
-    const rows = parseTemplateBuffer(XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer);
+    const rows = await parseTemplateBuffer(XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       namaSku: "WIFI ROUTER (TPLINK)",
@@ -369,7 +369,7 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
     });
   });
 
-  it("prioritas sheet: BARCODE 2026 dipakai walau BARCODE BARU dan sheet lain ada", () => {
+  it("prioritas sheet: BARCODE 2026 dipakai walau BARCODE BARU dan sheet lain ada", async () => {
     const buffer = buildHoBuffer([
       { name: "02 JUN", aoa: [["junk"]] },
       {
@@ -381,15 +381,15 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
       },
       { name: "BARCODE 2026", aoa: [HEADER_2026, ...ROWS_2026] },
     ]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(8);
     expect(rows[0].barcode).toBe("0110888");
     expect(rows.map((r) => r.barcode)).not.toContain("0107974");
   });
 
-  it("E angka PO → 'PO <nomor>'; E teks apa adanya; nol depan barcode dipertahankan", () => {
+  it("E angka PO → 'PO <nomor>'; E teks apa adanya; nol depan barcode dipertahankan", async () => {
     const buffer = buildHoBuffer([{ name: "BARCODE 2026", aoa: [HEADER_2026, ...ROWS_2026] }]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows[0]).toMatchObject({
       namaSku: "WIFI ROUTER (TPLINK)",
       barcode: "0110888",
@@ -408,9 +408,9 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
     expect(rows[7]).toMatchObject({ barcode: "0111000", referensi: "UM" });
   });
 
-  it("RETUR dari E mengandung 'RETUR' dan dari kategori B mengandung 'REPAIR'", () => {
+  it("RETUR dari E mengandung 'RETUR' dan dari kategori B mengandung 'REPAIR'", async () => {
     const buffer = buildHoBuffer([{ name: "BARCODE 2026", aoa: [HEADER_2026, ...ROWS_2026] }]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows[2]).toMatchObject({
       barcode: "R000001",
       jenisStok: "RETUR",
@@ -423,9 +423,9 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
     });
   });
 
-  it("barcode angka Excel jadi string utuh; kode repair dipertahankan", () => {
+  it("barcode angka Excel jadi string utuh; kode repair dipertahankan", async () => {
     const buffer = buildHoBuffer([{ name: "BARCODE 2026", aoa: [HEADER_2026, ...ROWS_2026] }]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows[5].barcode).toBe("202610001023");
     expect(rows[5].tanggal).toBe("2026-04-10");
     expect(rows[2].barcode).toBe("R000001");
@@ -435,21 +435,21 @@ describe("parseTemplateBuffer format HO sheet BARCODE 2026", () => {
     const { todayLocalDate } = await import("./format.js");
     const today = todayLocalDate();
     const buffer = buildHoBuffer([{ name: "BARCODE 2026", aoa: [HEADER_2026, ...ROWS_2026] }]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows[4]).toMatchObject({ barcode: "0113081", tanggal: today, tanggalDefault: true });
     expect(rows[4].referensi).toBe("PO 3100011965");
     expect(rows[7]).toMatchObject({ barcode: "0111000", tanggal: today, tanggalDefault: true });
     expect(rows[0].tanggalDefault).toBeUndefined();
   });
 
-  it("header HO saja cukup: 2 baris data tetap dikenali walau di bawah batas sampel", () => {
+  it("header HO saja cukup: 2 baris data tetap dikenali walau di bawah batas sampel", async () => {
     const buffer = buildHoBuffer([
       {
         name: "DATA",
         aoa: [HEADER_2026, ROWS_2026[0], ROWS_2026[1]],
       },
     ]);
-    const rows = parseTemplateBuffer(buffer);
+    const rows = await parseTemplateBuffer(buffer);
     expect(rows).toHaveLength(2);
     expect(rows[0].barcode).toBe("0110888");
   });

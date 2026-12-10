@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
-import type { CameraDevice } from "html5-qrcode";
+import type { CameraDevice, Html5Qrcode } from "html5-qrcode";
 import { Camera, CameraOff, ScanLine } from "lucide-react";
 import { Button } from "./ui/button";
 import {
@@ -9,11 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
-
-const FORMATS = [
-  Html5QrcodeSupportedFormats.QR_CODE,
-  Html5QrcodeSupportedFormats.CODE_128,
-];
 
 interface BarcodeScannerProps {
   /** Modal terbuka atau tidak. */
@@ -43,6 +37,7 @@ export function BarcodeScanner({
   const [cameraId, setCameraId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [loadingLib, setLoadingLib] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const activeRef = useRef(false);
   const onScanRef = useRef(onScan);
@@ -60,14 +55,18 @@ export function BarcodeScanner({
     }
   }, []);
 
-  // Daftar kamera saat modal dibuka.
+  // Daftar kamera saat modal dibuka. Pustaka html5-qrcode dimuat dinamis
+  // di sini — chunk barcode hanya diunduh saat scanner dibuka, bukan saat
+  // aplikasi dibuka.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setError(null);
     setCameras([]);
     setCameraId("");
-    Html5Qrcode.getCameras()
+    setLoadingLib(true);
+    void import("html5-qrcode")
+      .then(({ Html5Qrcode }) => Html5Qrcode.getCameras())
       .then((list) => {
         if (cancelled) return;
         setCameras(list);
@@ -81,6 +80,9 @@ export function BarcodeScanner({
         setError(
           err instanceof Error ? err.message : "Tidak dapat mengakses daftar kamera."
         );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingLib(false);
       });
     return () => {
       cancelled = true;
@@ -98,8 +100,13 @@ export function BarcodeScanner({
         await stop();
         if (cancelled) return;
         if (!scannerRef.current) {
+          const { Html5Qrcode, Html5QrcodeSupportedFormats } =
+            await import("html5-qrcode");
           scannerRef.current = new Html5Qrcode("barcode-scanner-reader", {
-            formatsToSupport: FORMATS,
+            formatsToSupport: [
+              Html5QrcodeSupportedFormats.QR_CODE,
+              Html5QrcodeSupportedFormats.CODE_128,
+            ],
             verbose: false,
           });
         }
@@ -173,6 +180,11 @@ export function BarcodeScanner({
           className="overflow-hidden rounded-lg border border-ink-200 bg-ink-950"
           style={{ minHeight: open ? 280 : 0 }}
         />
+        {loadingLib && (
+          <p className="flex items-center gap-2 text-sm text-ink-500">
+            <ScanLine className="h-4 w-4 animate-pulse" /> Memuat pemindai…
+          </p>
+        )}
         {starting && (
           <p className="flex items-center gap-2 text-sm text-ink-500">
             <ScanLine className="h-4 w-4 animate-pulse" /> Menyalakan kamera…

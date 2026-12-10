@@ -1,4 +1,5 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "./xlsxLazy";
+import type { XlsxModule } from "./xlsxLazy";
 
 /**
  * Laporan Stok Pivot — modelnya file Laporan_Stok_Pivot_2026-11-01_sd_2026-11-11.xlsx
@@ -156,13 +157,14 @@ export function buildPivotSeries(
 /** Batas rentang pivot (hari) supaya file tidak melebar tanpa batas. */
 export const PIVOT_MAX_DAYS = 92;
 
-export function buildPivotWorkbook(opts: {
+export async function buildPivotWorkbook(opts: {
   rows: PivotRow[];
   dates: string[];
   whName: string;
   startDate: string;
   endDate: string;
-}): XLSX.WorkBook {
+}): Promise<ReturnType<XlsxModule["utils"]["book_new"]>> {
+  const XLSX = await loadXlsx();
   const { rows, dates, whName, startDate, endDate } = opts;
   const { baru, retur, unready } = splitPivotRows(rows);
   const wb = XLSX.utils.book_new();

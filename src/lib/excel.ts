@@ -1,12 +1,18 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "./xlsxLazy";
 
-/** Export object rows to a filterable, frozen-header Excel workbook. */
-export function exportToExcel(
+/**
+ * Export object rows to a filterable, frozen-header Excel workbook.
+ * Pustaka xlsx dimuat dinamis di sini — chunk Excel hanya diunduh saat
+ * pertama kali export dipanggil, bukan saat aplikasi dibuka.
+ */
+export async function exportToExcel(
   filename: string,
   rows: Record<string, string | number | null | undefined>[],
   sheetName = "Data"
-): void {
+): Promise<void> {
   if (rows.length === 0) return;
+
+  const XLSX = await loadXlsx();
 
   const headers = Object.keys(rows[0]);
   const worksheet = XLSX.utils.json_to_sheet(rows, { header: headers });

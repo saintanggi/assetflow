@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { Link } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "../lib/xlsxLazy";
 import { Download, Hourglass, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
@@ -484,6 +484,12 @@ export function PendingPartialPage() {
       toast.error("Tidak ada data sisa pending untuk diekspor.");
       return;
     }
+    // Pustaka Excel dimuat dinamis — chunk xlsx hanya diunduh saat export.
+    const XLSX = await loadXlsx().catch(() => {
+      toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.");
+      return null;
+    });
+    if (!XLSX) return;
     const headers = [
       "NO. PERMINTAAN",
       "NO. TIKET",

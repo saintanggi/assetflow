@@ -11,7 +11,7 @@
 | Blok | Dipakai di langkah | Ditempel di | Ukuran |
 |---|---|---|---|
 | **BLOK A** — tabel & fungsi database | Langkah 1 | Supabase → **SQL Editor** → New query → Run | 307 baris |
-| **BLOK B** — mesin sinkron (Edge Function) | Langkah 2 | Supabase → **Edge Functions** → Create function `sync-sheets` → Deploy | 1272 baris |
+| **BLOK B** — mesin sinkron (Edge Function) | Langkah 2 | Supabase → **Edge Functions** → Create function `sync-sheets` → Deploy | 1797 baris |
 | **BLOK C** — jadwal otomatis tiap 15 menit | Langkah 4 | Supabase → **SQL Editor** → New query → Run (ganti 2 tulisan dulu) | 46 baris |
 
 **Alur singkat:** A dulu → B → (buka aplikasi: Tes koneksi, Simpan, Pratinjau, Sinkron sekarang) → C → Merge PR #4 → cek di `CEK-SINKRON.md`.
@@ -359,6 +359,7 @@ REVOKE ALL ON FUNCTION public.sync_ship_request_items(uuid, uuid, jsonb, text, b
 //
 // Isi: helper unduh Google Sheet + parser dokumen pengiriman + handler HTTP.
 // =============================================================================
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 import * as XLSX from "npm:xlsx@0.18.5";
 
 // ============================== googleSheet.ts ==============================
@@ -423,6 +424,21 @@ export async function downloadWorkbook(spreadsheetId: string): Promise<XLSX.Work
 // 4. Deteksi duplikat: baris tanpa BARCODE (mis. baris resi) dulu tidak pernah
 //    dianggap duplikat sehingga upload ulang file yang sama menggandakan qty.
 // =============================================================================
+/**
+ * Potongan SheetJS yang dipakai parser ini. Modul xlsx dioper sebagai
+ * parameter oleh pemanggil (web: dimuat dinamis via loadXlsx();
+ * Edge Function Deno: ./xlsx.ts) supaya file ini tidak mengimpor xlsx
+ * secara statis — dan salinan Edge Function-nya tetap jalan tanpa
+ * dependensi baru.
+ */
+export interface XlsxLike {
+  SSF: {
+    parse_date_code(v: number): { y: number; m: number; d: number } | null;
+  };
+  utils: {
+    sheet_to_json<T>(ws: unknown, opts: { header: 1; defval: string }): T[];
+  };
+}
 
 export const SHIPPING_HEADERS = [
   "In Progress Date",
@@ -506,6 +522,16 @@ export const toText = (v: unknown): string => {
   return String(v).trim();
 };
 
+/**
+ * Normalisasi nama barang untuk pencocokan toleran — aturan yang sama dengan
+ * pencarian di aplikasi: huruf besar/kecil, spasi, underscore, dan strip
+ * dianggap sama. "MONITOR_PC_LG 19M38A" == "Monitor PC LG 19M38A".
+ * Dipakai saat mencocokkan NAMA BARANG file upload dengan master barang.
+ */
+export function normalizeItemName(name: string): string {
+  return name.toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
 /** Kode/nomor (resi, barcode, kode gerai) — angka besar tidak boleh jadi notasi ilmiah. */
 export const toCode = (v: unknown): string => {
   if (v === null || v === undefined || v === "") return "";
@@ -561,17 +587,28 @@ export function parseDateText(s: string): string | null {
  * WIB (UTC+7) tanggal 14-10 lokal jadi 13-10 UTC sehingga request_date bergeser.
  */
 /** Sama seperti parseSheetDate, tetapi null bila sel tanggalnya kosong/tidak valid. */
-export function parseSheetDateOrNull(v: unknown): string | null {
-  if (v instanceof Date && !isNaN(v.getTime())) return isoOf(v.getFullYear(), v.getMonth() + 1, v.getDate());
+export function parseSheetDateOrNull(v: unknown, xlsx: XlsxLike): string | null {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    // BUG 6 Nov 2026: SheetJS (cellDates) mengubah serial tanggal tengah malam
+    // menjadi Date beberapa detik SEBELUM tengah malam lokal — 23:59:56 hari
+    // sebelumnya — karena acuan konversinya memakai offset zona waktu
+    // historis 1899 (untuk WIB +06:42:04, bukan +07:00; selisih 4 detiknya
+    // lolos karena getTimezoneOffset() dibulatkan ke menit). Tanpa koreksi,
+    // tanggal pengiriman tercatat mundur 1 hari (file 6 Nov -> 5 Nov).
+    // Sel tanggal pengiriman tidak punya jam, jadi geser +10 menit dulu:
+    // 23:59:56 jadi 00:09:56 di hari yang benar, tanggal siang tidak berubah.
+    const d = new Date(v.getTime() + 10 * 60 * 1000);
+    return isoOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
   if (typeof v === "number" && v > 20000 && v < 80000) {
-    const d = XLSX.SSF.parse_date_code(v);
+    const d = xlsx.SSF.parse_date_code(v);
     if (d) return isoOf(d.y, d.m, d.d);
   }
   return parseDateText(toText(v));
 }
 
-export function parseSheetDate(v: unknown, fallback: string = todayIso()): string {
-  return parseSheetDateOrNull(v) ?? fallback;
+export function parseSheetDate(v: unknown, fallback: string = todayIso(), xlsx: XlsxLike): string {
+  return parseSheetDateOrNull(v, xlsx) ?? fallback;
 }
 
 /** Angka dari sel: 23 / "23" / "23 unit" / "1.234" (ribuan) / "23,5". */
@@ -637,7 +674,7 @@ export interface WorkbookParse {
 export function parseWorkbook(wb: {
   SheetNames: string[];
   Sheets: Record<string, unknown>;
-}): WorkbookParse {
+}, xlsx: XlsxLike): WorkbookParse {
   const sheets: SheetCandidate[] = [];
   const skipped: { name: string; reason: string }[] = [];
   for (const name of wb.SheetNames) {
@@ -648,7 +685,7 @@ export function parseWorkbook(wb: {
     }
     let aoa: unknown[][];
     try {
-      aoa = XLSX.utils.sheet_to_json<unknown[]>(ws as XLSX.WorkSheet, { header: 1, defval: "" });
+      aoa = xlsx.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: "" });
     } catch {
       skipped.push({ name, reason: "gagal dibaca" });
       continue;
@@ -657,7 +694,7 @@ export function parseWorkbook(wb: {
       skipped.push({ name, reason: "bukan tabel pengiriman" });
       continue;
     }
-    const rows = parseShippingSheet(aoa).rows;
+    const rows = parseShippingSheet(aoa, xlsx).rows;
     if (rows.length === 0) {
       skipped.push({ name, reason: "tidak ada baris data" });
       continue;
@@ -667,7 +704,7 @@ export function parseWorkbook(wb: {
   return { sheets, skipped };
 }
 
-export function parseShippingSheet(aoa: unknown[][]): ParsedSheet {
+export function parseShippingSheet(aoa: unknown[][], xlsx: XlsxLike): ParsedSheet {
   const headerIndex = findHeaderRow(aoa);
   const headers = (aoa[headerIndex] ?? []).map((c) => toText(c).toUpperCase());
   const col = (...names: string[]): number => {
@@ -677,7 +714,10 @@ export function parseShippingSheet(aoa: unknown[][]): ParsedSheet {
     }
     return -1;
   };
-  const cDate = col("IN PROGRESS DATE", "TANGGAL");
+  const cDate =
+    col("IN PROGRESS DATE", "IN PROGRESS", "IN PROGRES", "TANGGAL", "TANGGAL KIRIM", "TANGGAL PENGIRIMAN") >= 0
+      ? col("IN PROGRESS DATE", "IN PROGRESS", "IN PROGRES", "TANGGAL", "TANGGAL KIRIM", "TANGGAL PENGIRIMAN")
+      : headers.findIndex((h) => h.startsWith("IN PROGRES"));
   const cTicket = col("NO TICKET");
   const cBranch = col("CABANG/GERAI", "GERAI");
   const cBranchCode = col("KODE GERAI");
@@ -704,7 +744,7 @@ export function parseShippingSheet(aoa: unknown[][]): ParsedSheet {
     if (!itemName || itemName.toUpperCase() === "NAMA BARANG") continue;
     const barcode = toCode(cell(r, cBarcode));
     const qtyParsed = parseQtyCell(cell(r, cQty), Boolean(barcode));
-    const tanggal = cDate >= 0 ? parseSheetDateOrNull(cell(r, cDate)) : null;
+    const tanggal = cDate >= 0 ? parseSheetDateOrNull(cell(r, cDate), xlsx) : null;
     rows.push({
       rowNo: i + 1,
       date: tanggal ?? todayIso(),
@@ -745,6 +785,40 @@ export function groupKeyOf(row: ParsedShippingRow): string {
   return row.ticket
     ? `${row.date}|${row.branch}|${row.ticket}`
     : `${row.date}|${row.branch}|ITEM:${row.itemName.toUpperCase()}`;
+}
+
+export interface ExistingRequestRef {
+  id: string;
+  ticket_no: string;
+  branch_name: string;
+  request_date: string;
+  created_at: string;
+}
+
+/**
+ * Pilih permintaan yang akan digabung saat upload: nomor tiket + gerai harus
+ * sama (kapital/spasi tidak peduli). Bila tiket itu sudah ada beberapa kali
+ * (hasil upload lama yang terpecah), yang terbaru — dibuat paling akhir —
+ * yang dipakai, supaya barang baru menempel ke catatan tiket yang paling segar.
+ */
+export function pickMergeTarget(
+  existing: ExistingRequestRef[],
+  ticket: string,
+  branch: string,
+): ExistingRequestRef | null {
+  const t = ticket.trim().toUpperCase();
+  const b = branch.trim().toUpperCase();
+  if (!t) return null;
+  const matches = existing.filter(
+    (r) =>
+      r.ticket_no.trim().toUpperCase() === t &&
+      r.branch_name.trim().toUpperCase() === b,
+  );
+  if (matches.length === 0) return null;
+  matches.sort((a, b2) =>
+    a.created_at < b2.created_at ? 1 : a.created_at > b2.created_at ? -1 : 0,
+  );
+  return matches[0];
 }
 
 /**
@@ -810,10 +884,54 @@ export function allocateBlockUnits(
   return alloc;
 }
 
+/**
+ * Propagasi STATUS ASSET yang di-merge di sheet.
+ *
+ * Seperti kolom QTY, kolom STATUS ASSET umumnya ditulis sekali (sel merge) untuk
+ * satu blok barang berurutan — baris-baris lanjutannya terbaca kosong ("").
+ * Tanpa propagasi, baris lanjutan digolongkan `kondisiOf("")` = STOK-BARU
+ * sehingga stok terpotong dari lokasi yang salah.
+ *
+ * Aturan: dalam satu blok berurutan (nama barang sama & tanpa angka QTY baru,
+ * persis definisi blok di `allocateBlockUnits`), bila hanya ada SATU nilai
+ * STATUS ASSET tak-kosong yang berbeda, baris kosong mewarisi nilai itu.
+ * Blok yang memang berisi beberapa status eksplisit tidak diubah.
+ */
+export function propagateBlockStatusAset(rows: ParsedShippingRow[]): void {
+  const sameItem = (a: ParsedShippingRow, b: ParsedShippingRow) =>
+    a.itemName.trim().toUpperCase() === b.itemName.trim().toUpperCase();
+
+  let start = 0;
+  const flush = (end: number) => {
+    const vals = new Set<string>();
+    for (let i = start; i < end; i++) {
+      const s = rows[i].statusAset;
+      if (s !== "") vals.add(s);
+    }
+    if (vals.size === 1) {
+      const v = [...vals][0];
+      for (let i = start; i < end; i++) {
+        if (rows[i].statusAset === "") rows[i].statusAset = v;
+      }
+    }
+    start = end;
+  };
+
+  for (let i = 1; i <= rows.length; i++) {
+    const cur = rows[i];
+    const continues =
+      cur !== undefined && !cur.qtyExplicit && sameItem(rows[i - 1], cur);
+    if (!continues) flush(i);
+  }
+}
+
 export function aggregateGroup(
   rows: ParsedShippingRow[],
   itemKeyOf: (row: ParsedShippingRow) => string,
 ): AggLine[] {
+  // STATUS ASSET yang di-merge per blok: baris lanjutan yang kosong mewarisi
+  // nilai bloknya supaya tidak salah digolongkan sebagai STOK-BARU.
+  propagateBlockStatusAset(rows);
   const alloc = allocateBlockUnits(rows);
 
   // Kumpulkan per barang + kondisi aset + status terkirim.
@@ -871,19 +989,50 @@ export function aggregateAll(
 
 export interface StoredItemRow {
   ticket_no: string;
+  /**
+   * Tanggal permintaan tersimpan. HANYA info — TIDAK dipakai sidik jari
+   * duplikat (T-2): request_date bisa berubah saat merge upload berikutnya,
+   * sehingga kunci yang memakai tanggal menjadi buta terhadap baris lama.
+   */
   request_date: string;
   item_id: string;
   barcode: string | null;
   resi: string | null;
   qty_requested: number | string;
+  /**
+   * Status baris tersimpan. Opsional: pemanggil lama (mis. Edge Function
+   * sync-sheets) tidak mengisinya — baris tanpa status dianggap SUDAH
+   * terkirim (perilaku lama, aman).
+   */
+  item_status?: string | null;
+}
+
+/** Status yang berarti baris masih menunggu kirim (belum terkirim). */
+export const PENDING_STATUSES = ["pending_sebagian", "menunggu_stok"] as const;
+
+export function isPendingStatus(status: string | null | undefined): boolean {
+  return status != null && (PENDING_STATUSES as readonly string[]).includes(status);
 }
 
 export interface DupIndex {
+  /** Sidik jari baris yang sudah terkirim. */
   counts: Map<string, number>;
+  /** Sidik jari baris yang masih pending (belum terkirim). */
+  pendingCounts: Map<string, number>;
 }
 
-const dupKey = (ticket: string, date: string, itemKey: string, tag: string): string =>
-  `${ticket.toUpperCase()}|${date}|${itemKey}|${tag}`;
+/**
+ * Sidik jari baris — SENGAJA tanpa tanggal (T-2, audit 10 Des 2026).
+ *
+ * Alasan: request_date permintaan lama DIUBAH ke tanggal file terbaru saat
+ * merge (RequestUploadPage). Bila kunci memakai tanggal, urutan
+ * "upload 5 Des → merge 7 Des → upload ulang file 5 Des" tidak menemukan
+ * baris lama (tersimpan 7 Des, dicari 5 Des) → impor ganda, stok terpotong
+ * 2x. Tiket + barang + barcode/resi sudah cukup spesifik: satu nomor tiket
+ * = satu pengiriman, dan barcode/resi unik per unit.
+ */
+const dupKey = (ticket: string, itemKey: string, tag: string): string =>
+  `${ticket.toUpperCase()}|${itemKey}|${tag}`;
 
 const ANON = "ANON";
 
@@ -895,19 +1044,25 @@ const ANON = "ANON";
  */
 export function buildDupIndex(stored: StoredItemRow[]): DupIndex {
   const counts = new Map<string, number>();
-  const add = (key: string, amount: number) => counts.set(key, (counts.get(key) ?? 0) + amount);
+  const pendingCounts = new Map<string, number>();
+  const add = (map: Map<string, number>, key: string, amount: number) =>
+    map.set(key, (map.get(key) ?? 0) + amount);
   for (const s of stored) {
+    // Baris pending dipisah: baris TERKIRIM yang melunasi pending BUKAN
+    // duplikat (lihat filterDuplicateRows), sementara upload ulang file
+    // PENDING yang sama tetap terbuang.
+    const map = isPendingStatus(s.item_status) ? pendingCounts : counts;
     const barcodes = splitText(s.barcode);
     const resis = splitText(s.resi);
     if (barcodes.length === 0 && resis.length === 0) {
       const qty = parseNumberLike(s.qty_requested) ?? 1;
-      add(dupKey(s.ticket_no, s.request_date, s.item_id, ANON), qty > 0 ? qty : 1);
+      add(map, dupKey(s.ticket_no, s.item_id, ANON), qty > 0 ? qty : 1);
       continue;
     }
-    for (const b of barcodes) add(dupKey(s.ticket_no, s.request_date, s.item_id, `BC:${b}`), 1);
-    for (const r of resis) add(dupKey(s.ticket_no, s.request_date, s.item_id, `RS:${r}`), 1);
+    for (const b of barcodes) add(map, dupKey(s.ticket_no, s.item_id, `BC:${b}`), 1);
+    for (const r of resis) add(map, dupKey(s.ticket_no, s.item_id, `RS:${r}`), 1);
   }
-  return { counts };
+  return { counts, pendingCounts };
 }
 
 export interface DupFilterResult {
@@ -915,19 +1070,40 @@ export interface DupFilterResult {
   skipped: ParsedShippingRow[];
 }
 
-/** Buang baris yang identitasnya (tiket + barang + barcode/resi) sudah ada di sistem. */
+/** Buang baris yang identitasnya (tiket + barang + barcode/resi) sudah ada di sistem.
+ *
+ * Aturan per status (pelunasan pending, Nov 2026):
+ * - Baris TERKIRIM hanya duplikat bila cocok dengan baris yang SUDAH terkirim.
+ *   Cocok dengan baris PENDING berarti barang itu akhirnya dikirim — baris
+ *   dipertahankan supaya import melunasi pending-nya (bukan dilewati).
+ * - Baris PENDING duplikat bila cocok dengan baris terkirim ATAU pending
+ *   (upload ulang file PENDING yang sama tetap terbuang).
+ */
 export function filterDuplicateRows(
   rows: ParsedShippingRow[],
   itemKeyOf: (row: ParsedShippingRow) => string,
   index: DupIndex,
 ): DupFilterResult {
-  const used = new Map<string, number>();
-  const take = (key: string, amount: number): boolean => {
-    const have = index.counts.get(key) ?? 0;
+  // Pemakaian slot dibedakan per status supaya baris TERKIRIM yang melunasi
+  // pending tidak tertelan sebagai duplikat.
+  const usedShipped = new Map<string, number>();
+  const usedPending = new Map<string, number>();
+  const takeFrom = (
+    map: Map<string, number>,
+    used: Map<string, number>,
+    key: string,
+    amount: number,
+  ): boolean => {
+    const have = map.get(key) ?? 0;
     const taken = used.get(key) ?? 0;
     if (have - taken < amount) return false;
     used.set(key, taken + amount);
     return true;
+  };
+  const isDuplicate = (key: string, amount: number, newIsPending: boolean): boolean => {
+    if (takeFrom(index.counts, usedShipped, key, amount)) return true;
+    if (!newIsPending) return false;
+    return takeFrom(index.pendingCounts, usedPending, key, amount);
   };
   const kept: ParsedShippingRow[] = [];
   const skipped: ParsedShippingRow[] = [];
@@ -937,18 +1113,19 @@ export function filterDuplicateRows(
       kept.push(r);
       continue;
     }
+    const newIsPending = r.terkirim === "PENDING";
     const barcodes = splitText(r.barcode);
     const resis = splitText(r.resi);
     let duplicate = false;
     if (barcodes.length === 0 && resis.length === 0) {
-      duplicate = take(dupKey(r.ticket, r.date, itemKey, ANON), r.qty > 0 ? r.qty : 1);
+      duplicate = isDuplicate(dupKey(r.ticket, itemKey, ANON), r.qty > 0 ? r.qty : 1, newIsPending);
     } else {
       for (const b of barcodes) {
-        if (take(dupKey(r.ticket, r.date, itemKey, `BC:${b}`), 1)) { duplicate = true; break; }
+        if (isDuplicate(dupKey(r.ticket, itemKey, `BC:${b}`), 1, newIsPending)) { duplicate = true; break; }
       }
       if (!duplicate) {
         for (const s of resis) {
-          if (take(dupKey(r.ticket, r.date, itemKey, `RS:${s}`), 1)) { duplicate = true; break; }
+          if (isDuplicate(dupKey(r.ticket, itemKey, `RS:${s}`), 1, newIsPending)) { duplicate = true; break; }
         }
       }
     }
@@ -957,7 +1134,194 @@ export function filterDuplicateRows(
   return { kept, skipped };
 }
 
-/** Baris dengan tiket + barang + barcode/resi sama di dalam satu file (indikasi dobel isi). */
+// ---------------------------------------------------------------- rollback impor (T-1)
+
+/**
+ * Keputusan rollback bila satu grup tiket gagal di tengah impor dokumen.
+ *
+ * Aturan (T-1, audit 10 Des 2026): rollback HANYA boleh menghapus baris yang
+ * BELUM dikirim. Baris yang sudah terkirim (transaksi OUT-nya sudah tercatat
+ * dan stok sudah terpotong) TIDAK PERNAH dihapus — kalau dihapus, stok
+ * berkurang tanpa baris permintaan yang menjelaskannya dan rekonsiliasi
+ * Stok Awal + IN − OUT jadi tidak tertelusur.
+ *
+ * Dipakai halaman Upload Dokumen di catch per grup. Sejak RPC
+ * ship_upload_groups (migrasi 20261210000004) bersifat atomik, satu grup
+ * gagal berarti TIDAK ADA grup yang terkirim di pemanggilan itu
+ * (shippedGroups = 0); tapi helper ini tetap jadi pengaman lapis kedua untuk
+ * jalur tanpa potong stok dan untuk kegagalan SETELAH kirim berhasil
+ * (mis. update status header gagal).
+ */
+export interface UploadRollbackInput {
+  /** Grup ini gabung ke tiket lama (true) atau permintaan baru (false). */
+  merged: boolean;
+  /** Id permintaan grup ini (baru maupun gabungan). */
+  requestId: string | null;
+  /** Id baris request_items yang baru dimasukkan grup ini. */
+  insertedItemIds: string[];
+  /** Id baris (baru maupun pending lama) yang sudah terkirim di grup ini. */
+  shippedItemIds: string[];
+  /** Jumlah grup kirim yang sudah berhasil sebelum gagal. */
+  shippedGroups: number;
+}
+
+export interface UploadRollbackDecision {
+  /** Hapus header permintaan baru? Hanya bila TIDAK ADA yang terkirim. */
+  deleteRequest: boolean;
+  /** Id baris yang boleh dihapus: hanya yang belum terkirim. */
+  deleteItemIds: string[];
+  /** Catatan untuk hasil impor bila ada yang sudah terkirim (null bila tidak ada). */
+  shippedNote: string | null;
+}
+
+export function decideUploadRollback(input: UploadRollbackInput): UploadRollbackDecision {
+  const shipped = new Set(input.shippedItemIds);
+  const anyShipped = input.shippedGroups > 0 || shipped.size > 0;
+  if (anyShipped) {
+    // Ada yang sudah terkirim: JANGAN hapus apa pun. Baris + permintaan
+    // dipertahankan supaya transaksi OUT tetap tertelusur; operator
+    // memeriksa tiket ini secara manual (pesan ada di shippedNote).
+    return {
+      deleteRequest: false,
+      deleteItemIds: [],
+      shippedNote:
+        `${input.shippedGroups > 0 ? `${input.shippedGroups} grup sudah terkirim` : "sebagian baris sudah terkirim"}` +
+        ` sebelum gagal — baris dipertahankan agar stok tetap tertelusur, cek tiket ini secara manual.`,
+    };
+  }
+  if (!input.merged && input.requestId) {
+    // Permintaan baru, belum ada yang terkirim: hapus header-nya saja
+    // (baris ikut terhapus via cascade) seperti perilaku lama.
+    return { deleteRequest: true, deleteItemIds: [], shippedNote: null };
+  }
+  if (input.merged && input.insertedItemIds.length > 0) {
+    // Gabung ke tiket lama, belum ada yang terkirim: hanya baris baru
+    // yang dihapus — permintaan lama beserta isinya tidak boleh hilang.
+    return { deleteRequest: false, deleteItemIds: [...input.insertedItemIds], shippedNote: null };
+  }
+  return { deleteRequest: false, deleteItemIds: [], shippedNote: null };
+}
+
+// ---------------------------------------------------------------- pelunasan pending
+
+/**
+ * Baris request_items yang masih menunggu kirim (Sisa Belum Terkirim).
+ * Dipakai untuk pelunasan otomatis: bila file upload berisi tiket + barang
+ * yang sama dengan status TERKIRIM, baris pending ini dilunasi (bukan dibuat
+ * baris baru), supaya tidak ada yang kelewat di Sisa Belum Terkirim.
+ */
+export interface PendingItem {
+  id: string;
+  request_id: string;
+  request_date: string;
+  ticket_no: string;
+  branch_name: string;
+  item_id: string;
+  status_aset: string | null;
+  qty_requested: number | string;
+  qty_approved: number | string | null;
+  qty_shipped: number | string;
+  item_status: string;
+  barcode: string | null;
+  resi: string | null;
+  created_at: string;
+}
+
+/**
+ * Sisa yang masih pending pada satu baris — rumus yang sama dengan halaman
+ * Sisa Belum Terkirim: dasar = qty_approved (atau qty_requested bila approved
+ * NULL / untuk menunggu_stok), dikurangi qty_shipped.
+ */
+export function pendingSisaOf(p: PendingItem): number {
+  const shipped = Number(p.qty_shipped ?? 0) || 0;
+  const dasar =
+    p.item_status === "menunggu_stok"
+      ? Number(p.qty_requested ?? 0) || 0
+      : p.qty_approved != null
+        ? Number(p.qty_approved) || 0
+        : Number(p.qty_requested ?? 0) || 0;
+  return Math.max(0, round3(dasar - shipped));
+}
+
+export interface PendingFulfillment {
+  /** Id baris pending yang dilunasi. */
+  pendingId: string;
+  /** Id permintaan pemilik baris pending (bisa beda dari permintaan gabungan). */
+  pendingRequestId: string;
+  /** Qty dari line yang dipakai melunasi baris ini. */
+  fulfillQty: number;
+  /** Sisa pending baris ini sesudah dilunasi (0 = lunas penuh). */
+  pendingSisaAfter: number;
+  /** Baris ini butuh disetujui dulu (menunggu_stok atau approved NULL). */
+  needsApprove: boolean;
+}
+
+export interface LineFulfillmentPlan {
+  /** Pelunasan per baris pending (urut FIFO — pending tertua dulu). */
+  used: PendingFulfillment[];
+  /** Qty line yang tersisa dan tetap jadi baris terkirim baru. */
+  excessQty: number;
+  /** Total sisa pending (barang + kondisi ini, tiket ini) sesudah line ini. */
+  pendingRemainingAfter: number;
+}
+
+/**
+ * Cocokkan satu AggLine TERKIRIM dengan baris-baris pending pada tiket yang sama.
+ *
+ * Cocok bila item sama + kondisi aset sama (STATUS ASSET file vs status_aset
+ * baris pending, dinormalisasi dengan aturan yang sama). Pending tertua
+ * dilunasi dulu (FIFO). Baris PENDING (isPending) tidak pernah dilunasi —
+ * hanya baris TERKIRIM yang melunasi.
+ */
+export function matchPendingForLine(
+  line: AggLine,
+  pending: PendingItem[],
+): LineFulfillmentPlan {
+  const same = pending.filter(
+    (p) => p.item_id === line.itemKey && kondisiOf(p.status_aset) === line.kodeKondisi,
+  );
+  const totalSisa = round3(same.reduce((s, p) => s + pendingSisaOf(p), 0));
+  if (line.isPending || line.qty <= 0 || totalSisa <= 0) {
+    return { used: [], excessQty: round3(line.qty), pendingRemainingAfter: totalSisa };
+  }
+  const candidates = same
+    .map((p) => ({ p, sisa: pendingSisaOf(p) }))
+    .filter((x) => x.sisa > 0)
+    .sort((a, b) => (a.p.created_at < b.p.created_at ? -1 : a.p.created_at > b.p.created_at ? 1 : 0));
+  let remaining = round3(line.qty);
+  const used: PendingFulfillment[] = [];
+  for (const { p, sisa } of candidates) {
+    if (remaining <= 0) break;
+    const fulfillQty = round3(Math.min(remaining, sisa));
+    if (fulfillQty <= 0) continue;
+    used.push({
+      pendingId: p.id,
+      pendingRequestId: p.request_id,
+      fulfillQty,
+      pendingSisaAfter: round3(sisa - fulfillQty),
+      needsApprove: p.item_status === "menunggu_stok" || p.qty_approved == null,
+    });
+    remaining = round3(remaining - fulfillQty);
+  }
+  const fulfilled = round3(line.qty - remaining);
+  return { used, excessQty: remaining, pendingRemainingAfter: round3(totalSisa - fulfilled) };
+}
+
+/** Satu baris rencana pelunasan untuk pratinjau (per tiket + barang + kondisi). */
+export interface FulfillmentPlan {
+  ticket: string;
+  branch: string;
+  itemName: string;
+  kodeKondisi: KodeKondisi;
+  fulfillQty: number;
+  excessQty: number;
+  pendingSisaAfter: number;
+  needsApprove: boolean;
+}
+
+/** Baris dengan tiket + barang + barcode/resi sama di dalam satu file (indikasi dobel isi).
+ * Kunci SENGAJA tanpa tanggal (alasan yang sama seperti dupKey, T-2): barcode/resi
+ * yang sama dua kali dalam satu file adalah dobel apa pun tanggal barisnya. */
 export function findDuplicateRowsInFile(
   rows: ParsedShippingRow[],
   itemKeyOf: (row: ParsedShippingRow) => string,
@@ -968,7 +1332,7 @@ export function findDuplicateRowsInFile(
     const itemKey = itemKeyOf(r);
     const id = r.barcode || r.resi;
     if (!r.ticket || !itemKey || !id) continue;
-    const key = `${r.ticket.toUpperCase()}|${r.date}|${itemKey}|${id}`;
+    const key = `${r.ticket.toUpperCase()}|${itemKey}|${id}`;
     if (seen.has(key)) dups.push(r);
     else seen.add(key);
   }
@@ -1064,13 +1428,17 @@ export function pickNewestSheet<T extends { name: string; rows: unknown[] }>(
 //   { action: "test"    }              -> cek file & sebutkan sheet terbaru
 //   { action: "preview" }              -> ringkasan yang AKAN diimpor (tanpa tulis)
 //   { action: "run"     }              -> import + potong stok + catat log
+//   { action: "rows", dates: [...] }   -> baris-baris Google Sheet (baca saja,
+//                                          tanpa tulis) untuk dibandingkan dengan
+//                                          file upload di halaman Upload Dokumen
 // Parameter opsional: source_id, spreadsheet_id, sheet_mode, sheet_name,
 //                     deduct_stock, allow_negative, auto_create_items
 // =============================================================================
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
+
+const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
 
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -1108,47 +1476,89 @@ function pesanError(e: unknown): string {
     .slice(0, 500);
 }
 
-/** Kumpulkan sidik jari baris yang sudah pernah diimpor (untuk idempotensi). */
+/** Kumpulkan sidik jari baris yang sudah pernah diimpor (untuk idempotensi).
+ *  Di-chunk supaya tidak terpotong batas 1.000 baris PostgREST maupun batas 200 tiket,
+ *  dan ikut memuat baris tanpa nomor tiket (ticket_no IS NULL).
+ *
+ *  SENGAJA tanpa filter tanggal untuk permintaan bertiket (T-2): request_date
+ *  permintaan lama berubah saat merge, jadi filter tanggal membuat baris lama
+ *  tidak ketemu dan upload ulang lolos sebagai baris baru. Cabang tanpa tiket
+ *  tetap memakai tanggal — tanpa tiket, tanggal satu-satunya penanda grup. */
 async function loadStoredFingerprints(
   db: SupabaseClient,
   rows: ParsedShippingRow[],
 ): Promise<DupIndex> {
   const tickets = [...new Set(rows.map((r) => r.ticket).filter(Boolean))];
-  const dates = [...new Set(rows.map((r) => r.date))];
-  if (tickets.length === 0 || dates.length === 0) return buildDupIndex([]);
-  const stored: StoredItemRow[] = [];
-  const { data: reqs, error } = await db
-    .from("requests")
-    .select("id, ticket_no, request_date")
-    .in("ticket_no", tickets.slice(0, 200))
-    .in("request_date", dates.slice(0, 60))
-    .limit(5000);
-  if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
-  const reqById = new Map(
-    ((reqs ?? []) as { id: string; ticket_no: string; request_date: string }[]).map((r) => [r.id, r]),
-  );
+  const hasBlankTicket = rows.some((r) => !r.ticket);
+  const dates = [...new Set(rows.map((r) => r.date).filter(Boolean))];
+  if ((tickets.length === 0 && !hasBlankTicket) || dates.length === 0) return buildDupIndex([]);
+
+  const reqById = new Map<string, { id: string; ticket_no: string | null; request_date: string }>();
+
+  // 1) Permintaan bertiket (chunk tiket 150, paginasi 1000) — tanpa filter
+  // tanggal (T-2): sidik jari duplikat tidak memakai tanggal.
+  for (let t = 0; t < tickets.length; t += 150) {
+    const ticketChunk = tickets.slice(t, t + 150);
+    for (let from = 0; ; from += 1000) {
+      const { data: reqs, error } = await db
+        .from("requests")
+        .select("id, ticket_no, request_date")
+        .in("ticket_no", ticketChunk)
+        .range(from, from + 999);
+      if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
+      const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
+      for (const r of list) reqById.set(r.id, r);
+      if (list.length < 1000) break;
+    }
+  }
+  // 2) Permintaan tanpa tiket (ticket_no IS NULL) pada tanggal yang sama.
+  if (hasBlankTicket) {
+    for (let d = 0; d < dates.length; d += 50) {
+      const dateChunk = dates.slice(d, d + 50);
+      for (let from = 0; ; from += 1000) {
+        const { data: reqs, error } = await db
+          .from("requests")
+          .select("id, ticket_no, request_date")
+          .is("ticket_no", null)
+          .in("request_date", dateChunk)
+          .range(from, from + 999);
+        if (error) throw new Error(`Gagal membaca permintaan tanpa tiket: ${error.message}`);
+        const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
+        for (const r of list) reqById.set(r.id, r);
+        if (list.length < 1000) break;
+      }
+    }
+  }
+
   if (reqById.size === 0) return buildDupIndex([]);
-  for (let i = 0; i < reqById.size; i += 100) {
-    const ids = [...reqById.keys()].slice(i, i + 100);
-    const { data: items, error: itErr } = await db
-      .from("request_items")
-      .select("request_id, item_id, barcode, resi, qty_requested")
-      .in("request_id", ids)
-      .limit(5000);
-    if (itErr) throw new Error(`Gagal membaca item lama: ${itErr.message}`);
-    for (const it of (items ?? []) as {
-      request_id: string; item_id: string; barcode: string | null; resi: string | null; qty_requested: number | string;
-    }[]) {
-      const req = reqById.get(it.request_id);
-      if (!req) continue;
-      stored.push({
-        ticket_no: req.ticket_no,
-        request_date: req.request_date,
-        item_id: it.item_id,
-        barcode: it.barcode,
-        resi: it.resi,
-        qty_requested: it.qty_requested,
-      });
+
+  const stored: StoredItemRow[] = [];
+  const allIds = [...reqById.keys()];
+  for (let i = 0; i < allIds.length; i += 100) {
+    const ids = allIds.slice(i, i + 100);
+    for (let from = 0; ; from += 1000) {
+      const { data: items, error: itErr } = await db
+        .from("request_items")
+        .select("request_id, item_id, barcode, resi, qty_requested")
+        .in("request_id", ids)
+        .range(from, from + 999);
+      if (itErr) throw new Error(`Gagal membaca item lama: ${itErr.message}`);
+      const list = (items ?? []) as {
+        request_id: string; item_id: string; barcode: string | null; resi: string | null; qty_requested: number | string;
+      }[];
+      for (const it of list) {
+        const req = reqById.get(it.request_id);
+        if (!req) continue;
+        stored.push({
+          ticket_no: req.ticket_no,
+          request_date: req.request_date,
+          item_id: it.item_id,
+          barcode: it.barcode,
+          resi: it.resi,
+          qty_requested: it.qty_requested,
+        });
+      }
+      if (list.length < 1000) break;
     }
   }
   return buildDupIndex(stored);
@@ -1179,8 +1589,25 @@ async function syncSource(
   cfg: SourceConfig,
   opts: { dryRun: boolean; actorId: string | null; triggeredBy: "cron" | "manual" },
 ): Promise<ImportResult> {
+  // Kunci sinkronisasi berbasis PostgreSQL advisory lock agar klik ganda /
+  // overlap cron + manual tidak pernah memproses spreadsheet yang sama bersamaan.
+  const lockKey = `sheet-sync:${cfg.id ?? cfg.spreadsheet_id}`;
+  let lockAcquired = false;
+  if (!opts.dryRun) {
+    const { data: locked, error: lockErr } = await db.rpc("try_lock_sheet_sync", {
+      p_lock_key: lockKey,
+    });
+    if (!lockErr) {
+      if (locked === false) {
+        throw new Error("Sinkronisasi untuk sumber ini sedang berjalan. Tunggu beberapa detik lalu coba lagi.");
+      }
+      lockAcquired = locked === true;
+    }
+  }
+
+  try {
   const wb = await downloadWorkbook(cfg.spreadsheet_id);
-  const parsed = parseWorkbook(wb);
+  const parsed = parseWorkbook(wb, XLSX);
   if (parsed.sheets.length === 0) {
     throw new Error("Tidak ada sheet berisi tabel pengiriman (kolom NAMA BARANG) di file itu.");
   }
@@ -1200,16 +1627,18 @@ async function syncSource(
   // berulang di hari berbeda tidak menganggapnya data baru (stok terpotong dua kali).
   const semuaBaris = applySheetDate(dipakai.rows, dipakai.name);
 
-  // Cocokkan nama barang dengan master.
-  const { data: items, error: itemsErr } = await db
-    .from("inventory_items")
-    .select("id, name")
-    .eq("is_active", true)
-    .limit(5000);
-  if (itemsErr) throw new Error(`Gagal membaca master barang: ${itemsErr.message}`);
+  // Cocokkan nama barang dengan master (paginasi agar aman di atas 1.000 SKU).
   const byName = new Map<string, string>();
-  for (const it of (items ?? []) as { id: string; name: string }[]) {
-    byName.set(it.name.trim().toUpperCase(), it.id);
+  for (let from = 0; ; from += 1000) {
+    const { data: items, error: itemsErr } = await db
+      .from("inventory_items")
+      .select("id, name")
+      .eq("is_active", true)
+      .range(from, from + 999);
+    if (itemsErr) throw new Error(`Gagal membaca master barang: ${itemsErr.message}`);
+    const list = (items ?? []) as { id: string; name: string }[];
+    for (const it of list) byName.set(it.name.trim().toUpperCase(), it.id);
+    if (list.length < 1000) break;
   }
 
   const unmatched = [
@@ -1422,6 +1851,11 @@ async function syncSource(
       .eq("id", cfg.id);
   }
   return result;
+  } finally {
+    if (lockAcquired) {
+      await db.rpc("unlock_sheet_sync", { p_lock_key: lockKey });
+    }
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -1469,6 +1903,97 @@ Deno.serve(async (req: Request) => {
         allow_negative: body.allow_negative !== false,
         auto_create_items: body.auto_create_items === true,
       };
+    }
+
+    // Aksi "rows" (baca saja): kembalikan baris-baris Google Sheet untuk
+    // tanggal tertentu, dipakai halaman Upload Dokumen untuk membandingkan
+    // file upload dengan dokumen pengiriman (Google Sheet).
+    // - TIDAK menulis apa pun ke database (bukan sinkronisasi, bukan impor).
+    // - TIDAK butuh settings.manage — cukup pengguna yang sudah login,
+    //   karena datanya adalah sheet publik yang sama dengan yang disinkron.
+    // - Parameter: { action: "rows", dates?: ["2026-11-18", ...] }.
+    //   Bila dates kosong: pakai sheet terbaru. Bila tidak ada sheet yang
+    //   tanggal labelnya cocok dengan dates: pakai sheet terbaru juga.
+    if (action === "rows") {
+      if (!cfg) {
+        const { data: src } = await db
+          .from("sheet_sync_sources")
+          .select("*")
+          .eq("is_active", true)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (!src) {
+          return json(
+            { error: "Belum ada sumber sinkronisasi Google Sheet — atur dulu di panel Sinkronisasi." },
+            400,
+          );
+        }
+        cfg = {
+          id: src.id,
+          name: src.name,
+          spreadsheet_id: src.spreadsheet_id,
+          sheet_mode: src.sheet_mode,
+          sheet_name: src.sheet_name,
+          deduct_stock: src.deduct_stock,
+          allow_negative: src.allow_negative,
+          auto_create_items: src.auto_create_items,
+        };
+      }
+      if (!isService) {
+        const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+          global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+          auth: { persistSession: false },
+        });
+        const { data: userData } = await userClient.auth.getUser();
+        if (!userData?.user?.id) return json({ error: "Harus login dulu." }, 401);
+        // Jika pengguna memasukkan spreadsheet_id sembarang (bukan dari konfigurasi
+        // tersimpan), wajib punya permission settings.manage agar tidak disalahgunakan.
+        if (!cfg.id) {
+          const { data: canManage } = await userClient.rpc("has_permission", {
+            p_code: "settings.manage",
+          });
+          if (!canManage) {
+            return json({ error: "Hanya admin pengaturan yang boleh membaca spreadsheet kustom." }, 403);
+          }
+        }
+      }
+      const dates = Array.isArray(body.dates)
+        ? (body.dates as unknown[]).filter((d): d is string => typeof d === "string")
+        : [];
+      const wb = await downloadWorkbook(cfg.spreadsheet_id);
+      const parsed = parseWorkbook(wb, XLSX);
+      if (parsed.sheets.length === 0) {
+        return json({ error: "Tidak ada sheet berisi tabel pengiriman di Google Sheet itu." }, 400);
+      }
+      let sheets = parsed.sheets;
+      if (dates.length > 0) {
+        const wanted = new Set(dates);
+        const cocok = parsed.sheets.filter((s) => {
+          const d = parseSheetLabel(s.name).date;
+          return d !== null && wanted.has(d);
+        });
+        if (cocok.length > 0) sheets = cocok;
+        else {
+          const terbaru = pickNewestSheet(parsed.sheets);
+          sheets = terbaru ? [terbaru] : parsed.sheets.slice(0, 1);
+        }
+      } else {
+        const terbaru = pickNewestSheet(parsed.sheets);
+        sheets = terbaru ? [terbaru] : parsed.sheets.slice(0, 1);
+      }
+      return json({
+        ok: true,
+        sheets: sheets.map((sh) => {
+          const rows = applySheetDate(sh.rows, sh.name);
+          return {
+            name: sh.name,
+            date: parseSheetLabel(sh.name).date,
+            rowCount: rows.length,
+            rows,
+          };
+        }),
+      });
     }
 
     if (!cfg) {
@@ -1532,7 +2057,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "test") {
       const wb = await downloadWorkbook(cfg.spreadsheet_id);
-      const parsed = parseWorkbook(wb);
+      const parsed = parseWorkbook(wb, XLSX);
       const terbaru = pickNewestSheet(parsed.sheets);
       return json({
         ok: true,
