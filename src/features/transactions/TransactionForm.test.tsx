@@ -10,6 +10,10 @@ const mocks = vi.hoisted(() => ({
   rpcErrorOnce: null as string | null,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  // R-3: bila true, query inventory_balances ditahan (tidak resolve) supaya
+  // tes bisa memeriksa tombol submit selama saldo dimuat.
+  holdBalances: false,
+  balancesWaiters: [] as ((v: unknown) => void)[],
 }));
 
 vi.mock("sonner", () => ({
@@ -40,8 +44,13 @@ function makeQuery(table: string) {
     builder[m] = () => builder;
   }
   // oxlint-disable-next-line unicorn/no-thenable
-  builder.then = (resolve: (v: unknown) => void) =>
-    resolve({ data: activeData, error: null });
+  builder.then = (resolve: (v: unknown) => void) => {
+    if (table === "inventory_balances" && mocks.holdBalances) {
+      mocks.balancesWaiters.push(resolve);
+      return;
+    }
+    return resolve({ data: activeData, error: null });
+  };
   return builder;
 }
 
@@ -98,6 +107,8 @@ describe("TransactionForm — multi foto surat jalan", () => {
     mocks.uploads = [];
     mocks.rpcCalls = [];
     mocks.rpcErrorOnce = null;
+    mocks.holdBalances = false;
+    mocks.balancesWaiters = [];
     if (!URL.createObjectURL) {
       URL.createObjectURL = vi.fn(() => "blob:mock-preview");
     } else {
@@ -125,8 +136,13 @@ describe("TransactionForm — multi foto surat jalan", () => {
     await pickBarangAndJenis("baru");
     fireEvent.click(screen.getByRole("button", { name: "Simpan Barang Masuk" }));
     expect(mocks.toastError).toHaveBeenCalledWith(
-      "Minimal 1 foto Surat Jalan atau No PO wajib dilampirkan untuk Barang Masuk."
+      "Minimal 1 foto Surat Jalan wajib dilampirkan untuk Barang Masuk."
     );
+    // S-1: label + pesan tidak lagi menjanjikan "atau No PO" —
+    // No PO saja tidak pernah lolos validasi foto.
+    expect(screen.getByText("Foto Surat Jalan (wajib, minimal 1)")).toBeInTheDocument();
+    expect(screen.queryByText(/atau No PO/)).toBeNull();
+    expect(screen.queryByText("Foto Surat Jalan / No PO (wajib, minimal 1)")).toBeNull();
     expect(mocks.rpcCalls).toHaveLength(0);
 
     rerender(
@@ -227,6 +243,34 @@ describe("TransactionForm — multi foto surat jalan", () => {
     const sjUrl = mocks.rpcCalls[0].params.p_surat_jalan_url as string;
     expect(sjUrl.startsWith("https://")).toBe(true);
     expect(sjUrl.startsWith("[")).toBe(false);
+  });
+
+  it("R-3: tombol submit diblokir selama saldo dimuat (Barang Keluar)", async () => {
+    mocks.holdBalances = true;
+    render(
+      <TransactionForm
+        typeLabel="Barang Keluar"
+        type="out"
+        needSource={true}
+        needDest={false}
+        submitLabel="Simpan Barang Keluar"
+      />
+    );
+    await pickBarangAndJenis("baru");
+    // Saldo masih ditahan → tombol menampilkan "Memeriksa stok…" dan nonaktif.
+    const btn = await screen.findByRole("button", { name: "Memeriksa stok…" });
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(mocks.rpcCalls).toHaveLength(0);
+    expect(mocks.toastError).not.toHaveBeenCalled();
+
+    // Lepas saldo → tombol kembali ke label normal dan aktif.
+    for (const resolve of mocks.balancesWaiters) {
+      resolve({ data: TABLE_DATA.inventory_balances, error: null });
+    }
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Simpan Barang Keluar" })).toBeEnabled();
+    });
   });
 
   it("mendukung tempel (paste) gambar berkali-kali dari clipboard tanpa menimpa foto sebelumnya", async () => {

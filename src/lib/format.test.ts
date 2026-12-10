@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatQty, formatRupiah, timeAgo } from "./format";
+import { buildSearchPattern, escapeLikePattern, formatDate, formatDateTime, formatQty, formatRupiah, timeAgo } from "./format";
 
 describe("formatDate", () => {
   it("memformat tanggal ke Bahasa Indonesia", () => {
@@ -61,5 +61,34 @@ describe("timeAgo", () => {
     expect(timeAgo(new Date(Date.now() - 5 * 60000))).toBe("5 mnt lalu");
     expect(timeAgo(new Date(Date.now() - 3 * 3600000))).toBe("3 jam lalu");
     expect(timeAgo(new Date(Date.now() - 2 * 86400000))).toBe("2 hari lalu");
+  });
+});
+
+describe("buildSearchPattern (R-6)", () => {
+  it("spasi/underscore jadi wildcard %, kapital dipertahankan (ilike yang menangani)", () => {
+    expect(buildSearchPattern("ac indoor")).toBe("%ac%indoor%");
+    expect(buildSearchPattern("AC_Indoor")).toBe("%AC%Indoor%");
+    expect(buildSearchPattern("  kabel   utp  ")).toBe("%kabel%utp%");
+  });
+  it("koma dibuang — koma pemisah kondisi .or() PostgREST, bila lolos hasil kosong diam-diam", () => {
+    expect(buildSearchPattern("kipas,regency")).toBe("%kipasregency%");
+    expect(buildSearchPattern("a,b,c")).toBe("%abc%");
+  });
+  it("% dan backslash dibuang — karakter khusus LIKE tidak boleh lolos dari input", () => {
+    expect(buildSearchPattern("PRN%001")).toBe("%PRN001%");
+    expect(buildSearchPattern("a\\b")).toBe("%ab%");
+    expect(buildSearchPattern("%_\\,")).toBe("%%%");
+  });
+});
+
+describe("escapeLikePattern (S-4/S-5)", () => {
+  it("escape \\, % dan _ untuk pencocokan persis via ilike", () => {
+    expect(escapeLikePattern("PRN_001")).toBe("PRN\\_001");
+    expect(escapeLikePattern("PRN%001")).toBe("PRN\\%001");
+    expect(escapeLikePattern("a\\b")).toBe("a\\\\b");
+    expect(escapeLikePattern("A2609281981")).toBe("A2609281981");
+  });
+  it("koma dipertahankan — nilai ini tidak dipakai di .or()", () => {
+    expect(escapeLikePattern("a,b")).toBe("a,b");
   });
 });

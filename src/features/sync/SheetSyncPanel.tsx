@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { HTMLAttributes } from "react";
-import { RefreshCw, Save, Wifi, PlayCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { RefreshCw, Save, Wifi, PlayCircle, AlertTriangle, CheckCircle2, Power } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { CardContent, CardHeader } from "../../components/ui/card";
@@ -159,7 +159,11 @@ export function SheetSyncPanel() {
         deduct_stock: deductStock,
         allow_negative: allowNegative,
         auto_create_items: autoCreate,
-        is_active: true,
+        // S-10: simpan TIDAK PERNAH mengaktifkan sumber. Sumber yang sudah ada
+        // mempertahankan status aktifnya; sumber baru dibuat NONAKTIF karena
+        // sinkronisasi otomatis dimatikan atas keputusan Anggi (10 Des 2026).
+        // Mengaktifkan kembali hanya lewat keputusan eksplisit Anggi.
+        is_active: source ? source.is_active : false,
       };
       const payload = { ...body, spreadsheet_id: extractId(url) ?? url };
       const { error } = source
@@ -170,6 +174,30 @@ export function SheetSyncPanel() {
       await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menyimpan.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /**
+   * S-10: menonaktifkan sumber sinkronisasi (set is_active=false) agar cron
+   * tidak lagi menjalankan impor otomatis. Tidak ada tombol "Aktifkan" di
+   * panel ini dengan sengaja: mengaktifkan kembali butuh keputusan eksplisit
+   * Anggi (sinkronisasi otomatis dimatikan atas keputusannya, 10 Des 2026).
+   */
+  const deactivate = async () => {
+    if (!source) return;
+    setBusy("deactivate");
+    try {
+      const { error } = await supabase
+        .from("sheet_sync_sources")
+        .update({ is_active: false })
+        .eq("id", source.id);
+      if (error) throw new Error(error.message);
+      toast.success("Sinkronisasi otomatis dinonaktifkan. Impor manual (Pratinjau / Sinkron sekarang) tetap bisa dipakai.");
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal menonaktifkan.");
     } finally {
       setBusy(null);
     }
@@ -243,9 +271,22 @@ export function SheetSyncPanel() {
   return (
     <GlassCard>
       <CardHeader className="flex flex-row items-center justify-between">
-        <h3 className="font-display text-base font-semibold leading-none tracking-tight text-white">
-          Sinkron Google Sheet
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-base font-semibold leading-none tracking-tight text-white">
+            Sinkron Google Sheet
+          </h3>
+          {source && (
+            <span
+              className={
+                source.is_active
+                  ? "rounded-full bg-ok-500/20 px-2 py-0.5 text-[11px] font-medium text-ok-100"
+                  : "rounded-full bg-warn-500/20 px-2 py-0.5 text-[11px] font-medium text-warn-100"
+              }
+            >
+              {source.is_active ? "Aktif" : "Nonaktif"}
+            </span>
+          )}
+        </div>
         <Button
           variant="ghost"
           size="sm"
@@ -257,9 +298,20 @@ export function SheetSyncPanel() {
         </Button>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
+        {/* S-10: sinkronisasi otomatis DIMATIKAN atas keputusan Anggi (10 Des 2026).
+            Sumber 'Dokumen Pengiriman' harus tetap nonaktif; panel ini hanya untuk
+            impor manual (Pratinjau / Sinkron sekarang) dan pengaturan konfigurasi. */}
+        <div className="flex gap-2 rounded-md bg-warn-500/10 p-2 text-xs text-warn-100">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>
+            <b>Sinkronisasi otomatis dimatikan</b> atas keputusan Anggi (10 Des 2026).
+            Sumber ini tidak akan berjalan sendiri lewat jadwal — impor hanya jalan
+            bila dipencet manual di panel ini.
+          </span>
+        </div>
         <p className="text-xs text-ink-300">
           Sistem selalu membaca <span className="text-white">sheet terbaru</span> (mis. “14 OKT”) dan hanya
-          mengimpor baris yang belum pernah masuk — jadi bisa dijadwalkan otomatis tanpa risiko dobel.
+          mengimpor baris yang belum pernah masuk.
         </p>
 
         <div className="space-y-1">
@@ -331,6 +383,18 @@ export function SheetSyncPanel() {
           <Button size="sm" onClick={() => void jalankan("run")} disabled={!url || busy !== null}>
             <RefreshCw className={`mr-1 h-4 w-4 ${busy === "run" ? "animate-spin" : ""}`} /> Sinkron sekarang
           </Button>
+          {source?.is_active && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void deactivate()}
+              disabled={busy !== null}
+              className="border-warn-500/40 bg-warn-500/10 text-warn-100 hover:border-warn-500/60 hover:bg-warn-500/20 hover:text-warn-100"
+              title="Matikan sinkronisasi otomatis untuk sumber ini (set is_active=false)"
+            >
+              <Power className="mr-1 h-4 w-4" /> Nonaktifkan
+            </Button>
+          )}
         </div>
 
         {testResult && (
@@ -382,8 +446,9 @@ export function SheetSyncPanel() {
           <div className="flex gap-2 rounded-md bg-warn-500/10 p-2 text-xs text-warn-100">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Belum ada sumber tersimpan. Isi link di atas lalu <b>Simpan sumber</b>. Untuk otomatis tiap 15 menit,
-              ikuti <span className="font-mono">docs/SHEET_SYNC.md</span>.
+              Belum ada sumber tersimpan. Isi link di atas lalu <b>Simpan sumber</b> (sumber baru
+              dibuat <b>nonaktif</b> — sinkronisasi otomatis dimatikan atas keputusan Anggi;
+              impor tetap bisa dijalankan manual dari panel ini).
             </span>
           </div>
         )}

@@ -565,6 +565,63 @@ describe("lookupItemBySkuOrName", () => {
     expect(await lookupItemBySkuOrName(db, "tidak ada")).toBeNull();
     expect(await lookupItemBySkuOrName(db, "   ")).toBeNull();
   });
+
+  it("S-5: _ dan % di SKU di-escape — bukan wildcard LIKE", async () => {
+    // Handler hanya mengembalikan baris bila pola ilike-nya persis hasil escape.
+    const db = mockDb((_table, calls) => {
+      const arg = ilikeArg(calls, "sku");
+      if (arg === "PRN\\_001") {
+        return { data: [{ id: "i1", sku: "PRN_001", name: "Printer" }], error: null };
+      }
+      if (arg === "PRN\\%001") {
+        return { data: [{ id: "i2", sku: "PRN%001", name: "Printer Persen" }], error: null };
+      }
+      return { data: [], error: null };
+    });
+    expect(await lookupItemBySkuOrName(db, "PRN_001")).toEqual({
+      id: "i1",
+      sku: "PRN_001",
+      name: "Printer",
+    });
+    expect(await lookupItemBySkuOrName(db, "PRN%001")).toEqual({
+      id: "i2",
+      sku: "PRN%001",
+      name: "Printer Persen",
+    });
+    // Tanpa escape, "PRN_001" (ilike mentah) akan cocok juga dengan "PRNX001".
+    const dbLiar = mockDb((_table, calls) => {
+      if (ilikeArg(calls, "sku") === "PRN_001") {
+        return { data: [{ id: "i9", sku: "PRNX001", name: "Barang Salah" }], error: null };
+      }
+      return { data: [], error: null };
+    });
+    expect(await lookupItemBySkuOrName(dbLiar, "PRN_001")).toBeNull();
+  });
+
+  it("S-5: SKU cocok >1 (ambigu, mis. beda kapital saja) → null tanpa jatuh ke nama", async () => {
+    let nameQueried = false;
+    let skuLimit: unknown;
+    const db = mockDb((_table, calls) => {
+      if (ilikeArg(calls, "sku") !== undefined) {
+        skuLimit = calls.find((c) => c.method === "limit")?.args[0];
+        return {
+          data: [
+            { id: "i1", sku: "SPK-001", name: "Speaker PC" },
+            { id: "i2", sku: "spk-001", name: "Speaker PC Kecil" },
+          ],
+          error: null,
+        };
+      }
+      if (ilikeArg(calls, "name") !== undefined) {
+        nameQueried = true;
+        return { data: [{ id: "i3", sku: "SPK-002", name: "Speaker Lain" }], error: null };
+      }
+      return { data: [], error: null };
+    });
+    expect(await lookupItemBySkuOrName(db, "spk-001")).toBeNull();
+    expect(nameQueried).toBe(false);
+    expect(skuLimit).toBe(2);
+  });
 });
 
 describe("saveUnitBarcodes", () => {
@@ -688,16 +745,49 @@ describe("saveUnitBarcodes referensi", () => {
 });
 
 describe("markBarcodesShipped", () => {
-  it("mengembalikan jumlah ter-update", async () => {
-    const db = mockDb(() => ({ data: [{ barcode: "A1" }, { barcode: "A2" }], error: null }));
-    expect(await markBarcodesShipped(db, ["A1", "A2", "TIDAK-ADA"], "tx-out", "Bekasi")).toBe(2);
+  it("menandai yang di_gudang dan melaporkan yang tidak dikenal + sudah terkirim (R-1)", async () => {
+    const db = mockDb((_table, calls) => {
+      const isUpdate = calls.some((c) => c.method === "update");
+      if (!isUpdate) {
+        // Pre-lookup status: A1/A2 di gudang, A9 sudah terkirim.
+        return {
+          data: [
+            { barcode: "A1", status: "di_gudang" },
+            { barcode: "A2", status: "di_gudang" },
+            { barcode: "A9", status: "terkirim" },
+          ],
+          error: null,
+        };
+      }
+      return { data: [{ barcode: "A1" }, { barcode: "A2" }], error: null };
+    });
+    expect(
+      await markBarcodesShipped(db, ["a1", "A2", "TIDAK-ADA", "A9"], "tx-out", "Bekasi")
+    ).toEqual({ marked: ["A1", "A2"], unknown: ["TIDAK-ADA"], alreadyShipped: ["A9"] });
   });
 
-  it("input kosong → 0 tanpa query", async () => {
+  it("input kosong → hasil kosong tanpa query", async () => {
     const db = mockDb(() => {
       throw new Error("query tidak boleh jalan");
     });
-    expect(await markBarcodesShipped(db, [], null, null)).toBe(0);
+    expect(await markBarcodesShipped(db, [], null, null)).toEqual({
+      marked: [],
+      unknown: [],
+      alreadyShipped: [],
+    });
+  });
+
+  it("semua kode berhasil: unknown dan alreadyShipped kosong", async () => {
+    const db = mockDb((_table, calls) => {
+      const isUpdate = calls.some((c) => c.method === "update");
+      if (!isUpdate) return { data: [{ barcode: "A1", status: "di_gudang" }], error: null };
+      return { data: [{ barcode: "A1" }], error: null };
+    });
+    expect(await markBarcodesShipped(db, ["A1"], "tx-out", null)).toEqual({
+      marked: ["A1"],
+      unknown: [],
+      alreadyShipped: [],
+    });
   });
 });
 

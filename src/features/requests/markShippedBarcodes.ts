@@ -13,7 +13,56 @@
  * pemanggilan agar aman dipanggil dari halaman.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { markBarcodesShipped } from "../../lib/unitBarcodes";
+import {
+  markBarcodesShipped,
+  type MarkBarcodesShippedResult,
+} from "../../lib/unitBarcodes";
+
+export type { MarkBarcodesShippedResult };
+
+/**
+ * Susun peringatan untuk kode yang TIDAK berhasil ditandai terkirim (tidak
+ * dikenal / sudah terkirim sebelumnya). Null bila semua kode berhasil.
+ * Pesan menyebut kodenya supaya operator bisa memeriksa ejaannya (R-1).
+ */
+export function formatUnmarkedBarcodeWarning(
+  result: MarkBarcodesShippedResult
+): string | null {
+  const parts: string[] = [];
+  if (result.unknown.length > 0) {
+    parts.push(`tidak dikenal: ${result.unknown.join(", ")}`);
+  }
+  if (result.alreadyShipped.length > 0) {
+    parts.push(`sudah terkirim sebelumnya: ${result.alreadyShipped.join(", ")}`);
+  }
+  if (parts.length === 0) return null;
+  return (
+    `Barcode tidak ditandai terkirim (${parts.join("; ")}). ` +
+    "Periksa ejaan barcode / status unit di Lacak Barcode — pengiriman tetap tercatat, tapi unit di atas masih berstatus di gudang."
+  );
+}
+
+/**
+ * Tandai barcode sebagai terkirim. Diam bila tidak ada kode (bukan error).
+ * Menelan error apa pun dari `markBarcodesShipped` — pemanggil tidak perlu
+ * try/catch sendiri dan alur/return value pengiriman tidak berubah.
+ * Mengembalikan rincian (atau null bila tidak ada kode / panggilan gagal)
+ * supaya pemanggil bisa memperingatkan kode yang tidak ketemu (R-1).
+ */
+export async function markShippedBarcodesBestEffort(
+  db: SupabaseClient,
+  codes: string[],
+  keluarTransactionId: string | null,
+  gerai: string | null
+): Promise<MarkBarcodesShippedResult | null> {
+  if (codes.length === 0) return null;
+  try {
+    return await markBarcodesShipped(db, codes, keluarTransactionId, gerai);
+  } catch (err) {
+    console.warn("[penerimaan-barcode] gagal menandai barcode terkirim:", err);
+    return null;
+  }
+}
 
 /**
  * Pecah nilai barcode yang bisa berisi banyak kode dipisah baris baru
@@ -60,23 +109,4 @@ export function collectBarcodesWithQty(
     }
   }
   return out;
-}
-
-/**
- * Tandai barcode sebagai terkirim. Diam bila tidak ada kode (bukan error).
- * Menelan error apa pun dari `markBarcodesShipped` — pemanggil tidak perlu
- * try/catch sendiri dan alur/return value pengiriman tidak berubah.
- */
-export async function markShippedBarcodesBestEffort(
-  db: SupabaseClient,
-  codes: string[],
-  keluarTransactionId: string | null,
-  gerai: string | null
-): Promise<void> {
-  if (codes.length === 0) return;
-  try {
-    await markBarcodesShipped(db, codes, keluarTransactionId, gerai);
-  } catch (err) {
-    console.warn("[penerimaan-barcode] gagal menandai barcode terkirim:", err);
-  }
 }

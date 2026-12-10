@@ -78,8 +78,23 @@ export function timeAgo(value: string | Date | null | undefined): string {
  * - huruf kapital (via ilike di query)
  * - spasi vs underscore (keduanya jadi wildcard %)
  * Contoh: "ac indoor" → "%ac%indoor%" cocok dengan "AC_Indoor_1.5_PK_Daikin".
+ *
+ * R-6: "%", "\" dan "," DIBUANG dari input. "%" dan "\" adalah karakter
+ * khusus LIKE (wildcard / escape) — bila lolos, pola bisa cocok sembarang
+ * atau merusak sintaks; "," adalah pemisah kondisi .or() PostgREST —
+ * koma di query memecah filter jadi hasil kosong diam-diam.
  */
 export function buildSearchPattern(q: string): string {
-  const cleaned = q.replace(/[%]/g, "").trim().replace(/[\s_]+/g, "%");
+  const cleaned = q.replace(/[%\\,]/g, "").trim().replace(/[\s_]+/g, "%");
   return `%${cleaned}%`;
+}
+
+/**
+ * Escape nilai untuk pencocokan PERSIS case-insensitive via ilike
+ * (S-4 cek duplikat tiket, S-5 lookup SKU): "\" → "\\", "%" → "\%",
+ * "_" → "\_" supaya ketiganya dibaca harfiah, bukan wildcard LIKE.
+ * Tidak membuang koma — nilai ini tidak dipakai di .or().
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }

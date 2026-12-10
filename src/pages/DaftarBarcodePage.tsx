@@ -404,7 +404,12 @@ export function DaftarBarcodePage() {
       const rejectedCount = validation.rejected.length + result.skipped.length;
       toast.success(
         `${saved} barcode ditambahkan ke ${modalRow.item_name} (${modalRow.kondisi})` +
-          (rejectedCount > 0 ? ` — ${rejectedCount} barcode ditolak` : "")
+          (rejectedCount > 0 ? ` — ${rejectedCount} barcode ditolak` : "") +
+          // R-6d: over-stok hanya peringatan (tetap menyimpan), tapi harus
+          // tegas di toast sukses — bukan diam-diam.
+          (validation.overStockWarning
+            ? " — peringatan: jumlah barcode melebihi stok live"
+            : "")
       );
       closeModal();
       await reload();

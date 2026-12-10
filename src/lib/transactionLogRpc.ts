@@ -125,13 +125,23 @@ export interface TransactionLogResult {
   totalCount: number;
   totalIn: number;
   totalOut: number;
+  /**
+   * S-20 (migrasi 20261210000009): true bila export terpotong di batas
+   * TRANSACTION_LOG_EXPORT_LIMIT — totalCount tetap menghitung SEMUA baris
+   * yang cocok, jadi halaman bisa memperingatkan pengguna.
+   */
+  exportTruncated: boolean;
 }
+
+/** Batas baris export Log Transaksi di server (RPC get_transaction_log). */
+export const TRANSACTION_LOG_EXPORT_LIMIT = 50_000;
 
 /**
  * SATU panggilan RPC untuk satu halaman (atau seluruh hasil bila
  * exportMode=true — paginasi diabaikan server, maks 50.000 baris).
  * totalCount/totalIn/totalOut dihitung server atas SEMUA baris yang cocok,
- * bukan cuma halaman aktif.
+ * bukan cuma halaman aktif. Bila exportMode dan total melebihi batas,
+ * exportTruncated=true (S-20) — pemanggil WAJIB memperingatkan pengguna.
  */
 export async function fetchTransactionLog(
   client: SupabaseClient,
@@ -150,6 +160,7 @@ export async function fetchTransactionLog(
     total_count?: unknown;
     total_in?: unknown;
     total_out?: unknown;
+    export_truncated?: unknown;
   };
   const rawRows = Array.isArray(payload.rows) ? payload.rows : [];
   return {
@@ -157,6 +168,7 @@ export async function fetchTransactionLog(
     totalCount: Number(payload.total_count ?? 0),
     totalIn: Number(payload.total_in ?? 0),
     totalOut: Number(payload.total_out ?? 0),
+    exportTruncated: payload.export_truncated === true,
   };
 }
 

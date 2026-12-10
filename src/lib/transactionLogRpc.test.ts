@@ -158,11 +158,22 @@ describe("fetchTransactionLog", () => {
     expect(res.totalCount).toBe(123);
     expect(res.totalIn).toBe(40);
     expect(res.totalOut).toBe(17);
+    expect(res.exportTruncated).toBe(false);
+  });
+
+  it("flag export_truncated dari RPC diteruskan (S-20)", async () => {
+    const client = makeClient({}, async () => ({
+      data: { rows: [], total_count: 60_000, total_in: 0, total_out: 0, export_truncated: true },
+      error: null,
+    }));
+    const res = await fetchTransactionLog(client, filters, 1, 50_000, true);
+    expect(res.totalCount).toBe(60_000);
+    expect(res.exportTruncated).toBe(true);
   });
 
   it("data rpc null → hasil kosong (bukan crash)", async () => {
     const res = await fetchTransactionLog(makeClient({}), { dateFrom: "", dateTo: "", jenis: "", jenisStok: "", search: "" }, 1, 50);
-    expect(res).toEqual({ rows: [], totalCount: 0, totalIn: 0, totalOut: 0 });
+    expect(res).toEqual({ rows: [], totalCount: 0, totalIn: 0, totalOut: 0, exportTruncated: false });
   });
 
   it("error rpc dilempar sebagai Error", async () => {

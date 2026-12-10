@@ -17,7 +17,6 @@
 import {
   EXCEL_STATUS_ASET_LOKASI,
   type ExcelStatusAset,
-  type RequestItem,
 } from "../../types/database";
 import { parseStatusAset } from "../../lib/requestStatus";
 
@@ -46,7 +45,10 @@ const fmtQty = (n: number) =>
   Number(n).toLocaleString("id-ID", { maximumFractionDigits: 3 });
 
 /** Lokasi pemotong stok untuk satu baris permintaan (sama dengan aturan RPC). */
-export function targetLocationOf(item: RequestItem, locations: LocationRow[]) {
+export function targetLocationOf(
+  item: { status_aset?: string | null },
+  locations: LocationRow[]
+) {
   const aset = parseStatusAset(item.status_aset);
   const code = EXCEL_STATUS_ASET_LOKASI[aset];
   const loc = locations.find((l) => l.code.toUpperCase() === code.toUpperCase());
@@ -81,37 +83,60 @@ export function bestAlternativeLocation(
     .sort((a, b) => b.qty - a.qty)[0];
 }
 
+/** Baris permintaan minimal yang dibutuhkan formatShipError: id baris
+ *  (request_item_id) + id barang + nama barang. RequestItem lengkap tetap
+ *  cocok; pemanggil yang hanya punya peta id→nama (Upload Dokumen) boleh
+ *  membangunnya dari peta itu. */
+export interface ShipErrorItem {
+  id: string;
+  item_id: string;
+  status_aset?: string | null;
+  inventory_items?: { name?: string | null } | null;
+}
+
 export interface ShipErrorContext {
-  items: RequestItem[];
-  locations: LocationRow[];
-  stock: StockMap;
-  stockByLoc: StockByLocationMap;
+  items: ShipErrorItem[];
+  /** Lokasi + saldo boleh kosong (Upload Dokumen tidak memuatnya) — cabang
+   *  "Stok tidak mencukupi" tetap menyebut nama barang, tanpa rincian saldo. */
+  locations?: LocationRow[];
+  stock?: StockMap;
+  stockByLoc?: StockByLocationMap;
 }
 
 /**
  * Ubah pesan error teknis (berisi UUID) menjadi bahasa yang mudah dipahami:
  * nama barang, lokasi pemotong, saldo lokasi itu (termasuk bila negatif),
  * rincian stok semua lokasi, dan langkah perbaikan.
+ *
+ * Satu-satunya formatShipError di codebase (R-2): dipakai RequestDetailPage
+ * (konteks lengkap: lokasi + saldo) dan RequestUploadPage (hanya peta
+ * id→nama). Pesan RPC baru (migrasi 20261210000012) sudah menyebut nama
+ * barang; pemetaan id→nama di sini menjaga pesan lama / jalur lain yang
+ * masih membawa UUID.
  */
 export function formatShipError(raw: string, ctx: ShipErrorContext): string {
+  const locations = ctx.locations ?? [];
+  const stock = ctx.stock ?? {};
+  const stockByLoc = ctx.stockByLoc ?? {};
   const m = raw.match(
     /Stok tidak mencukupi \(item ([0-9a-f-]{36}),?\s*lokasi ([0-9a-f-]{36})\):\s*tersedia\s*(-?[\d.,]+),\s*perubahan\s*(-?[\d.,]+)/i
   );
   if (m) {
     const item = ctx.items.find((x) => x.item_id === m[1]);
     const itemName = item?.inventory_items?.name ?? "barang";
-    const loc = ctx.locations.find((l) => l.id === m[2]);
+    const loc = locations.find((l) => l.id === m[2]);
     const locLabel = loc ? `${loc.code} — ${loc.name}` : "lokasi pemotong stok";
     const avail = Number(m[3].replace(/\s/g, ""));
     const need = Math.abs(Number(m[4].replace(/\s/g, "")));
-    const total = item ? (ctx.stock[item.item_id] ?? 0) : 0;
-    const rincian = item ? stockBreakdown(item.item_id, ctx.locations, ctx.stockByLoc) : "";
+    const hasStock = item ? item.item_id in stock : false;
+    const total = item ? (stock[item.item_id] ?? 0) : 0;
+    const rincian = item ? stockBreakdown(item.item_id, locations, stockByLoc) : "";
     const parts: string[] = [
       `Stok "${itemName}" di lokasi ${locLabel} tidak cukup: tersedia ${fmtQty(avail)}, dibutuhkan ${fmtQty(need)}.`,
     ];
 
-    if (item) {
-      const target = targetLocationOf(item, ctx.locations);
+    if (item && hasStock) {
+      const target = targetLocationOf(item, locations);
       parts.push(
         `Stok total semua lokasi ${fmtQty(total)}${rincian ? ` (${rincian})` : ""}. ` +
           `Baris ini dipotong dari ${target.code} karena Status Aset ${target.aset}.`
@@ -123,16 +148,16 @@ export function formatShipError(raw: string, ctx: ShipErrorContext): string {
       );
     }
 
-    if (item) {
+    if (item && hasStock) {
       const alt = bestAlternativeLocation(
         item.item_id,
-        ctx.locations,
-        ctx.stockByLoc,
+        locations,
+        stockByLoc,
         need,
         loc?.id
       );
       if (alt) {
-        const current = parseStatusAset(item.status_aset);
+        const current = parseStatusAset(item.status_aset ?? null);
         const asetForAlt = ASET_BY_LOCATION_CODE[alt.l.code.toUpperCase()];
         parts.push(
           `Stok ${fmtQty(alt.qty)} ada di ${alt.l.code} — pindahkan stoknya ke ${
@@ -146,6 +171,18 @@ export function formatShipError(raw: string, ctx: ShipErrorContext): string {
       }
     }
     return parts.join(" ");
+  }
+  // "Item belum di-approve (id <uuid>)" — uuid-nya request_item_id: petakan
+  // ke nama barang bila dikenal, bukan sekadar disamarkan jadi "[id]".
+  const mApprove = raw.match(/Item belum di-approve \(id ([0-9a-f-]{36})\)/i);
+  if (mApprove) {
+    const found =
+      ctx.items.find((x) => x.id === mApprove[1]) ??
+      ctx.items.find((x) => x.item_id === mApprove[1]);
+    const name = found?.inventory_items?.name;
+    if (name) {
+      return `Item "${name}" belum di-approve — setujui dulu di menu Review sebelum dikirim.`;
+    }
   }
   return (
     raw

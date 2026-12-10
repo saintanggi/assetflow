@@ -16,6 +16,10 @@ import {
   type PivotItemInfo,
   type PivotMove,
 } from "../lib/pivotStock";
+import {
+  fetchPivotStockExport,
+  type PivotExportInputs,
+} from "../lib/exportRpc";
 import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -61,6 +65,168 @@ const fmt = (n: number) =>
   n.toLocaleString("id-ID", { maximumFractionDigits: 3 });
 
 const safeFileName = (s: string) => s.replace(/[^\w-]+/g, "-");
+
+/**
+ * Loader lama bahan Pivot per Tanggal (S-15): seluruh ledger gudang
+ * dipaginasi di client + tanggal transaksi + item + satuan. DIPERTAHANKAN
+ * sebagai fallback bila RPC get_pivot_stock_export gagal/belum diterapkan
+ * di produksi — hasilnya identik dengan jalur RPC (diuji di
+ * src/lib/exportRpc.db.test.ts). Jangan diubah tanpa mengubah RPC juga.
+ */
+async function loadPivotInputsLegacy(
+  warehouseId: string
+): Promise<PivotExportInputs> {
+  // Lokasi-lokasi gudang ini.
+  const { data: locData, error: locErr } = await supabase
+    .from("locations")
+    .select("id, name, code")
+    .eq("warehouse_id", warehouseId)
+    .eq("is_active", true);
+  if (locErr) throw new Error(locErr.message);
+  const locs = (locData ?? []) as { id: string; name: string; code: string }[];
+  if (locs.length === 0) {
+    throw new Error("Gudang ini belum punya lokasi.");
+  }
+  const locIds = locs.map((l) => l.id);
+  const locName = new Map(locs.map((l) => [l.id, l.name]));
+  const locCode = new Map(locs.map((l) => [l.id, l.code]));
+
+  // Saldo saat ini per (item, lokasi) + saldo awal (untuk cek rekonsiliasi).
+  const { data: balData, error: balErr } = await supabase
+    .from("inventory_balances")
+    .select("item_id, location_id, qty, opening_qty")
+    .in("location_id", locIds);
+  if (balErr) throw new Error(balErr.message);
+  const balances = ((balData ?? []) as {
+    item_id: string;
+    location_id: string;
+    qty: number | string;
+    opening_qty: number | string | null;
+  }[]).map((b) => ({
+    item_id: b.item_id,
+    location_id: b.location_id,
+    qty: Number(b.qty),
+    opening: Number(b.opening_qty ?? 0),
+  })) as PivotBalance[];
+
+  // Seluruh mutasi ledger gudang ini (paginasi per 1.000 baris).
+  // Tanggal transaksi diambil terpisah karena ledger hanya menyimpan
+  // transaction_id + created_at.
+  const ledRaw: {
+    item_id: string;
+    location_id: string;
+    qty_change: number | string;
+    transaction_id: string;
+    created_at: string;
+  }[] = [];
+  const pageSize = 1000;
+  let offset = 0;
+  while (true) {
+    const { data: ledBatch, error: ledErr } = await supabase
+      .from("inventory_ledger")
+      .select("item_id, location_id, qty_change, transaction_id, created_at")
+      .in("location_id", locIds)
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (ledErr) throw new Error(ledErr.message);
+    const batch = (ledBatch ?? []) as {
+      item_id: string;
+      location_id: string;
+      qty_change: number | string;
+      transaction_id: string;
+      created_at: string;
+    }[];
+    ledRaw.push(...batch);
+    if (batch.length < pageSize) break;
+    offset += pageSize;
+  }
+
+  // Tanggal transaksi per id (chunk 200) — fallback ke created_at bila hilang.
+  const txnIds = [...new Set(ledRaw.map((r) => r.transaction_id))];
+  const txnDate = new Map<string, string>();
+  for (let i = 0; i < txnIds.length; i += 200) {
+    const chunk = txnIds.slice(i, i + 200);
+    const { data: txnData, error: txnErr } = await supabase
+      .from("inventory_transactions")
+      .select("id, transaction_date")
+      .in("id", chunk);
+    if (txnErr) throw new Error(txnErr.message);
+    for (const t of (txnData ?? []) as { id: string; transaction_date: string }[])
+      txnDate.set(t.id, t.transaction_date);
+  }
+  // Semua mutasi (tanpa filter tanggal): mutasi sebelum periode tidak
+  // memengaruhi tanggal mana pun, tapi dibutuhkan untuk cek rekonsiliasi
+  // riwayat (saldo awal + mutasi = saldo kini).
+  const moves: PivotMove[] = ledRaw.map((r) => ({
+    item_id: r.item_id,
+    location_id: r.location_id,
+    qty_change: Number(r.qty_change),
+    txnDate: txnDate.get(r.transaction_id) ?? r.created_at.slice(0, 10),
+  }));
+
+  // Nama / SKU / Stok Minimum (Buffer) / satuan item.
+  const itemIds = [
+    ...new Set([
+      ...balances.map((b) => b.item_id),
+      ...moves.map((m) => m.item_id),
+    ]),
+  ];
+  const itemMap = new Map<
+    string,
+    { sku: string; name: string; buffer: number; unitId: string | null }
+  >();
+  for (let i = 0; i < itemIds.length; i += 100) {
+    const chunk = itemIds.slice(i, i + 100);
+    const { data, error } = await supabase
+      .from("inventory_items")
+      .select("id, sku, name, min_stock, unit_id")
+      .in("id", chunk);
+    if (error) throw new Error(error.message);
+    for (const it of (data ?? []) as {
+      id: string;
+      sku: string;
+      name: string;
+      min_stock: number | null;
+      unit_id: string | null;
+    }[])
+      itemMap.set(it.id, {
+        sku: it.sku,
+        name: it.name,
+        buffer: Number(it.min_stock ?? 0),
+        unitId: it.unit_id,
+      });
+  }
+  const { data: unitData, error: unitErr } = await supabase
+    .from("units")
+    .select("id, code");
+  if (unitErr) throw new Error(unitErr.message);
+  const unitCode = new Map(
+    ((unitData ?? []) as { id: string; code: string }[]).map((u) => [
+      u.id,
+      (u.code ?? "-").toUpperCase(),
+    ]),
+  );
+
+  const info = new Map<string, PivotItemInfo>();
+  for (const key of new Set([
+    ...balances.map((b) => `${b.item_id}|${b.location_id}`),
+    ...moves.map((m) => `${m.item_id}|${m.location_id}`),
+  ])) {
+    const [itemId, locId] = key.split("|");
+    const it = itemMap.get(itemId);
+    if (!it) continue;
+    info.set(key, {
+      sku: it.sku,
+      name: it.name,
+      unit: (it.unitId ? unitCode.get(it.unitId) : undefined) ?? "-",
+      buffer: it.buffer,
+      locCode: locCode.get(locId) ?? "",
+      locName: locName.get(locId) ?? "-",
+    });
+  }
+
+  return { balances, moves, info };
+}
 
 /** Permukaan kaca gelap — sama seperti dashboard. */
 function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
@@ -465,155 +631,20 @@ export function LiveStockPage() {
     }
     setPivotLoading(true);
     try {
-      // Lokasi-lokasi gudang ini.
-      const { data: locData, error: locErr } = await supabase
-        .from("locations")
-        .select("id, name, code")
-        .eq("warehouse_id", warehouseId)
-        .eq("is_active", true);
-      if (locErr) throw new Error(locErr.message);
-      const locs = (locData ?? []) as { id: string; name: string; code: string }[];
-      if (locs.length === 0) {
-        toast.error("Gudang ini belum punya lokasi.");
-        return;
+      // S-15: agregasi pivot di server (1 RPC get_pivot_stock_export) —
+      // bila RPC gagal/belum diterapkan, jatuh kembali ke loader lama.
+      let pivotInputs: PivotExportInputs;
+      try {
+        pivotInputs = await fetchPivotStockExport(
+          supabase,
+          warehouseId,
+          startDate,
+          endDate
+        );
+      } catch {
+        pivotInputs = await loadPivotInputsLegacy(warehouseId);
       }
-      const locIds = locs.map((l) => l.id);
-      const locName = new Map(locs.map((l) => [l.id, l.name]));
-      const locCode = new Map(locs.map((l) => [l.id, l.code]));
-
-      // Saldo saat ini per (item, lokasi) + saldo awal (untuk cek rekonsiliasi).
-      const { data: balData, error: balErr } = await supabase
-        .from("inventory_balances")
-        .select("item_id, location_id, qty, opening_qty")
-        .in("location_id", locIds);
-      if (balErr) throw new Error(balErr.message);
-      const balances = ((balData ?? []) as {
-        item_id: string;
-        location_id: string;
-        qty: number | string;
-        opening_qty: number | string | null;
-      }[]).map((b) => ({
-        item_id: b.item_id,
-        location_id: b.location_id,
-        qty: Number(b.qty),
-        opening: Number(b.opening_qty ?? 0),
-      })) as PivotBalance[];
-
-      // Seluruh mutasi ledger gudang ini (paginasi per 1.000 baris).
-      // Tanggal transaksi diambil terpisah karena ledger hanya menyimpan
-      // transaction_id + created_at.
-      const ledRaw: {
-        item_id: string;
-        location_id: string;
-        qty_change: number | string;
-        transaction_id: string;
-        created_at: string;
-      }[] = [];
-      const pageSize = 1000;
-      let offset = 0;
-      while (true) {
-        const { data: ledBatch, error: ledErr } = await supabase
-          .from("inventory_ledger")
-          .select("item_id, location_id, qty_change, transaction_id, created_at")
-          .in("location_id", locIds)
-          .order("id", { ascending: true })
-          .range(offset, offset + pageSize - 1);
-        if (ledErr) throw new Error(ledErr.message);
-        const batch = (ledBatch ?? []) as {
-          item_id: string;
-          location_id: string;
-          qty_change: number | string;
-          transaction_id: string;
-          created_at: string;
-        }[];
-        ledRaw.push(...batch);
-        if (batch.length < pageSize) break;
-        offset += pageSize;
-      }
-
-      // Tanggal transaksi per id (chunk 200) — fallback ke created_at bila hilang.
-      const txnIds = [...new Set(ledRaw.map((r) => r.transaction_id))];
-      const txnDate = new Map<string, string>();
-      for (let i = 0; i < txnIds.length; i += 200) {
-        const chunk = txnIds.slice(i, i + 200);
-        const { data: txnData, error: txnErr } = await supabase
-          .from("inventory_transactions")
-          .select("id, transaction_date")
-          .in("id", chunk);
-        if (txnErr) throw new Error(txnErr.message);
-        for (const t of (txnData ?? []) as { id: string; transaction_date: string }[])
-          txnDate.set(t.id, t.transaction_date);
-      }
-      // Semua mutasi (tanpa filter tanggal): mutasi sebelum periode tidak
-      // memengaruhi tanggal mana pun, tapi dibutuhkan untuk cek rekonsiliasi
-      // riwayat (saldo awal + mutasi = saldo kini).
-      const moves: PivotMove[] = ledRaw.map((r) => ({
-        item_id: r.item_id,
-        location_id: r.location_id,
-        qty_change: Number(r.qty_change),
-        txnDate: txnDate.get(r.transaction_id) ?? r.created_at.slice(0, 10),
-      }));
-
-      // Nama / SKU / Stok Minimum (Buffer) / satuan item.
-      const itemIds = [
-        ...new Set([
-          ...balances.map((b) => b.item_id),
-          ...moves.map((m) => m.item_id),
-        ]),
-      ];
-      const itemMap = new Map<
-        string,
-        { sku: string; name: string; buffer: number; unitId: string | null }
-      >();
-      for (let i = 0; i < itemIds.length; i += 100) {
-        const chunk = itemIds.slice(i, i + 100);
-        const { data, error } = await supabase
-          .from("inventory_items")
-          .select("id, sku, name, min_stock, unit_id")
-          .in("id", chunk);
-        if (error) throw new Error(error.message);
-        for (const it of (data ?? []) as {
-          id: string;
-          sku: string;
-          name: string;
-          min_stock: number | null;
-          unit_id: string | null;
-        }[])
-          itemMap.set(it.id, {
-            sku: it.sku,
-            name: it.name,
-            buffer: Number(it.min_stock ?? 0),
-            unitId: it.unit_id,
-          });
-      }
-      const { data: unitData, error: unitErr } = await supabase
-        .from("units")
-        .select("id, code");
-      if (unitErr) throw new Error(unitErr.message);
-      const unitCode = new Map(
-        ((unitData ?? []) as { id: string; code: string }[]).map((u) => [
-          u.id,
-          (u.code ?? "-").toUpperCase(),
-        ]),
-      );
-
-      const info = new Map<string, PivotItemInfo>();
-      for (const key of new Set([
-        ...balances.map((b) => `${b.item_id}|${b.location_id}`),
-        ...moves.map((m) => `${m.item_id}|${m.location_id}`),
-      ])) {
-        const [itemId, locId] = key.split("|");
-        const it = itemMap.get(itemId);
-        if (!it) continue;
-        info.set(key, {
-          sku: it.sku,
-          name: it.name,
-          unit: (it.unitId ? unitCode.get(it.unitId) : undefined) ?? "-",
-          buffer: it.buffer,
-          locCode: locCode.get(locId) ?? "",
-          locName: locName.get(locId) ?? "-",
-        });
-      }
+      const { balances, moves, info } = pivotInputs;
 
       const pivotRows = buildPivotSeries(balances, moves, dates, info);
       if (pivotRows.length === 0) {

@@ -10,7 +10,18 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY);
 
-const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
+// R-11 (audit 10 Des 2026): JANGAN ada fallback "*" — bila env kosong,
+// gagal keras saat startup supaya kesalahan konfigurasi ketahuan sebelum
+// endpoint melayani request apa pun. Nilai produksi:
+// ALLOWED_ORIGIN=https://assetflow-opal.vercel.app (sudah di-set sebagai
+// Supabase Secret; bila edge function di-deploy ulang, pastikan secret ini
+// tetap ada di dashboard Supabase → Edge Functions → Secrets).
+const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN");
+if (!ALLOWED_ORIGIN) {
+  throw new Error(
+    "ALLOWED_ORIGIN belum di-set di env Edge Function (contoh: https://assetflow-opal.vercel.app).",
+  );
+}
 
 const cors = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,

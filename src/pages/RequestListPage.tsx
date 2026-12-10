@@ -12,6 +12,10 @@ import {
   type RequestPageRow,
   type RequestTabCounts,
 } from "../lib/paginationRpc";
+import {
+  fetchRequestItemsExport,
+  type RequestItemExportRow,
+} from "../lib/exportRpc";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/badge";
@@ -354,34 +358,29 @@ export function RequestListPage() {
       }
       const reqIds = exportRows.map((r) => r.id);
       const reqById = new Map(exportRows.map((r) => [r.id, r]));
-      const allItems: {
-        request_id: string;
-        qty_requested: number | string;
-        qty_approved: number | string | null;
-        qty_shipped: number | string;
-        barcode: string | null;
-        serial_number: string | null;
-        item_type: string | null;
-        status_aset: string | null;
-        resi: string | null;
-        item_status: string;
-        notes: string | null;
-        inventory_items: { sku: string; name: string } | { sku: string; name: string }[] | null;
-      }[] = [];
-
-      for (const batch of chunkArray(reqIds, 100)) {
-        const chunkItems = await fetchAllPages<typeof allItems[number]>((start, end) =>
-          supabase
-            .from("request_items")
-            .select(
-              "request_id, qty_requested, qty_approved, qty_shipped, barcode, serial_number, item_type, status_aset, resi, item_status, notes, inventory_items(sku, name)"
-            )
-            .in("request_id", batch)
-            .order("created_at", { ascending: true })
-            .order("id", { ascending: true })
-            .range(start, end)
-        );
-        allItems.push(...chunkItems);
+      // S-15: baris item rekap dari 1 RPC get_request_items_export —
+      // bila RPC gagal/belum diterapkan, jatuh kembali ke loader lama
+      // (fetchAllPages per chunk 100 request_id).
+      let allItems: RequestItemExportRow[];
+      try {
+        allItems = await fetchRequestItemsExport(supabase, reqIds);
+      } catch {
+        allItems = [];
+        for (const batch of chunkArray(reqIds, 100)) {
+          const chunkItems = await fetchAllPages<RequestItemExportRow>(
+            (start, end) =>
+              supabase
+                .from("request_items")
+                .select(
+                  "request_id, qty_requested, qty_approved, qty_shipped, barcode, serial_number, item_type, status_aset, resi, item_status, notes, inventory_items(sku, name)"
+                )
+                .in("request_id", batch)
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(start, end)
+          );
+          allItems.push(...chunkItems);
+        }
       }
 
       const headers = [

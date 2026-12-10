@@ -10,7 +10,8 @@
     "test": "vitest run",
     "sync:parser": "node scripts/sync-parser.mjs",
     "bundle:sync-fn": "node scripts/bundle-sync-fn.mjs",
-    "copas": "node scripts/make-copas.mjs"
+    "copas": "node scripts/make-copas.mjs",
+    "check:migrations": "node scripts/check-migration-versions.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import {
   SHIPPING_HEADERS,
   aggregateGroup,
+  appendAutoApproveNote,
   buildDupIndex,
   decideUploadRollback,
   filterDuplicateRows,
@@ -727,6 +728,8 @@ describe("pelunasan pending (matchPendingForLine)", () => {
     status_aset: "ASSET RETUR", qty_requested: 6, qty_approved: 6, qty_shipped: 0,
     item_status: "pending_sebagian", barcode: null, resi: null, created_at: "2026-11-18T00:00:00Z",
     ...over,
+    // Spread Partial<> bisa membawa notes: undefined — normalisasi ke null.
+    notes: over.notes ?? null,
   });
   const line = (qty: number, kodeKondisi: AggLine["kodeKondisi"] = "STOK-RETUR", isPending = false): AggLine => ({
     itemKey: "I1", itemName: "ITEM", kodeKondisi, isPending, qty, qtySource: "qty-kolom",
@@ -889,5 +892,27 @@ describe("keputusan rollback impor (T-1, decideUploadRollback)", () => {
       merged: false, requestId: null, insertedItemIds: [],
       shippedItemIds: [], shippedGroups: 0,
     })).toEqual({ deleteRequest: false, deleteItemIds: [], shippedNote: null });
+  });
+});
+
+describe("catatan persetujuan otomatis menunggu_stok (S-8)", () => {
+  it("menulis alasan ke catatan kosong", () => {
+    expect(appendAutoApproveNote(null)).toBe(
+      "Disetujui otomatis oleh upload dokumen — barang sudah terkirim."
+    );
+    expect(appendAutoApproveNote("")).toBe(
+      "Disetujui otomatis oleh upload dokumen — barang sudah terkirim."
+    );
+  });
+
+  it("menambahkan ke catatan yang sudah ada tanpa menimpa", () => {
+    expect(appendAutoApproveNote("Ket: kirim susulan")).toBe(
+      "Ket: kirim susulan\nDisetujui otomatis oleh upload dokumen — barang sudah terkirim."
+    );
+  });
+
+  it("tidak mendobel bila alasan sudah ada", () => {
+    const once = appendAutoApproveNote("Disetujui otomatis oleh upload dokumen — barang sudah terkirim.");
+    expect(appendAutoApproveNote(once)).toBe(once);
   });
 });

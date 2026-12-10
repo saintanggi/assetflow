@@ -24,6 +24,7 @@ import {
 } from "../features/requests/deleteItem";
 import {
   collectBarcodesWithQty,
+  formatUnmarkedBarcodeWarning,
   markShippedBarcodesBestEffort,
 } from "../features/requests/markShippedBarcodes";
 import { RequestPrintSheet } from "../features/requests/RequestPrintSheet";
@@ -45,6 +46,10 @@ import {
   type RequestItem,
   type StatusRequest,
 } from "../types/database";
+import {
+  formatShipError,
+  type StockByLocationMap,
+} from "../features/requests/shipStock";
 import {
   formatRequestStatus,
   parseRequestStatus,
@@ -95,21 +100,6 @@ function kindKeyFor(kode: string): keyof StockByKind | null {
   if (c.endsWith("-UNREADY")) return "unready";
   if (c.endsWith("-BARU")) return "baru";
   return null;
-}
-
-// Ubah pesan error teknis (berisi UUID) menjadi bahasa yang mudah dipahami.
-function formatShipError(raw: string, items: RequestItem[]): string {
-  const m = raw.match(/Stok tidak mencukupi \(item ([0-9a-f-]{36})/i);
-  if (m) {
-    const found = items.find((x) => x.item_id === m[1]);
-    const itemName = found?.inventory_items?.name ?? "barang";
-    const avail = raw.match(/tersedia ([\d.,]+)/i)?.[1] ?? "?";
-    const need = raw.match(/perubahan -([\d.,]+)/i)?.[1] ?? "?";
-    return `Stok "${itemName}" tidak cukup (tersedia ${avail}, dibutuhkan ${need}). Tambah stok dulu di menu Persediaan.`;
-  }
-  return raw
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]")
-    .trim() || "Gagal mengirim.";
 }
 
 export function RequestDetailPage() {
@@ -420,7 +410,10 @@ export function RequestDetailPage() {
           : asetUpper.includes("UNREADY")
             ? "STOK-UNREADY"
             : "STOK-BARU";
-        const defLoc = locList.find((l) => l.code.toUpperCase() === targetCode) ?? locList[0];
+        const defLoc = locList.find((l) => l.code.toUpperCase() === targetCode);
+        // R-6f: tanpa fallback ke lokasi pertama — bila lokasi STOK-* yang
+        // cocok tidak ada, shipLocation dibiarkan kosong (RPC mengabaikan
+        // parameter lokasi; lokasi potong dihitung dari Status Aset).
         if (defLoc) setShipLocation(defLoc.id);
       }
 
@@ -468,6 +461,20 @@ export function RequestDetailPage() {
     () => items.filter((x) => (x.qty_approved ?? 0) - (x.qty_shipped ?? 0) > 0 && x.item_status !== "ditolak"),
     [items]
   );
+
+  // Saldo per barang + lokasi untuk formatShipError (R-2): dipetakan dari
+  // stockByKind (baru/retur/unready) lewat akhiran kode lokasi.
+  const stockByLoc = useMemo(() => {
+    const m: StockByLocationMap = {};
+    for (const loc of locations) {
+      const k = kindKeyFor(loc.code);
+      if (!k) continue;
+      for (const [itemId, byKind] of Object.entries(stockByKind)) {
+        m[`${itemId}|${loc.id}`] = byKind[k] ?? 0;
+      }
+    }
+    return m;
+  }, [locations, stockByKind]);
 
   // Item yang bisa dikirim cepat: belum terkirim & tidak ditolak.
   const quickItems = useMemo(
@@ -537,12 +544,16 @@ export function RequestDetailPage() {
       // RPC mengembalikan id transaksi OUT (uuid); tidak memblokir bila gagal.
       // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya kode
       // yang benar-benar keluar yang ditandai, sisanya tetap di gudang).
-      await markShippedBarcodesBestEffort(
+      // R-1: kode yang tidak dikenal / sudah terkirim diperingatkan dengan
+      // menyebut kodenya (pengiriman tetap sukses).
+      const markedQuick = await markShippedBarcodesBestEffort(
         supabase,
         collectBarcodesWithQty(lines.map((l) => ({ barcode: l.barcode, qty: l.qty }))),
         typeof data === "string" ? data : null,
         req.branch_name ?? null
       );
+      const warnQuick = markedQuick ? formatUnmarkedBarcodeWarning(markedQuick) : null;
+      if (warnQuick) toast.warning(warnQuick);
       toast.success("Barang berhasil dikirim.");
       await load();
     } catch (e) {
@@ -560,6 +571,10 @@ export function RequestDetailPage() {
       return;
     }
     setBusy(true);
+    // R-4: laporkan item mana yang berhasil/gagal, bukan toast umum —
+    // loop berhenti di item pertama yang gagal, jadi nama item yang sudah
+    // tersimpan dicatat di sini untuk disebut di pesan error.
+    const reviewedNames: string[] = [];
     try {
       if (decision === "reject") {
         const { error } = await supabase
@@ -593,6 +608,7 @@ export function RequestDetailPage() {
         for (const x of items) {
           const q = Number(approved[x.id]);
           const minta = Number(x.qty_requested);
+          const itemName = x.inventory_items?.name ?? "barang";
           if (q > 0 && q < minta) {
             // Approve sebagian: baris asli jadi qty yg disetujui,
             // sisanya jadi baris pending "menunggu_stok" + keterangan gudang.
@@ -605,7 +621,7 @@ export function RequestDetailPage() {
                 item_status: "disetujui",
               })
               .eq("id", x.id);
-            if (updErr) throw new Error(updErr.message);
+            if (updErr) throw new Error(`Gagal menyimpan review untuk "${itemName}": ${updErr.message}`);
             const { error: insErr } = await supabase.from("request_items").insert({
               request_id: x.request_id,
               item_id: x.item_id,
@@ -617,7 +633,8 @@ export function RequestDetailPage() {
               item_status: "menunggu_stok",
               notes: `Menunggu stok: ${warehouseNote.trim()}`,
             });
-            if (insErr) throw new Error(insErr.message);
+            if (insErr) throw new Error(`Gagal menyimpan sisa menunggu stok untuk "${itemName}": ${insErr.message}`);
+            reviewedNames.push(itemName);
           } else {
             const { error } = await supabase
               .from("request_items")
@@ -626,7 +643,8 @@ export function RequestDetailPage() {
                 item_status: q > 0 ? "disetujui" : "ditolak",
               })
               .eq("id", x.id);
-            if (error) throw new Error(error.message);
+            if (error) throw new Error(`Gagal menyimpan review untuk "${itemName}": ${error.message}`);
+            reviewedNames.push(itemName);
           }
         }
         const allFull = items.every((x) => Number(approved[x.id]) >= Number(x.qty_requested));
@@ -652,7 +670,12 @@ export function RequestDetailPage() {
       await load();
       setShowReject(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan review.");
+      const base = e instanceof Error ? e.message : "Gagal menyimpan review.";
+      toast.error(
+        reviewedNames.length > 0
+          ? `${base} (Berhasil disimpan sebelum gagal: ${reviewedNames.join(", ")}.)`
+          : base
+      );
     } finally {
       setBusy(false);
     }
@@ -728,6 +751,8 @@ export function RequestDetailPage() {
       return;
     }
     setBusy(true);
+    // R-4: laporkan item mana yang berhasil/gagal, bukan toast umum.
+    const savedNames: string[] = [];
     try {
       for (const x of filled) {
         const p = proc[x.id];
@@ -741,7 +766,12 @@ export function RequestDetailPage() {
             processed_by: user?.id ?? null,
           })
           .eq("id", x.id);
-        if (error) throw new Error(error.message);
+        if (error) {
+          throw new Error(
+            `Gagal menyimpan "${x.inventory_items?.name ?? "barang"}": ${error.message}`
+          );
+        }
+        savedNames.push(x.inventory_items?.name ?? "barang");
       }
       if (req && ["disetujui", "disetujui_sebagian"].includes(req.status)) {
         await supabase.from("requests").update({ status: "diproses" }).eq("id", req.id);
@@ -749,7 +779,12 @@ export function RequestDetailPage() {
       toast.success(`${filled.length} item berhasil disimpan & ditandai Siap Kirim.`);
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan semua item.");
+      const base = e instanceof Error ? e.message : "Gagal menyimpan semua item.";
+      toast.error(
+        savedNames.length > 0
+          ? `${base} (Berhasil disimpan sebelum gagal: ${savedNames.join(", ")}.)`
+          : base
+      );
     } finally {
       setBusy(false);
     }
@@ -791,8 +826,9 @@ export function RequestDetailPage() {
       const { data, error } = await supabase.rpc("ship_request_items", {
         p_request_id: id,
         // RPC menentukan lokasi potong dari Status Asset tiap baris; parameter
-        // ini hanya dipertahankan untuk kompatibilitas signature.
-        p_location_id: shipLocation || locations[0]?.id || null,
+        // ini hanya dipertahankan untuk kompatibilitas signature (R-6f: tanpa
+        // fallback ke locations[0]).
+        p_location_id: shipLocation || null,
         p_lines: lines,
         p_notes: `Pengiriman ${req.request_number} ke ${req.branch_name}`,
       });
@@ -802,7 +838,9 @@ export function RequestDetailPage() {
       // `barcode` baris request_items yang dikirim (bisa banyak, dipisah \n).
       // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya kode
       // yang benar-benar keluar yang ditandai, sisanya tetap di gudang).
-      await markShippedBarcodesBestEffort(
+      // R-1: kode yang tidak dikenal / sudah terkirim diperingatkan dengan
+      // menyebut kodenya (pengiriman tetap sukses).
+      const markedShip = await markShippedBarcodesBestEffort(
         supabase,
         collectBarcodesWithQty(
           lines.map((l) => ({
@@ -813,10 +851,30 @@ export function RequestDetailPage() {
         typeof data === "string" ? data : null,
         req.branch_name ?? null
       );
-      toast.success(`Berhasil dikirim. Transaksi tercatat (ID: ${String(data).slice(0, 8)}…).`);
+      const warnShip = markedShip ? formatUnmarkedBarcodeWarning(markedShip) : null;
+      if (warnShip) toast.warning(warnShip);
+      // R-6b: tampilkan nomor dokumen (OUT-…) bukan potongan UUID transaksi.
+      let docLabel = "Berhasil dikirim.";
+      if (typeof data === "string") {
+        const { data: txn } = await supabase
+          .from("inventory_transactions")
+          .select("doc_number")
+          .eq("id", data)
+          .maybeSingle();
+        const docNo = (txn as { doc_number?: string | null } | null)?.doc_number;
+        if (docNo) docLabel = `Berhasil dikirim. Transaksi ${docNo} tercatat.`;
+      }
+      toast.success(docLabel);
       await load();
     } catch (e) {
-      toast.error(formatShipError(e instanceof Error ? e.message : "Gagal mengirim.", items));
+      toast.error(
+        formatShipError(e instanceof Error ? e.message : "Gagal mengirim.", {
+          items,
+          locations,
+          stock,
+          stockByLoc,
+        })
+      );
     } finally {
       setBusy(false);
     }

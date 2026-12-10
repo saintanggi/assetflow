@@ -167,8 +167,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     const { reply, file } = await runAgentChat({ messages, db, apiKey });
     res.status(200).json(file ? { reply, file } : { reply });
   } catch (e) {
-    res.status(500).json({
-      error: e instanceof Error ? `Terjadi kesalahan: ${e.message}` : "Terjadi kesalahan di server.",
-    });
+    // R-10 (audit 10 Des 2026): jangan bocorkan detail error internal ke
+    // client — pesan generik saja; detail ditulis ke log server.
+    console.error("api/chat error:", e);
+    res.status(500).json({ error: "Terjadi kesalahan di server." });
   }
 }

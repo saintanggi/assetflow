@@ -1,5 +1,13 @@
 # Sinkronisasi Otomatis dari Google Sheet
 
+> ⚠️ **STATUS: SINKRONISASI OTOMATIS DIMATIKAN — keputusan Anggi, 10 Des 2026 (temuan audit S-10).**
+> Sumber `Dokumen Pengiriman` harus tetap `is_active = false` dan **tidak ada** job
+> `pg_cron` yang menjalankannya. Panel di aplikasi hanya dipakai untuk impor
+> **manual** (Pratinjau / Sinkron sekarang). Jangan menjalankan bagian 4 (jadwal
+> `pg_cron`) tanpa keputusan baru dari Anggi. Tombol **Simpan** di panel tidak
+> pernah mengaktifkan sumber; tombol **Nonaktifkan** mematikan sumber yang masih
+> aktif. Mengaktifkan kembali hanya lewat keputusan eksplisit Anggi.
+
 Tim mengisi dokumen pengiriman di Google Sheet (satu **sheet per tanggal**, mis.
 `13 OKT`, `14 OKT`). Dengan fitur ini data itu **masuk ke sistem otomatis** — tidak
 perlu download → upload manual.
@@ -74,8 +82,14 @@ kanan:
 2. **Tes koneksi** → muncul nama sheet terbaru yang akan dipakai.
 3. Atur opsi (kurangi stok / izinkan minus / buat barang otomatis).
 4. **Simpan sumber**, lalu **Pratinjau** (lihat qty per barang) dan **Sinkron sekarang**.
+   Sumber tersimpan dalam keadaan **nonaktif** (sinkronisasi otomatis mati atas
+   keputusan Anggi) — impor hanya jalan manual dari panel ini.
 
 ## 4. Jadwalkan tiap 15 menit (pg_cron)
+
+> ⛔ **JANGAN dijalankan saat ini.** Penjadwalan otomatis dimatikan atas keputusan
+> Anggi (10 Des 2026, S-10). Bagian ini disimpan hanya sebagai arsip cara
+> mengaktifkan kembali bila suatu hari Anggi memutuskan sebaliknya.
 
 File siap copas: **`docs/sql/setup_cron.sql`** (ganti 2 placeholder di dalamnya).
 Jalankan di **SQL Editor** Supabase. **Jangan** commit kunci ini ke repo.

@@ -86,12 +86,21 @@ export function PublicDashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedQ, kategori]);
 
-  // Auto-refresh tiap 30 detik agar stok selalu terupdate.
+  // Auto-refresh tiap 60 detik agar stok selalu terupdate. Dijeda saat tab
+  // tidak aktif (R-13: document.hidden) supaya tidak membebani baterai/data
+  // di latar; begitu tab terlihat lagi, muat ulang sekali supaya datanya
+  // tidak basi.
   useEffect(() => {
-    const t = setInterval(() => {
+    const refreshIfVisible = () => {
+      if (document.hidden) return;
       void loadAssets(0, false);
-    }, 30000);
-    return () => clearInterval(t);
+    };
+    const t = setInterval(refreshIfVisible, 60000);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedQ, kategori]);
 

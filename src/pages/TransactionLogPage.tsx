@@ -3,7 +3,7 @@ import type { HTMLAttributes } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Download } from "lucide-react";
+import { AlertTriangle, Download } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { cn } from "../lib/utils";
 import { badgeDarkClass } from "../lib/statusColors";
@@ -15,6 +15,7 @@ import {
   classifyJenisStok,
   fetchTransactionDetailRows,
   fetchTransactionLog,
+  TRANSACTION_LOG_EXPORT_LIMIT,
 } from "../lib/transactionLogRpc";
 import type { JenisFilter, JenisStokFilter, LogRow, TransactionLogFilters } from "../lib/transactionLogRpc";
 import { parseProofUrls } from "../lib/proofUrls";
@@ -361,6 +362,14 @@ export function TransactionLogPage() {
         toast.error("Tidak ada data untuk diekspor.");
         return;
       }
+      // S-20: export diam-diam terpotong di 50.000 baris adalah laporan
+      // audit yang tidak lengkap tanpa disadari — peringatkan tegas
+      // SEBELUM file ditulis, supaya pengguna tahu Excel ini parsial.
+      if (res.exportTruncated) {
+        toast.warning(
+          `Export terpotong di ${TRANSACTION_LOG_EXPORT_LIMIT.toLocaleString("id-ID")} baris dari total ${res.totalCount.toLocaleString("id-ID")} baris — persempit filter tanggal/pencarian untuk mengekspor semuanya.`
+        );
+      }
       // File Excel dibaca seperti jurnal: tanggal tertua di atas, terbaru di
       // bawah. Tampilan layar tidak berubah (tetap terbaru di atas).
       await exportToExcel(
@@ -485,6 +494,22 @@ export function TransactionLogPage() {
               </div>
             </div>
           </div>
+
+          {/* S-20: peringatan persisten bila total baris sudah mencapai /
+              melewati batas export — export Excel hanya mengambil
+              TRANSACTION_LOG_EXPORT_LIMIT baris pertama. */}
+          {totalCount >= TRANSACTION_LOG_EXPORT_LIMIT && (
+            <p className="flex items-start gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-warn-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Total baris ({totalCount.toLocaleString("id-ID")}) sudah mencapai
+                batas export Excel {TRANSACTION_LOG_EXPORT_LIMIT.toLocaleString("id-ID")}{" "}
+                baris — Download Excel hanya mengambil{" "}
+                {TRANSACTION_LOG_EXPORT_LIMIT.toLocaleString("id-ID")} baris pertama.
+                Persempit filter tanggal/pencarian untuk mengekspor semuanya.
+              </span>
+            </p>
+          )}
 
           <DataTable
             columns={columns}

@@ -22,14 +22,6 @@ const DEFAULT_PAGE_SIZE = 15;
 /** Jeda debounce pencarian tabel sebelum query dikirim (input tetap responsif). */
 const SEARCH_DEBOUNCE_MS = 400;
 
-/**
- * Escape karakter LIKE (\, %, _) supaya pencarian global (?q=) tetap
- * substring biasa seperti sebelumnya — bukan pola wildcard. Koma juga
- * dibuang karena pemisah kondisi .or() PostgREST.
- */
-const escapeLike = (s: string) =>
-  s.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_").replace(/,/g, "");
-
 export function AssetListPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
@@ -56,9 +48,10 @@ export function AssetListPage() {
 
   /**
    * K-4: paginasi server-side murni PostgREST (.range() + count: exact) —
-   * tanpa RPC/DDL baru. ?q= memakai ilike biasa (bukan toleran, sama
-   * seperti sebelumnya); kotak cari tabel memakai pola toleran
-   * buildSearchPattern (spasi/underscore jadi %). Pencarian tabel mencakup
+   * tanpa RPC/DDL baru. S-6: ?q= (GlobalSearch) maupun kotak cari tabel
+   * memakai pola toleran buildSearchPattern yang sama (spasi/underscore
+   * jadi %, kapital diabaikan) — "ac indoor" menemukan "AC_Indoor_1.5_PK",
+   * sama seperti globalFilterFn DataTable. Pencarian tabel mencakup
    * kolom aset sendiri (kode/nama/kode publik/merek/model/kondisi/status);
    * nama kategori tidak lagi ikut tercari (placeholder hanya menyebut
    * kode/nama/kode publik).
@@ -71,13 +64,13 @@ export function AssetListPage() {
         .select(ASSET_SELECT, { count: "exact" })
         .eq("archived", false);
       if (q) {
-        const pat = `%${escapeLike(q)}%`;
+        const pat = buildSearchPattern(q);
         builder = builder.or(
           `asset_code.ilike.${pat},name.ilike.${pat},public_code.ilike.${pat}`
         );
       }
       if (debouncedTableSearch.trim()) {
-        const pat = buildSearchPattern(debouncedTableSearch.replace(/,/g, ""));
+        const pat = buildSearchPattern(debouncedTableSearch);
         builder = builder.or(
           `asset_code.ilike.${pat},name.ilike.${pat},public_code.ilike.${pat},brand.ilike.${pat},model.ilike.${pat},condition.ilike.${pat},status.ilike.${pat}`
         );

@@ -66,3 +66,67 @@
    ```sql
    UPDATE storage.buckets SET public = false WHERE id = 'surat-jalan';
    ```
+
+---
+
+## Perbaikan Audit 10 Des 2026 — Fase 3 (Sedang+Rendah), kelompok F
+
+Migrasi `20261210000011_storage_policies_sr_f.sql` (S-11, S-19) + perubahan
+kode R-7, R-10, R-11. R-12 didokumentasikan di sini sebagai trade-off yang
+diterima (bukan diperbaiki).
+
+- **S-11 — Policy Storage samakan dengan peran gudang.** Policy INSERT/UPDATE
+  bucket `surat-jalan` kini juga menerima `inventory.receive` dan
+  `inventory.issue` (sebelumnya hanya `inventory.manage` / `inventory.adjust` /
+  `settings.manage` / super admin), dan INSERT bucket `item-photos` kini juga
+  menerima `inventory.receive`. Tidak dilonggarkan lebih dari itu.
+- **S-19 — Hapus foto Surat Jalan dipersempit + tercatat.** Policy DELETE
+  bucket `surat-jalan` kini hanya super admin. Dipilih super-admin-only karena
+  aplikasi tidak punya alur hapus foto surat jalan sama sekali, jadi tidak ada
+  alur gudang yang sah yang rusak. Setiap penghapusan file di bucket
+  `surat-jalan`/`item-photos` dicatat trigger `trg_log_storage_delete` ke
+  `audit_logs` (action `storage.delete`). Batasan: trigger hanya mencatat
+  penghapusan lewat API Storage Supabase; file yang terhapus tidak bisa
+  dipulihkan dari audit log (hanya jejak).
+- **R-7 — CSP: `'unsafe-inline'` dihapus dari `script-src`, dipertahankan di
+  `style-src` (dengan alasan terdokumentasi).** Skrip tema inline di
+  `index.html` dipindah ke file eksternal `public/theme-init.js`, dan
+  `script-src` kini hanya `'self'` — diverifikasi headless: halaman utama
+  ter-render, tema diterapkan, tanpa pelanggaran `script-src`. Penghapusan
+  dari `style-src` DICOBA dan DIBATALKAN karena terverifikasi merusak:
+  library `@lucasmarkes/hairline` (figur Vault di landing page) menyuntik
+  elemen `<style>` saat runtime (`dist/index.js:54-57`), dan
+  `printSerialLabels.tsx:24` memakai `frame.style.cssText` — keduanya
+  diblokir CSP tanpa `'unsafe-inline'` (2 pelanggaran tercatat di konsol
+  Chromium headless). Tailwind v3 sendiri di-build lewat PostCSS (CSS
+  diekstrak ke file) dan `style={{...}}` React memakai CSSOM, jadi keduanya
+  tidak butuh `'unsafe-inline'` — yang butuh adalah dua pemakaian di atas.
+  `vercel.json` adalah JSON murni (tidak bisa berkomentar), jadi alasan ini
+  didokumentasikan di sini, bukan di file tersebut.
+- **R-10 — Error `/api/chat` generik.** `api/chat.ts` kini mengembalikan
+  `"Terjadi kesalahan di server."` ke client; detail error hanya ke log server
+  (`console.error`).
+- **R-11 — CORS `manage-users` gagal keras bila env kosong.** Fallback `"*"`
+  dihapus; `supabase/functions/manage-users/index.ts` melempar error saat
+  startup bila `ALLOWED_ORIGIN` tidak di-set. Nilai produksi
+  `ALLOWED_ORIGIN=https://assetflow-opal.vercel.app` sudah di-set sebagai
+  Supabase Secret — **pastikan secret ini tetap ada sebelum deploy ulang
+  edge function ini** (Supabase Dashboard → Edge Functions → Secrets), karena
+  tanpa secret tersebut function gagal start. Perubahan kode ini saja TIDAK
+  men-deploy ulang function; deploy dilakukan terpisah oleh koordinator.
+- **R-12 — User enumeration via `resolve_login_email`: DITERIMA SEBAGAI
+  TRADE-OFF (bukan diperbaiki, bukan tertunda).** Fungsi `SECURITY DEFINER`
+  `resolve_login_email` mengembalikan email asli untuk username aktif dan
+  alamat hasil konstruksi `<username>@inventory.internal` untuk username yang
+  tidak aktif/tidak ada, sehingga penyerang anonim bisa memastikan username
+  mana yang aktif dengan menebak-nebak. Ini trade-off yang disengaja dan
+  diketahui: login username butuh resolusi email tanpa membuka tabel
+  `user_accounts` ke anon (policy anon SELECT penuh sudah dicabut di migrasi
+  `20261015000028`). Menutup celah berarti fungsi selalu mengembalikan alamat
+  konstruksi — login tetap gagal untuk username salah, tapi pesan error
+  menjadi kurang jelas dan alur login berubah. Risiko dinilai rendah
+  (enumeration saja, tanpa kebocoran data; brute-force tetap dibatasi rate
+  limit bawaan Supabase Auth). Keputusan: diterima apa adanya; bila nanti
+  ingin ditutup, ubah fungsi agar selalu mengembalikan alamat konstruksi
+  dan/atau tambah rate limit di jalur ini. Juga didokumentasikan sebagai
+  komentar di migrasi `20261210000011`.

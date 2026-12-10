@@ -204,6 +204,12 @@ describe("migrasi 20261210000003 — RPC agregat & paginasi K-4 (PGlite)", () =>
       "utf8"
     );
     await db.exec(migration);
+    // R-5: status stok dari Baru + Retur saja (migrasi 20261210000014).
+    const migrationR5 = readFileSync(
+      new URL("../../supabase/migrations/20261210000014_inventory_status_shippable.sql", import.meta.url),
+      "utf8"
+    );
+    await db.exec(migrationR5);
   }, 60_000);
 
   afterAll(async () => {
@@ -309,9 +315,11 @@ describe("migrasi 20261210000003 — RPC agregat & paginasi K-4 (PGlite)", () =>
     });
     // I3: baru hanya lokasi STOK-BARU (GDG2-BARU tidak dihitung sbg baru);
     // total 2 (semua lokasi), opening_baru 1.
+    // R-5: status dari Baru+Retur = 1 < min 2 → menipis (unit GDG2-BARU
+    // tidak dihitung sebagai stok siap kirim).
     expect(byName.get("Kipas Angin")).toMatchObject({
       total_stock: 2, stock_baru: 1, stock_retur: 0,
-      opening_baru: 1, opening_retur: 0, stock_status: "aman",
+      opening_baru: 1, opening_retur: 0, stock_status: "menipis",
     });
     // I4: tanpa baris BARU -> opening_baru fallback = stock_baru = 0.
     expect(byName.get("Mouse Wireless")).toMatchObject({
@@ -327,9 +335,9 @@ describe("migrasi 20261210000003 — RPC agregat & paginasi K-4 (PGlite)", () =>
     const ac = await call<Res>("get_inventory_items_page", ["ac indoor", false, 1, 50]);
     expect(ac.total_count).toBe(1);
     expect(ac.rows[0]?.name).toBe("AC Indoor 1.5 PK");
-    // Cari status "menipis" -> hanya Printer.
+    // Cari status "menipis" -> Printer + Kipas (R-5: Kipas Baru+Retur 1 < min 2).
     const tipis = await call<Res>("get_inventory_items_page", ["menipis", false, 1, 50]);
-    expect(tipis.rows.map((r) => r.name)).toEqual(["Printer Barcode"]);
+    expect(tipis.rows.map((r) => r.name)).toEqual(["Kipas Angin", "Printer Barcode"]);
     // Toggle tanpa foto: semua kecuali Printer (satu-satunya berfoto).
     const noPhoto = await call<Res>("get_inventory_items_page", ["", true, 1, 50]);
     expect(noPhoto.total_count).toBe(5);
@@ -582,5 +590,35 @@ describe("migrasi 20261210000003 — RPC agregat & paginasi K-4 (PGlite)", () =>
       "baris", "", "", "", 1, 1, true,
     ]);
     expect(exp.rows).toHaveLength(6);
+  });
+
+  it("R-5: barang yang hanya punya stok Unready berstatus habis (bukan aman)", async () => {
+    type Row = {
+      name: string; total_stock: number; stock_baru: number;
+      stock_retur: number; stock_status: string;
+    };
+    type Res = { rows: Row[]; total_count: number };
+    // Item baru I7: 10 unit HANYA di STOK-UNREADY, min_stock 5.
+    await db.exec(`
+      INSERT INTO public.inventory_items
+        (id, sku, name, category_id, brand, model, unit_id, barcode,
+         min_stock, location_id, supplier_id, purchase_price, is_active,
+         photo_url, safety_stock, created_at, updated_at)
+        VALUES ('00000000-0000-0000-0000-0000000000d7', 'UNR-001',
+          'Timbangan Unready', '00000000-0000-0000-0000-0000000000e1', NULL,
+          NULL, '00000000-0000-0000-0000-0000000000e2', NULL, 5, NULL, NULL,
+          1000, true, NULL, 0, now(), now());
+      INSERT INTO public.inventory_balances (item_id, location_id, qty, opening_qty)
+        VALUES ('00000000-0000-0000-0000-0000000000d7', '${L_UNREADY}', 10, 10);
+    `);
+    const all = await call<Res>("get_inventory_items_page", ["Timbangan Unready", false, 1, 50]);
+    expect(all.total_count).toBe(1);
+    // total tetap 10 (kolom tampilan tidak berubah), tapi status habis.
+    expect(all.rows[0]).toMatchObject({
+      total_stock: 10, stock_baru: 0, stock_retur: 0, stock_status: "habis",
+    });
+    // Cari status "habis" ikut menemukannya.
+    const habis = await call<Res>("get_inventory_items_page", ["habis", false, 1, 50]);
+    expect(habis.rows.map((r) => r.name)).toContain("Timbangan Unready");
   });
 });

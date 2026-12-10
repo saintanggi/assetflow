@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadXlsx } from "./xlsxLazy";
 import type { XlsxModule } from "./xlsxLazy";
 import { exportToExcel } from "./excel.js";
-import { buildSearchPattern, todayLocalDate } from "./format.js";
+import { buildSearchPattern, escapeLikePattern, todayLocalDate } from "./format.js";
 import { parseSheetDateOrNull, toCode } from "./shippingUpload.js";
 
 export type KondisiUnit = "BARU" | "RETUR" | "UNREADY";
@@ -378,6 +378,12 @@ export async function lookupBarcodes(
  * Cari barang berdasarkan SKU persis (case-insensitive) dulu; kalau tidak
  * ada, cari nama toleran (spasi/underscore, kapital). Nama yang cocok >1
  * (ambigu) mengembalikan null.
+ *
+ * S-5: pola SKU di-escape (escapeLikePattern) supaya "_" / "%" / "\" di
+ * input dibaca harfiah, bukan wildcard LIKE; limit(2) + order supaya
+ * ambiguitas terdeteksi — bila cocok >1 (mis. dua SKU beda kapital saja),
+ * kembalikan null (ambigu) seperti pencarian nama, jangan diam-diam
+ * ambil baris pertama.
  */
 export async function lookupItemBySkuOrName(
   db: SupabaseClient,
@@ -388,10 +394,13 @@ export async function lookupItemBySkuOrName(
   const { data: bySku, error: skuError } = await db
     .from("inventory_items")
     .select("id, sku, name")
-    .ilike("sku", trimmed)
-    .limit(1);
+    .ilike("sku", escapeLikePattern(trimmed))
+    .order("sku", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(2);
   if (skuError) throw new Error(skuError.message);
-  if (bySku && bySku.length > 0) {
+  if (bySku && bySku.length > 1) return null;
+  if (bySku && bySku.length === 1) {
     const row = bySku[0] as { id: string; sku: string; name: string };
     return { id: row.id, sku: row.sku, name: row.name };
   }
@@ -498,19 +507,49 @@ export async function saveUnitBarcodes(
   return result;
 }
 
+export interface MarkBarcodesShippedResult {
+  /** Kode yang berhasil ditandai terkirim. */
+  marked: string[];
+  /** Kode yang tidak ada di tabel barcode sama sekali (salah ketik / belum terdaftar). */
+  unknown: string[];
+  /** Kode yang ada tapi sudah tidak berstatus 'di_gudang' (mis. sudah terkirim). */
+  alreadyShipped: string[];
+}
+
 /**
  * Tandai barcode terkirim: hanya baris 'di_gudang' yang diubah menjadi
- * 'terkirim' (+ transaksi keluar + gerai terakhir). Mengembalikan jumlah
- * baris ter-update; barcode yang tidak ketemu diabaikan diam-diam.
+ * 'terkirim' (+ transaksi keluar + gerai terakhir). Mengembalikan rincian
+ * per kode supaya pemanggil bisa memperingatkan operator bila ada kode yang
+ * tidak ketemu — dulu kode yang tidak ketemu diabaikan diam-diam (R-1),
+ * sehingga salah ketik barcode di Kirim Cepat membuat unit tidak pernah
+ * berstatus terkirim tanpa ada yang tahu.
  */
 export async function markBarcodesShipped(
   db: SupabaseClient,
   codes: string[],
   keluar_transaction_id: string | null,
   gerai: string | null
-): Promise<number> {
+): Promise<MarkBarcodesShippedResult> {
   const normalized = dedupeBarcodes(codes);
-  if (normalized.length === 0) return 0;
+  const empty: MarkBarcodesShippedResult = { marked: [], unknown: [], alreadyShipped: [] };
+  if (normalized.length === 0) return empty;
+  // Cari dulu status tiap kode supaya yang tidak ketemu / sudah terkirim
+  // bisa dilaporkan dengan namanya, bukan sekadar "jumlah tidak cocok".
+  const { data: existing, error: lookupError } = await db
+    .from("inventory_unit_barcodes")
+    .select("barcode, status")
+    .in("barcode", normalized);
+  if (lookupError) throw new Error(lookupError.message);
+  const statusByCode = new Map(
+    ((existing ?? []) as { barcode: string; status: string }[]).map((r) => [
+      r.barcode,
+      r.status,
+    ])
+  );
+  const unknown = normalized.filter((c) => !statusByCode.has(c));
+  const alreadyShipped = normalized.filter(
+    (c) => statusByCode.get(c) !== undefined && statusByCode.get(c) !== "di_gudang"
+  );
   const { data, error } = await db
     .from("inventory_unit_barcodes")
     .update({
@@ -522,7 +561,11 @@ export async function markBarcodesShipped(
     .in("barcode", normalized)
     .select("barcode");
   if (error) throw new Error(error.message);
-  return (data ?? []).length;
+  return {
+    marked: ((data ?? []) as { barcode: string }[]).map((r) => r.barcode),
+    unknown,
+    alreadyShipped,
+  };
 }
 
 interface TransactionDoc {

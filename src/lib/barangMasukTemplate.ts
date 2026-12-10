@@ -396,6 +396,13 @@ export interface PostTransactionInput {
   notes?: string | null;
   items: TransactionItemInput[];
   suratJalanUrl?: string | null;
+  /**
+   * S-12 (migrasi 20261210000009): RPC mewajibkan Foto Surat Jalan untuk
+   * in/out bila requireProof tidak diisi (default true). Hanya jalur sah
+   * tanpa foto yang boleh mengeset false — saat ini HANYA Gas template
+   * (ReceivePage, penyimpangan desain S-2). Form manual tidak mengesetnya.
+   */
+  requireProof?: boolean;
 }
 
 /**
@@ -417,6 +424,7 @@ export async function postInventoryTransaction(
     p_notes: input.notes ?? null,
     p_items: input.items,
     p_surat_jalan_url: input.suratJalanUrl ?? null,
+    p_require_proof: input.requireProof ?? true,
   });
   if (error) throw new Error(error.message);
   return String(data ?? "");

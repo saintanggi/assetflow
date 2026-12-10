@@ -280,6 +280,17 @@ body {
   animation: gd-pulse 1.2s ease-in-out infinite;
 }
 
+/* R-14: jeda animasi Gudang Digital saat tab tidak terlihat — kelas
+ * .gd-paused ditambah/dihapus dari GudangDigitalPage lewat visibilitychange.
+ * animation-play-state (bukan none) supaya animasi lanjut dari posisi
+ * terakhir saat tab terlihat lagi, bukan mulai dari awal. */
+.gd-paused .gd-bob,
+.gd-paused .gd-bob-slow,
+.gd-paused .gd-belt,
+.gd-paused .gd-pulse {
+  animation-play-state: paused;
+}
+
 /* Animasi maskot "Agent" (9 Des 2026) — hanya transform/opacity, tanpa
  * library, tanpa video. Robot melayang halus, cincin tombol berdenyut,
  * mata berkedip, lampu antena berdenyut, titik online berdenyut. */

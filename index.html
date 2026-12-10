@@ -7,16 +7,7 @@
     <meta name="description" content="Inventory Warehouse — Sistem informasi manajemen aset tetap dan persediaan gudang" />
     <meta name="theme-color" content="#1F2937" />
     <title>Inventory Warehouse — Manajemen Aset & Gudang</title>
-    <script>
-      /* Terapkan tema tersimpan sebelum React dimuat (tanpa ini halaman sempat
-         berkedip gelap bagi user yang memilih mode terang). */
-      try {
-        document.documentElement.dataset.theme =
-          localStorage.getItem("assetflow-theme") === "light" ? "light" : "dark";
-      } catch (e) {
-        document.documentElement.dataset.theme = "dark";
-      }
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

@@ -550,6 +550,10 @@ export function TransactionForm({
       return "Lokasi asal wajib dipilih.";
     }
     // Cek stok cukup SEBELUM upload foto surat jalan supaya tidak menyisakan file yatim.
+    // R-3: selama saldo masih dimuat, JANGAN lolos diam-diam — minta tunggu.
+    if (needSource && effectiveSourceId && loadingBalances) {
+      return "Saldo stok masih diperiksa — tunggu sebentar lalu coba lagi.";
+    }
     if (needSource && effectiveSourceId && !loadingBalances) {
       for (const r of rows) {
         if (!r.item) continue;
@@ -567,9 +571,12 @@ export function TransactionForm({
       return "Lokasi tujuan wajib dipilih.";
     }
     // Minimal 1 foto surat jalan wajib untuk Barang Masuk & Keluar.
+    // (S-1) No PO TIDAK menggantikan foto: label/pesan lama yang menyebut
+    // "atau No PO" menyesatkan karena validasi tidak pernah memeriksa kolom
+    // Referensi sebagai alternatif. Foto tetap wajib (aturan tetap).
     if (usesJenisStok && photos.length === 0) {
       return isMasuk
-        ? "Minimal 1 foto Surat Jalan atau No PO wajib dilampirkan untuk Barang Masuk."
+        ? "Minimal 1 foto Surat Jalan wajib dilampirkan untuk Barang Masuk."
         : "Minimal 1 foto Surat Jalan wajib dilampirkan untuk Barang Keluar.";
     }
     if (needSource && needDest && sourceId === destId)
@@ -794,9 +801,7 @@ export function TransactionForm({
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="trx-sj-photo" className="text-white">
-                {isMasuk
-                  ? "Foto Surat Jalan / No PO (wajib, minimal 1)"
-                  : "Foto Surat Jalan (wajib, minimal 1)"}
+                Foto Surat Jalan (wajib, minimal 1)
               </Label>
               {photos.length > 0 && (
                 <div className="flex flex-wrap gap-3">
@@ -860,9 +865,7 @@ export function TransactionForm({
                 onChange={handlePhotoSelect}
               />
               <p className="text-xs text-ink-300">
-                {isMasuk
-                  ? "Wajib minimal 1 foto surat jalan atau nomor PO. Jika SJ lebih dari 1, pilih beberapa file sekaligus atau tambah satu per satu."
-                  : "Wajib minimal 1 foto surat jalan. Jika SJ lebih dari 1, pilih beberapa file sekaligus atau tambah satu per satu."}
+                Wajib minimal 1 foto surat jalan — No PO saja tidak cukup. Jika SJ lebih dari 1, pilih beberapa file sekaligus atau tambah satu per satu.
               </p>
               <p className="text-xs text-ink-300">
                 Atau tempel dari clipboard: salin gambar (dari WA / screenshot), lalu tekan Ctrl+V di halaman ini (bisa tempel berkali-kali).
@@ -1096,8 +1099,12 @@ export function TransactionForm({
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "Memposting…" : submitLabel}
+        <Button type="submit" disabled={submitting || (needSource && loadingBalances)}>
+          {submitting
+            ? "Memposting…"
+            : needSource && loadingBalances
+              ? "Memeriksa stok…"
+              : submitLabel}
         </Button>
       </div>
 

@@ -43,4 +43,27 @@ describe("supabasePagination", () => {
     expect(chunks[1]).toHaveLength(100);
     expect(chunks[2]).toHaveLength(50);
   });
+
+  it("R-6e: melempar error (bukan berhenti diam-diam) bila batas maxRows tercapai", async () => {
+    // Sumber tak berujung: tiap halaman selalu penuh (maxRows kelipatan
+    // pageSize supaya halaman terakhir pun penuh).
+    await expect(
+      fetchAllPages<{ idx: number }>(
+        async (from, to) => ({
+          data: Array.from({ length: to - from + 1 }, (_, k) => ({ idx: from + k })),
+          error: null,
+        }),
+        { pageSize: 2, maxRows: 6 }
+      )
+    ).rejects.toThrow(/melebihi batas 6 baris/);
+  });
+
+  it("R-6e: tidak melempar bila data habis sebelum batas (batch terakhir pendek)", async () => {
+    const total = Array.from({ length: 4 }, (_, i) => ({ id: i + 1 }));
+    const result = await fetchAllPages<{ id: number }>(
+      async (from, to) => ({ data: total.slice(from, to + 1), error: null }),
+      { pageSize: 2, maxRows: 5 }
+    );
+    expect(result).toHaveLength(4);
+  });
 });

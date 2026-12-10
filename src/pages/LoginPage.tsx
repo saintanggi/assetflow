@@ -92,6 +92,12 @@ export function LoginPage() {
       }
     }
 
+    // S-13 (CAPTCHA login): masih TERTUNDA — site key belum ada (menunggu
+    // Anggi), jadi belum ada widget captcha di halaman ini dan login jalan
+    // seperti sekarang. Bila nanti widget dipasang (lihat
+    // docs/CAPTCHA_LOGIN.md), ambil tokennya lalu panggil
+    // signIn(email, data.password, captchaToken) — AuthContext sudah
+    // meneruskan token itu ke Supabase hanya bila tersedia.
     const { error } = await signIn(email, data.password);
     if (error) {
       setFormError("Username atau kata sandi salah");

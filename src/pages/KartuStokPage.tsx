@@ -256,6 +256,12 @@ export function KartuStokPage() {
       p_reference: ticket.trim() || null,
       p_notes: notes.trim() || `Input kartu stok${ticket.trim() ? ` tiket ${ticket.trim()}` : ""}`,
       p_items: items,
+      // S-12 (migrasi 20261210000009): Kartu Stok adalah koreksi admin atas
+      // kartu stok — tanpa surat jalan. RPC mewajibkan foto untuk in/out
+      // bila p_require_proof tidak di-false-kan; jalur ini pengecualian
+      // yang sah ("koreksi admin" memang opsional per komentar migrasi
+      // 20261123000001).
+      p_require_proof: false,
     });
     if (error) throw new Error(error.message);
     return String(data ?? "");

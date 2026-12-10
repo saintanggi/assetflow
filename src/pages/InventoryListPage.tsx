@@ -240,8 +240,11 @@ export function InventoryListPage() {
     return itemData.map((it) => {
       const total = totals.get(it.id) ?? 0;
       const min = it.min_stock ?? 0;
+      // R-5: status dari stok SIAP KIRIM (Baru + Retur) saja — Unready tidak
+      // bisa dikirim, jadi tidak boleh membuat status jadi "aman".
+      const shippable = (baruMap.get(it.id) ?? 0) + (returMap.get(it.id) ?? 0);
       const status: StockStatus =
-        total <= 0 ? "habis" : total < min ? "menipis" : "aman";
+        shippable <= 0 ? "habis" : shippable < min ? "menipis" : "aman";
       return {
         ...it,
         total_stock: total,
@@ -445,8 +448,16 @@ export function InventoryListPage() {
 
   const saveAdjust = async () => {
     if (!adjustItem) return;
-    const targetBaru = Number(adjustBaru);
-    const targetRetur = Number(adjustRetur);
+    // R-6a: input kosong = "tidak berubah" (pakai Stok Awal saat ini),
+    // BUKAN 0 — mengosongkan kolom lalu Simpan tidak boleh mengeset 0.
+    const rawBaru = adjustBaru.trim();
+    const rawRetur = adjustRetur.trim();
+    if (rawBaru === "" && rawRetur === "") {
+      toast.error("Tidak ada perubahan — isi Stok Awal Baru atau Retur.");
+      return;
+    }
+    const targetBaru = rawBaru === "" ? (adjustItem.opening_baru ?? 0) : Number(rawBaru);
+    const targetRetur = rawRetur === "" ? (adjustItem.opening_retur ?? 0) : Number(rawRetur);
     if (isNaN(targetBaru) || targetBaru < 0 || isNaN(targetRetur) || targetRetur < 0) {
       toast.error("Stok harus angka ≥ 0.");
       return;

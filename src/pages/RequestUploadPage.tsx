@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { loadXlsx } from "../lib/xlsxLazy";
 import { Download, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from "lucide-react";
@@ -7,8 +7,10 @@ import { supabase } from "../lib/supabase";
 import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
 import {
   collectBarcodesWithQty,
+  formatUnmarkedBarcodeWarning,
   markShippedBarcodesBestEffort,
 } from "../features/requests/markShippedBarcodes";
+import { formatShipError } from "../features/requests/shipStock";
 import { generateSkus } from "../lib/sku";
 import { cn } from "../lib/utils";
 import { formatDate } from "../lib/format";
@@ -24,8 +26,14 @@ import { CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
 import {
+  aggregateOutQty,
+  projectMinusWarnings,
+  type MinusWarning,
+} from "../lib/minusProjection";
+import {
   SHIPPING_HEADERS,
   aggregateGroup,
+  appendAutoApproveNote,
   asetLabelOf,
   buildDupIndex,
   decideUploadRollback,
@@ -76,22 +84,6 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 const DARK_OUTLINE_BTN =
   "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
 
-function formatShipError(raw: string, itemNameById: Map<string, string>): string {
-  // Pola: Stok tidak mencukupi (item <uuid>, lokasi <uuid>): tersedia X, perubahan -Y
-  const m = raw.match(/Stok tidak mencukupi \(item ([0-9a-f-]{36})/i);
-  if (m) {
-    const itemName = itemNameById.get(m[1]) ?? "barang";
-    const avail = raw.match(/tersedia ([\d.,]+)/i)?.[1] ?? "?";
-    const need = raw.match(/perubahan -([\d.,]+)/i)?.[1] ?? "?";
-    return `${itemName}: stok tidak cukup (tersedia ${avail}, dibutuhkan ${need}). Isi stok dulu atau matikan "Kurangi stok otomatis".`;
-  }
-  // Pola lain dari RPC: bersihkan UUID yang tersisa.
-  return raw
-    .replace(/Gagal kirim [A-Z0-9-]+:\s*/i, "")
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]")
-    .trim() || "gagal tanpa keterangan";
-}
-
 interface Preview {
   /** Semua baris valid di file (belum difilter duplikat) — dipakai ulang saat import. */
   rows: ParsedShippingRow[];
@@ -120,15 +112,7 @@ interface Preview {
   existingTickets: string[];
 }
 
-/** Barang yang stoknya akan minus kalau file ini diimpor (potong stok aktif). */
-interface MinusWarning {
-  itemName: string;
-  kondisi: KodeKondisi;
-  stockNow: number;
-  qtyOut: number;
-  /** Sisa stok setelah dipotong — selalu negatif di daftar ini. */
-  projected: number;
-}
+/** Barang yang stoknya akan minus kalau file ini diimpor — lihat src/lib/minusProjection.ts. */
 
 const uuid = (): string =>
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -186,11 +170,12 @@ async function loadPendingForTickets(tickets: string[]): Promise<PendingItem[]> 
         item_status: string;
         barcode: string | null;
         resi: string | null;
+        notes: string | null;
         created_at: string;
       }>((from, to) =>
         supabase
           .from("request_items")
-          .select("id, request_id, item_id, status_aset, qty_requested, qty_approved, qty_shipped, item_status, barcode, resi, created_at")
+          .select("id, request_id, item_id, status_aset, qty_requested, qty_approved, qty_shipped, item_status, barcode, resi, notes, created_at")
           .in("request_id", idBatch)
           .in("item_status", ["pending_sebagian", "menunggu_stok"])
           .order("created_at", { ascending: true })
@@ -206,7 +191,7 @@ async function loadPendingForTickets(tickets: string[]): Promise<PendingItem[]> 
           status_aset: it.status_aset, qty_requested: it.qty_requested,
           qty_approved: it.qty_approved, qty_shipped: it.qty_shipped,
           item_status: it.item_status, barcode: it.barcode, resi: it.resi,
-          created_at: it.created_at,
+          notes: it.notes, created_at: it.created_at,
         });
       }
     }
@@ -260,6 +245,8 @@ export function RequestUploadPage() {
   /** Peringatan stok minus untuk pratinjau saat ini (null = belum dicek / tidak berlaku). */
   const [minusWarnings, setMinusWarnings] = useState<MinusWarning[] | null>(null);
   const [minusLoading, setMinusLoading] = useState(false);
+  /** S-7: barang yang diproyeksikan minus saat konfirmasi kedua sebelum Gas — dicatat di hasil impor. */
+  const minusAtConfirmRef = useRef<MinusWarning[]>([]);
   /**
    * Perbandingan file dengan Google Sheet (dokumen pengiriman) — pengingat
    * saja, BUKAN penghalang: upload tetap bisa lanjut walau ada beda.
@@ -296,6 +283,47 @@ export function RequestUploadPage() {
     };
   }, [preview]);
 
+  // S-7: hitung proyeksi minus dari saldo live terbaru. Dipakai pratinjau
+  // (useEffect di bawah) DAN dihitung ulang sesaat sebelum Gas di runImport
+  // — saldo bisa berubah antara pratinjau dan Gas, dan peringatan pratinjau
+  // saja tidak menghalangi impor. Mengembalikan [] bila tidak ada yang minus.
+  const computeMinusWarnings = useCallback(async (): Promise<MinusWarning[]> => {
+    if (!preview || !deductStock) return [];
+    const out = aggregateOutQty(preview.lines);
+    if (out.size === 0) return [];
+    const { data: locs } = await supabase
+      .from("locations")
+      .select("id, code")
+      .in("code", ["STOK-BARU", "STOK-RETUR", "STOK-UNREADY"]);
+    const locByKode = new Map(
+      ((locs ?? []) as { id: string; code: string }[]).map((l) => [l.code, l.id])
+    );
+    const locIds = [...locByKode.values()];
+    if (locIds.length === 0) return [];
+    const itemIds = [...new Set([...out.keys()].map((k) => k.split("|")[0]))];
+    const stockMap = new Map<string, number>();
+    for (const idBatch of chunkArray(itemIds, 100)) {
+      const bals = await fetchAllPages<{
+        item_id: string;
+        location_id: string;
+        qty: number | string;
+      }>((from, to) =>
+        supabase
+          .from("inventory_balances")
+          .select("item_id, location_id, qty")
+          .in("item_id", idBatch)
+          .in("location_id", locIds)
+          .order("item_id", { ascending: true })
+          .order("location_id", { ascending: true })
+          .range(from, to)
+      );
+      for (const b of bals) {
+        stockMap.set(`${b.item_id}|${b.location_id}`, Number(b.qty) || 0);
+      }
+    }
+    return projectMinusWarnings(out, stockMap, locByKode);
+  }, [preview, deductStock]);
+
   // Cek stok minus: bandingkan qty keluar di pratinjau dengan stok saat ini per
   // barang + lokasi. Hanya jalan saat opsi "Kurangi stok otomatis" aktif — kalau
   // mati, impor tidak mengubah stok jadi tidak ada yang bisa minus.
@@ -309,77 +337,7 @@ export function RequestUploadPage() {
     setMinusLoading(true);
     void (async () => {
       try {
-        // Agregasi qty keluar per barang + kondisi (hanya baris TERKIRIM yang motong stok).
-        const out = new Map<string, { itemName: string; kondisi: KodeKondisi; qty: number }>();
-        for (const l of preview.lines) {
-          if (l.isPending) continue;
-          if (l.itemKey.startsWith("NAME:")) continue; // barang baru — sudah diperingatkan di kotak lain
-          const key = `${l.itemKey}|${l.kodeKondisi}`;
-          const cur = out.get(key) ?? { itemName: l.itemName, kondisi: l.kodeKondisi, qty: 0 };
-          cur.qty += l.qty;
-          out.set(key, cur);
-        }
-        if (out.size === 0) {
-          if (!cancelled) {
-            setMinusWarnings([]);
-            setMinusLoading(false);
-          }
-          return;
-        }
-        const { data: locs } = await supabase
-          .from("locations")
-          .select("id, code")
-          .in("code", ["STOK-BARU", "STOK-RETUR", "STOK-UNREADY"]);
-        const locByKode = new Map(
-          ((locs ?? []) as { id: string; code: string }[]).map((l) => [l.code, l.id])
-        );
-        const locIds = [...locByKode.values()];
-        if (locIds.length === 0) {
-          if (!cancelled) {
-            setMinusWarnings([]);
-            setMinusLoading(false);
-          }
-          return;
-        }
-        const itemIds = [...new Set([...out.keys()].map((k) => k.split("|")[0]))];
-        const stockMap = new Map<string, number>();
-        for (const idBatch of chunkArray(itemIds, 100)) {
-          const bals = await fetchAllPages<{
-            item_id: string;
-            location_id: string;
-            qty: number | string;
-          }>((from, to) =>
-            supabase
-              .from("inventory_balances")
-              .select("item_id, location_id, qty")
-              .in("item_id", idBatch)
-              .in("location_id", locIds)
-              .order("item_id", { ascending: true })
-              .order("location_id", { ascending: true })
-              .range(from, to)
-          );
-          for (const b of bals) {
-            stockMap.set(`${b.item_id}|${b.location_id}`, Number(b.qty) || 0);
-          }
-        }
-        const warnings: MinusWarning[] = [];
-        for (const [key, v] of out) {
-          const [itemId, kode] = key.split("|");
-          const locId = locByKode.get(kode);
-          if (!locId) continue;
-          const now = stockMap.get(`${itemId}|${locId}`) ?? 0;
-          const projected = now - v.qty;
-          if (projected < 0) {
-            warnings.push({
-              itemName: v.itemName,
-              kondisi: kode as KodeKondisi,
-              stockNow: now,
-              qtyOut: v.qty,
-              projected,
-            });
-          }
-        }
-        warnings.sort((a, b) => a.projected - b.projected);
+        const warnings = await computeMinusWarnings();
         if (!cancelled) {
           setMinusWarnings(warnings);
           setMinusLoading(false);
@@ -394,7 +352,7 @@ export function RequestUploadPage() {
     return () => {
       cancelled = true;
     };
-  }, [preview, deductStock]);
+  }, [computeMinusWarnings, preview, deductStock]);
 
   // Cek dengan Google Sheet (dokumen pengiriman): bandingkan baris file dengan
   // baris Sheet untuk tanggal yang sama. PENGINGAT SAJA — hasilnya tidak
@@ -736,6 +694,29 @@ export function RequestUploadPage() {
     setImporting(true);
     setResult(null);
     try {
+      // S-7: hitung ulang proyeksi minus dari saldo live TERBARU sesaat
+      // sebelum Gas — saldo bisa berubah sejak pratinjau. Upload massal
+      // TETAP boleh minus (aturan desain), tapi butuh konfirmasi eksplisit
+      // kedua; barang yang minus dicatat di hasil impor.
+      minusAtConfirmRef.current = [];
+      if (deductStock) {
+        setProgress("Menghitung ulang proyeksi stok minus dari saldo terbaru…");
+        const freshWarnings = await computeMinusWarnings();
+        if (freshWarnings.length > 0) {
+          const list = freshWarnings
+            .map((w) => `• ${w.itemName} (${asetLabelOf(w.kondisi)}): stok ${w.stockNow}, keluar ${w.qtyOut}, sisa ${w.projected}`)
+            .join("\n");
+          const ok = window.confirm(
+            `Stok akan minus untuk ${freshWarnings.length} barang (dihitung ulang dari saldo terbaru):\n\n${list}\n\nLanjutkan impor? Stok akan tercatat minus.`
+          );
+          if (!ok) {
+            toast.info("Impor dibatalkan — stok tidak berubah.");
+            return;
+          }
+          minusAtConfirmRef.current = freshWarnings;
+        }
+      }
+
       // 1) Match / buat barang.
       setProgress("Mencocokkan barang…");
       const items = await fetchAllPages<{ id: string; name: string }>((from, to) =>
@@ -821,6 +802,12 @@ export function RequestUploadPage() {
       let totalQty = 0;
       let fulfilledRows = 0;
       let fulfilledQty = 0;
+      /** S-8: baris menunggu_stok yang disetujui otomatis selama impor ini. */
+      let autoApprovedRows = 0;
+      // R-1: kode barcode yang tidak berhasil ditandai terkirim di semua
+      // grup dikumpulkan di sini, lalu diperingatkan sekali di akhir impor.
+      const unmarkedUnknown: string[] = [];
+      const unmarkedAlready: string[] = [];
       const failures: { ticket: string; detail: string }[] = [];
       let n = 0;
       for (const rs of groups.values()) {
@@ -1014,6 +1001,11 @@ export function RequestUploadPage() {
               if (u.needsApprove) {
                 patch.item_status = "pending_sebagian";
                 if (pend.qty_approved == null) patch.qty_approved = pend.qty_requested;
+                // S-8: pelunasan otomatis baris menunggu_stok disengaja
+                // (barangnya memang sudah dikirim) — tulis alasannya ke
+                // catatan baris supaya jejaknya jelas.
+                patch.notes = appendAutoApproveNote(pend.notes);
+                autoApprovedRows++;
               }
               if (!deductStock) {
                 patch.qty_shipped = (Number(pend.qty_shipped ?? 0) || 0) + u.fulfillQty;
@@ -1028,12 +1020,17 @@ export function RequestUploadPage() {
                 // Jalur tanpa potong stok (tidak ada transaksi OUT): unit yang
                 // dilunasi tetap ditandai terkirim, tanpa id transaksi.
                 // Dibatasi sebanyak qty yang dilunasi (u.fulfillQty).
-                await markShippedBarcodesBestEffort(
+                // R-1: kode yang tidak ketemu dikumpulkan untuk peringatan akhir.
+                const markedNoDeduct = await markShippedBarcodesBestEffort(
                   supabase,
                   collectBarcodesWithQty([{ barcode: mergedBarcode, qty: u.fulfillQty }]),
                   null,
                   first.branch ?? null
                 );
+                if (markedNoDeduct) {
+                  unmarkedUnknown.push(...markedNoDeduct.unknown);
+                  unmarkedAlready.push(...markedNoDeduct.alreadyShipped);
+                }
               }
               // Tanggal permintaan pemilik pending ikut tanggal file (aturan
               // yang sama seperti penggabungan tiket) supaya transaksi keluar
@@ -1123,13 +1120,18 @@ export function RequestUploadPage() {
             // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
             // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya
             // kode yang benar-benar keluar yang ditandai).
+            // R-1: kode yang tidak ketemu dikumpulkan untuk peringatan akhir.
             for (const g of shipGroups.values()) {
-              await markShippedBarcodesBestEffort(
+              const markedGroup = await markShippedBarcodesBestEffort(
                 supabase,
                 collectBarcodesWithQty(g.barcodePairs),
                 txnByKey.get(`${g.requestId}|${g.kode}`) ?? null,
                 first.branch ?? null
               );
+              if (markedGroup) {
+                unmarkedUnknown.push(...markedGroup.unknown);
+                unmarkedAlready.push(...markedGroup.alreadyShipped);
+              }
             }
             if (hasPending) {
               await supabase
@@ -1218,7 +1220,21 @@ export function RequestUploadPage() {
           const shippedNote = decision.shippedNote ? ` (${decision.shippedNote})` : "";
           failures.push({
             ticket: ticket ?? `baris grup ${n}`,
-            detail: formatShipError(rawMsg, itemNameById) + fulfilledNote + shippedNote + rollbackNote,
+            // R-2: satu formatShipError (shipStock.ts) untuk semua halaman;
+            // konteks dibangun dari peta id→nama + lokasi kanonis grup ini.
+            detail:
+              formatShipError(rawMsg.replace(/^Gagal kirim [A-Z0-9-]+:\s*/i, ""), {
+                items: [...itemNameById.entries()].map(([item_id, name]) => ({
+                  id: "",
+                  item_id,
+                  inventory_items: { name },
+                })),
+                locations: [...locByKondisi.entries()].map(([code, id]) => ({
+                  id,
+                  code,
+                  name: code,
+                })),
+              }) + fulfilledNote + shippedNote + rollbackNote,
           });
         }
       }
@@ -1227,9 +1243,19 @@ export function RequestUploadPage() {
       const failMsg = failures.length > 0 ? ` Gagal: ${failures.length} permintaan (lihat rincian di bawah).` : "";
       const dupMsg = skippedDup > 0 ? ` ${skippedDup} baris duplikat dilewati.` : "";
       const fulfilledMsg = fulfilledRows > 0 ? ` ${fulfilledRows} barang pending otomatis terkirim (${fulfilledQty} unit).` : "";
+      const autoMsg = autoApprovedRows > 0 ? ` ${autoApprovedRows} baris menunggu_stok disetujui otomatis oleh upload dokumen (barang sudah terkirim).` : "";
+      const minusMsg = minusAtConfirmRef.current.length > 0 ? ` Stok minus (dikonfirmasi saat impor): ${minusAtConfirmRef.current.map((w) => `${w.itemName} (${asetLabelOf(w.kondisi)}) sisa ${w.projected}`).join(", ")}.` : "";
       const emptyMsg = filteredRows.length === 0 ? " Tidak ada baris baru untuk diimpor." : "";
+      // R-1: peringatkan sekali bila ada barcode yang tidak berhasil ditandai
+      // terkirim (tidak dikenal / sudah terkirim) — impor tetap sukses.
+      const barcodeWarn = formatUnmarkedBarcodeWarning({
+        marked: [],
+        unknown: [...new Set(unmarkedUnknown)],
+        alreadyShipped: [...new Set(unmarkedAlready)],
+      });
+      if (barcodeWarn) toast.warning(barcodeWarn);
       setResult(
-        `Berhasil: ${reqCount} permintaan baru${mergedCount > 0 ? `, ${mergedCount} permintaan digabung ke tiket yang sudah ada` : ""}, ${itemCount} baris barang (total qty ${totalQty}).${fulfilledMsg}${deductStock ? " Stok otomatis berkurang." : ""}${dupMsg}${emptyMsg}${failMsg}`
+        `Berhasil: ${reqCount} permintaan baru${mergedCount > 0 ? `, ${mergedCount} permintaan digabung ke tiket yang sudah ada` : ""}, ${itemCount} baris barang (total qty ${totalQty}).${fulfilledMsg}${autoMsg}${minusMsg}${deductStock ? " Stok otomatis berkurang." : ""}${dupMsg}${emptyMsg}${failMsg}`
       );
       if (failures.length > 0) toast.warning(`${failures.length} permintaan gagal — lihat rincian.`);
       else toast.success("Import selesai.");
@@ -1379,7 +1405,9 @@ export function RequestUploadPage() {
                     </p>
                     <p className="mt-1 text-xs text-ok-100">
                       Tiket + barang di file ini sama dengan yang masih di Sisa Belum Terkirim — baris
-                      pending-nya dilunasi otomatis, bukan dibuat baris baru.
+                      pending-nya dilunasi otomatis, bukan dibuat baris baru. Baris yang masih
+                      menunggu_stok disetujui otomatis karena barangnya memang sudah terkirim
+                      (alasannya ditulis di catatan baris).
                     </p>
                     <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs text-ok-100">
                       {preview.fulfillments.map((f, i) => (
@@ -1391,7 +1419,7 @@ export function RequestUploadPage() {
                             lunasi {f.fulfillQty}
                             {f.excessQty > 0 && ` · +${f.excessQty} baru terkirim`}
                             {f.pendingSisaAfter > 0 && ` · sisa pending ${f.pendingSisaAfter}`}
-                            {f.needsApprove && ` · akan disetujui dulu`}
+                            {f.needsApprove && ` · disetujui otomatis oleh upload dokumen — barang sudah terkirim`}
                           </span>
                         </li>
                       ))}
@@ -1574,6 +1602,8 @@ export function RequestUploadPage() {
                     <p className="mt-1 text-xs text-brand-100">
                       Stok barang ini tidak cukup untuk pengiriman di file. Impor tetap bisa jalan, tapi stok
                       akan tercatat minus — isi stok dulu atau periksa file bila tidak sesuai.
+                      Proyeksi ini dihitung ulang dari saldo terbaru saat Import dan diminta
+                      konfirmasi bila ada barang yang akan minus.
                     </p>
                     <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs text-brand-100">
                       {minusWarnings.map((w, i) => (
@@ -1813,7 +1843,8 @@ export function RequestUploadPage() {
               2. Upload file yang sudah terisi (sheet terbaru otomatis dipakai).
               <br />
               3. Cek tabel pratinjau — pastikan QTY per barang sudah sama dengan file, dan perhatikan
-              peringatan stok minus bila ada.
+              peringatan stok minus bila ada. Saat Import, proyeksi minus dihitung ulang dari saldo
+              terbaru dan diminta konfirmasi bila ada barang yang akan minus.
               <br />
               4. Klik Import.
             </div>

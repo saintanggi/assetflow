@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { markBarcodesShipped } from "../../lib/unitBarcodes";
-import { collectBarcodes, collectBarcodesWithQty, markShippedBarcodesBestEffort } from "./markShippedBarcodes";
+import {
+  collectBarcodes,
+  collectBarcodesWithQty,
+  formatUnmarkedBarcodeWarning,
+  markShippedBarcodesBestEffort,
+} from "./markShippedBarcodes";
 
 // src/lib/unitBarcodes.ts sudah ada — mock biasa (tanpa virtual) supaya tes
 // helper ini tetap terisolasi dari implementasi aslinya.
@@ -10,6 +15,7 @@ vi.mock("../../lib/unitBarcodes", () => ({ markBarcodesShipped: vi.fn() }));
 const markMock = vi.mocked(markBarcodesShipped);
 const db = {} as unknown as SupabaseClient;
 const TXN = "aaaaaaaa-1111-2222-3333-444444444444";
+const allMarked = { marked: ["BC-1", "BC-2"], unknown: [], alreadyShipped: [] };
 
 describe("collectBarcodes", () => {
   it("memecah baris baru, trim, buang kosong, hilangkan duplikat", () => {
@@ -57,14 +63,15 @@ describe("markShippedBarcodesBestEffort", () => {
   });
 
   it("memanggil markBarcodesShipped dengan kode, id transaksi OUT, dan gerai", async () => {
-    markMock.mockResolvedValue(2);
-    await markShippedBarcodesBestEffort(db, ["BC-1", "BC-2"], TXN, "Bekasi");
+    markMock.mockResolvedValue(allMarked);
+    const result = await markShippedBarcodesBestEffort(db, ["BC-1", "BC-2"], TXN, "Bekasi");
     expect(markMock).toHaveBeenCalledTimes(1);
     expect(markMock).toHaveBeenCalledWith(db, ["BC-1", "BC-2"], TXN, "Bekasi");
+    expect(result).toEqual(allMarked);
   });
 
   it("tidak memanggil apa-apa bila tidak ada barcode", async () => {
-    await markShippedBarcodesBestEffort(db, [], TXN, "Bekasi");
+    await expect(markShippedBarcodesBestEffort(db, [], TXN, "Bekasi")).resolves.toBeNull();
     expect(markMock).not.toHaveBeenCalled();
   });
 
@@ -73,14 +80,45 @@ describe("markShippedBarcodesBestEffort", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(
       markShippedBarcodesBestEffort(db, ["BC-1"], TXN, "Bekasi")
-    ).resolves.toBeUndefined();
+    ).resolves.toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 
   it("meneruskan null bila id transaksi OUT tidak tersedia", async () => {
-    markMock.mockResolvedValue(1);
-    await markShippedBarcodesBestEffort(db, ["BC-1"], null, null);
+    markMock.mockResolvedValue({ marked: ["BC-1"], unknown: [], alreadyShipped: [] });
+    const result = await markShippedBarcodesBestEffort(db, ["BC-1"], null, null);
     expect(markMock).toHaveBeenCalledWith(db, ["BC-1"], null, null);
+    expect(result?.marked).toEqual(["BC-1"]);
+  });
+
+  it("meneruskan rincian kode yang tidak ketemu supaya pemanggil bisa memperingatkan", async () => {
+    markMock.mockResolvedValue({
+      marked: ["BC-1"],
+      unknown: ["BC-X"],
+      alreadyShipped: ["BC-9"],
+    });
+    const result = await markShippedBarcodesBestEffort(db, ["BC-1", "BC-X", "BC-9"], TXN, "Bekasi");
+    expect(result?.unknown).toEqual(["BC-X"]);
+    expect(result?.alreadyShipped).toEqual(["BC-9"]);
+  });
+});
+
+describe("formatUnmarkedBarcodeWarning", () => {
+  it("null bila semua kode berhasil ditandai", () => {
+    expect(formatUnmarkedBarcodeWarning(allMarked)).toBeNull();
+  });
+
+  it("menyebut kode yang tidak dikenal dan yang sudah terkirim", () => {
+    const msg = formatUnmarkedBarcodeWarning({
+      marked: ["BC-1"],
+      unknown: ["BC-X", "BC-Y"],
+      alreadyShipped: ["BC-9"],
+    });
+    expect(msg).toContain("BC-X");
+    expect(msg).toContain("BC-Y");
+    expect(msg).toContain("BC-9");
+    expect(msg).toContain("tidak dikenal");
+    expect(msg).toContain("sudah terkirim sebelumnya");
   });
 });

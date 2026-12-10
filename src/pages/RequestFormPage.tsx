@@ -5,8 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { cn } from "../lib/utils";
-import { buildSearchPattern, todayLocalDate } from "../lib/format";
-import { useAuth } from "../context/AuthContext";
+import { buildSearchPattern, escapeLikePattern, todayLocalDate } from "../lib/format";
 import { PageHeader } from "../components/PageHeader";
 import { CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -97,7 +96,6 @@ const newRow = (): FormRow => ({
 
 export function RequestFormPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [date, setDate] = useState(() => todayLocalDate());
   const [ticketNo, setTicketNo] = useState("");
   const [branchName, setBranchName] = useState("");
@@ -222,37 +220,52 @@ export function RequestFormPage() {
     }
     setSubmitting(true);
     try {
-      const { data: req, error: reqErr } = await supabase
+      // S-4: tolak nomor tiket yang sudah dipakai (case-insensitive) sebelum
+      // insert — dua header manual dengan tiket sama membuat loadPending dan
+      // rencana pelunasan menggabung pending dari dua permintaan berbeda.
+      // Lapisan DB-nya: UNIQUE index lower(ticket_no), migrasi 20261210000008
+      // (baru bisa diterapkan setelah tiket ganda lama dibersihkan).
+      const ticket = ticketNo.trim();
+      const { data: dup, error: dupErr } = await supabase
         .from("requests")
-        .insert({
-          ticket_no: ticketNo.trim(),
-          request_date: date,
-          branch_name: branchName.trim(),
-          branch_code: branchCode.trim() || null,
-          notes: notes.trim() || null,
-          requested_by: user?.id ?? null,
-        })
-        .select("id, request_number")
-        .single();
-      if (reqErr) throw new Error(reqErr.message);
+        .select("id, request_number, ticket_no")
+        .ilike("ticket_no", escapeLikePattern(ticket))
+        .limit(1);
+      if (dupErr) throw new Error(dupErr.message);
+      if (dup && dup.length > 0) {
+        const existing = dup[0] as { request_number: string; ticket_no: string };
+        toast.error(
+          `No tiket ${ticket} sudah dipakai oleh permintaan ${existing.request_number} (tiket ${existing.ticket_no}). Pakai nomor tiket lain atau buka permintaan yang sudah ada.`
+        );
+        return;
+      }
 
-      const items = rows
-        .filter((r) => r.item)
-        .map((r) => ({
-          request_id: req.id,
-          item_id: r.item!.id,
-          qty_requested: Number(r.qty),
-          item_type: r.itemType.trim() || null,
-          status_aset: r.statusAset,
-          serial_number: r.serialNumber.trim() || null,
-          notes:
-            [
-              ...(r.notes.trim() ? r.notes.trim().split("\n").map((x) => x.trim()).filter(Boolean) : []),
-              `Status request: ${formatRequestStatus({ status: r.statusRequest, durasi: r.durasiPinjam })}`,
-            ].join("\n") || null,
-        }));
-      const { error: itemsErr } = await supabase.from("request_items").insert(items);
-      if (itemsErr) throw new Error(itemsErr.message);
+      // R-4: header + item dibuat dalam SATU RPC transaksional
+      // (create_request_with_items, migrasi 20261210000013) — gagal di satu
+      // baris membatalkan semuanya, tidak ada header yatim.
+      const { data, error } = await supabase.rpc("create_request_with_items", {
+        p_ticket_no: ticketNo.trim(),
+        p_request_date: date,
+        p_branch_name: branchName.trim(),
+        p_branch_code: branchCode.trim() || null,
+        p_notes: notes.trim() || null,
+        p_lines: rows
+          .filter((r) => r.item)
+          .map((r) => ({
+            item_id: r.item!.id,
+            qty: Number(r.qty),
+            item_type: r.itemType.trim() || null,
+            status_aset: r.statusAset,
+            serial_number: r.serialNumber.trim() || null,
+            notes:
+              [
+                ...(r.notes.trim() ? r.notes.trim().split("\n").map((x) => x.trim()).filter(Boolean) : []),
+                `Status request: ${formatRequestStatus({ status: r.statusRequest, durasi: r.durasiPinjam })}`,
+              ].join("\n") || null,
+          })),
+      });
+      if (error) throw new Error(error.message);
+      const req = data as { id: string; request_number: string };
 
       toast.success(`Permintaan ${req.request_number} berhasil dibuat.`);
       navigate(`/permintaan/${req.id}`);

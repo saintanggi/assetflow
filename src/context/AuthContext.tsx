@@ -21,7 +21,13 @@ interface AuthContextValue {
   isSuperAdmin: boolean;
   isStaff: boolean;
   hasPermission: (code: string) => boolean;
-  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  /**
+   * S-13: `captchaToken` opsional — hanya diteruskan ke Supabase bila ada
+   * (mis. dari widget captcha yang terpasang). Tanpa token, login jalan
+   * seperti sekarang. Widget belum dipasang karena site key belum ada
+   * (menunggu Anggi); lihat `docs/CAPTCHA_LOGIN.md`.
+   */
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshMfaState: () => Promise<boolean>;
@@ -207,8 +213,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const signIn = useCallback(async (email: string, password: string, captchaToken?: string) => {
+    // S-13: captchaToken hanya dikirim bila tersedia. Tanpa kunci/widget,
+    // pemanggilan ini identik dengan sebelumnya (tanpa options).
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      ...(captchaToken ? { options: { captchaToken } } : {}),
+    });
     return { error: error as Error | null };
   }, []);
 

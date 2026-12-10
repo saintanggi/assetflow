@@ -32,7 +32,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -63,7 +63,7 @@ function PodCard({
       to={to}
       aria-label={`${tag} — ${title}`}
       className={cn(
-        "absolute block w-[132px] rounded-xl border border-white/15 bg-white/[0.07] p-2.5 shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-white/25 sm:w-[170px] sm:p-3 lg:w-[210px]",
+        "absolute block w-[132px] rounded-xl border border-white/15 bg-white/[0.07] p-2.5 shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-white/25 sm:w-[170px] sm:p-3 lg:w-[210px]",
         className
       )}
     >
@@ -138,18 +138,27 @@ export function GudangDigitalPage() {
 
   // prefers-reduced-motion: animasi CSS dimatikan lewat media query di
   // index.css; animasi SMIL (animateMotion pejalan) tidak terjangkau CSS,
-  // jadi dijeda lewat API SVG di sini.
+  // jadi dijeda lewat API SVG di sini. R-14: animasi pekerja/conveyor juga
+  // dijeda saat tab tidak terlihat (visibilitychange) — animasi CSS dijeda
+  // lewat kelas .gd-paused, SMIL lewat pauseAnimations(); begitu tab
+  // terlihat lagi keduanya jalan kembali.
   useEffect(() => {
     const svg = mapRef.current;
     if (!svg) return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const apply = () => {
-      if (mq.matches) svg.pauseAnimations();
+      const paused = mq.matches || document.hidden;
+      svg.classList.toggle("gd-paused", document.hidden);
+      if (paused) svg.pauseAnimations();
       else svg.unpauseAnimations();
     };
     apply();
     mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
+    document.addEventListener("visibilitychange", apply);
+    return () => {
+      mq.removeEventListener("change", apply);
+      document.removeEventListener("visibilitychange", apply);
+    };
   }, [loading]);
 
   const todayStr = todayLocalDate();

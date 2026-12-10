@@ -19,10 +19,15 @@ export async function fetchAllPages<T>(
     if (error) throw new Error(error.message);
     const batch = (data ?? []) as T[];
     result.push(...batch);
-    if (batch.length < pageSize) break;
+    if (batch.length < pageSize) return result;
   }
 
-  return result;
+  // R-6e: semua halaman penuh sampai batas — data mungkin terpotong, jadi
+  // lempar error yang menyebut batas + saran, jangan berhenti diam-diam.
+  throw new Error(
+    `Data melebihi batas ${maxRows.toLocaleString("id-ID")} baris — hasil tidak lengkap. ` +
+      "Persempit filter / rentang tanggal, atau naikkan batas maxRows bila memang dibutuhkan."
+  );
 }
 
 /**

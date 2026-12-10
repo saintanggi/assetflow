@@ -826,6 +826,8 @@ export interface PendingItem {
   item_status: string;
   barcode: string | null;
   resi: string | null;
+  /** Catatan baris — dipakai S-8 untuk menulis alasan persetujuan otomatis. */
+  notes: string | null;
   created_at: string;
 }
 
@@ -907,6 +909,22 @@ export function matchPendingForLine(
   }
   const fulfilled = round3(line.qty - remaining);
   return { used, excessQty: remaining, pendingRemainingAfter: round3(totalSisa - fulfilled) };
+}
+
+/**
+ * S-8: pelunasan otomatis baris menunggu_stok disengaja — barangnya memang
+ * sudah dikirim (file TERKIRIM cocok), jadi baris itu disetujui tanpa review
+ * gudang terpisah. Perilaku dipertahankan, tapi alasannya ditulis ke catatan
+ * baris supaya jejaknya jelas.
+ */
+export const AUTO_APPROVE_NOTE =
+  "Disetujui otomatis oleh upload dokumen — barang sudah terkirim.";
+
+/** Tambahkan catatan persetujuan otomatis ke catatan baris (tanpa dobel bila sudah ada). */
+export function appendAutoApproveNote(existing: string | null | undefined): string {
+  const cur = (existing ?? "").trim();
+  if (cur.includes(AUTO_APPROVE_NOTE)) return cur;
+  return cur ? `${cur}\n${AUTO_APPROVE_NOTE}` : AUTO_APPROVE_NOTE;
 }
 
 /** Satu baris rencana pelunasan untuk pratinjau (per tiket + barang + kondisi). */

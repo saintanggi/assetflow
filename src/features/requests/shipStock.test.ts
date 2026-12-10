@@ -20,9 +20,11 @@ const locations = [
   { id: LOC_UNREADY, code: "STOK-UNREADY", name: "Stok Unready" },
 ];
 
+const RI_ID = "55555555-5555-5555-5555-555555555555";
+
 function item(statusAset: string | null): RequestItem {
   return {
-    id: "ri-1",
+    id: RI_ID,
     request_id: "req-1",
     item_id: ITEM_ID,
     qty_requested: 1,
@@ -110,10 +112,35 @@ describe("formatShipError", () => {
     expect(msg).not.toContain("minus");
   });
 
-  it("membersihkan UUID pada pesan error lain", () => {
-    const msg = formatShipError(`Item belum di-approve (id ${ITEM_ID})`, ctx());
-    expect(msg).not.toContain(ITEM_ID);
+  it("membersihkan UUID pada pesan error lain yang tidak bisa dipetakan", () => {
+    const msg = formatShipError(
+      `Item belum di-approve (id 99999999-9999-9999-9999-999999999999)`,
+      ctx()
+    );
+    expect(msg).not.toContain("99999999-9999-9999-9999-999999999999");
     expect(msg).toContain("[id]");
+  });
+
+  it("memetakan request_item_id di 'Item belum di-approve' ke nama barang (R-2)", () => {
+    const msg = formatShipError(`Item belum di-approve (id ${RI_ID})`, ctx());
+    expect(msg).toContain('"MONITOR"');
+    expect(msg).not.toContain(RI_ID);
+  });
+
+  it("pesan RPC baru yang sudah menyebut nama barang lolos apa adanya (R-2)", () => {
+    const msg = formatShipError(
+      `Qty kirim 5 untuk "MONITOR" melebihi sisa 3`,
+      ctx()
+    );
+    expect(msg).toContain('"MONITOR"');
+    expect(msg).toContain("melebihi sisa 3");
+  });
+
+  it("tanpa saldo di konteks, cabang stok tetap menyebut nama barang tanpa angka total", () => {
+    const msg = formatShipError(raw, { items: [item("ASSET BARU")] });
+    expect(msg).toContain('Stok "MONITOR"');
+    expect(msg).toContain("tidak cukup");
+    expect(msg).not.toContain("Stok total semua lokasi");
   });
 });
 
