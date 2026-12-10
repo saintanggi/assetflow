@@ -21,6 +21,21 @@ Antarmuka cron tidak berubah: tanpa argumen, menulis ke backups/,
 retensi KEEP=4 pasangan terakhir (``.dump`` + ``.sql.gz`` dengan stamp
 yang sama dihapus bersama).
 
+Tambahan T-7/T-8/T-9 (Des 2026):
+- ``pg_dump``/``pg_restore``/``psql`` diambil dari instalasi persisten
+  ``/home/hatch/.local/pg17`` (tahan ganti VM) bila ada — lihat
+  ``find_pg_dump()`` dan docs/BACKUP_AND_RESTORE.md §4.4.
+- Cek integritas pasca-backup: ``.sql.gz`` dibuka, INSERT per tabel
+  dihitung dan dibandingkan dengan laporan backup sebelumnya
+  (``backups/last-backup-report.json``); bila integritas gagal, kirim
+  alarm email ke Anggi (``scripts/backup_alert.py``, SMTP Gmail yang
+  sama dengan email stok harian) dan keluar 1.
+- Salinan kedua di ``~/workspace/assetflow-backups-second/`` (di luar
+  repo) + retensi bulanan ``backups/monthly/`` (1 pasangan per bulan,
+  12 bulan). JUJUR: salinan kedua masih di VM yang sama — TIDAK
+  melindungi dari kehilangan home dir; unduh ke laptop tetap perlu
+  (langkah manual di docs).
+
 Jadwal: cron mingguan (Senin 03:47 WIB).
 """
 import glob
@@ -42,6 +57,25 @@ HERE = Path(__file__).resolve().parent
 SECRETS_FILE = HERE / ".secrets" / "db-backup.env"
 BACKUP_DIR = HERE / "backups"
 KEEP = 4
+
+# Salinan kedua (T-9): di luar repo, masih di VM yang sama. BUKAN
+# perlindungan dari kehilangan home dir — lihat docs (langkah manual
+# unduh ke laptop). Bisa diubah lewat env BACKUP_SECOND_DIR.
+SECOND_BACKUP_DIR = Path(os.environ.get(
+    "BACKUP_SECOND_DIR",
+    str(Path.home() / "workspace" / "assetflow-backups-second")))
+MONTHLY_KEEP = 12  # simpan 1 pasangan per bulan selama 12 bulan (T-9)
+REPORT_FILE = BACKUP_DIR / "last-backup-report.json"
+
+# Instalasi PostgreSQL client persisten (tahan ganti VM): hasil
+# `apt-get download postgresql-client-17 libpq5` + `dpkg-deb -x` ke
+# ~/.local/pg17 — lihat docs/BACKUP_AND_RESTORE.md §4.4. Env
+# BACKUP_PG17_DIR mengubah lokasinya.
+PERSISTENT_PG_DIR = Path(os.environ.get(
+    "BACKUP_PG17_DIR", "/home/hatch/.local/pg17"))
+PERSISTENT_PG_DUMP = (PERSISTENT_PG_DIR / "usr" / "lib" / "postgresql"
+                      / "17" / "bin" / "pg_dump")
+PERSISTENT_PG_LIB = PERSISTENT_PG_DIR / "usr" / "lib" / "x86_64-linux-gnu"
 
 # Skema yang dicakup pg_dump (artefak utama). auth/storage hanya berisi
 # metadata + data akun; file foto Storage TIDAK ikut (lihat T-7 di audit).
@@ -278,45 +312,14 @@ def dump_schema_ddl(cur, out, tables):
 
 
 def dump_schema_post_data(cur, out, counts, setvals):
-    """FK, indeks, fungsi, trigger, RLS — ditulis SETELAH data agar urutan
-    INSERT tidak peduli dependensi antar tabel."""
+    """Fungsi, FK, indeks, trigger, RLS — ditulis SETELAH data agar urutan
+    INSERT tidak peduli dependensi antar tabel. Fungsi DULUAN: indeks
+    ekspresi, trigger, dan policy RLS bisa memanggil fungsi (mis. indeks
+    atas normalized_item_name) — bila fungsi belakangan, CREATE INDEX
+    gagal (temuan saat uji restore 10 Des 2026)."""
     out.write("\n-- ============================================================\n")
-    out.write("-- CONSTRAINT / INDEKS / FUNGSI / TRIGGER / RLS (pasca-data)\n")
+    out.write("-- FUNGSI / CONSTRAINT / INDEKS / TRIGGER / RLS (pasca-data)\n")
     out.write("-- ============================================================\n")
-
-    # Foreign key.
-    cur.execute(
-        """
-        SELECT '"public"."' || c.relname || '"' AS tbl, con.conname,
-               pg_catalog.pg_get_constraintdef(con.oid)
-        FROM pg_catalog.pg_constraint con
-        JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
-        WHERE con.connamespace = 'public'::regnamespace AND con.contype = 'f'
-        ORDER BY c.relname, con.conname
-        """
-    )
-    for tbl, conname, condef in cur.fetchall():
-        out.write(f'ALTER TABLE {tbl} ADD CONSTRAINT "{conname}" {condef};\n')
-        counts["fk"] += 1
-
-    # Indeks (bukan PK/UNIQUE dan bukan penopang constraint).
-    cur.execute(
-        """
-        SELECT pg_catalog.pg_get_indexdef(i.oid)
-        FROM pg_catalog.pg_class i
-        JOIN pg_catalog.pg_index ix ON ix.indexrelid = i.oid
-        JOIN pg_catalog.pg_class c ON c.oid = ix.indrelid
-        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND NOT ix.indisprimary
-          AND NOT EXISTS (
-            SELECT 1 FROM pg_catalog.pg_constraint con
-            WHERE con.conindid = i.oid)
-        ORDER BY c.relname, i.relname
-        """
-    )
-    for (indexdef,) in cur.fetchall():
-        out.write(_ensure_semicolon(indexdef) + "\n")
-        counts["indexes"] += 1
 
     # Fungsi + prosedur skema public BUKAN milik ekstensi (mis. pg_trgm),
     # diurutkan topologis agar fungsi yang memanggil fungsi lain dibuat
@@ -364,6 +367,40 @@ def dump_schema_post_data(cur, out, counts, setvals):
         for oid in ordered:
             out.write(_ensure_semicolon(funcs[oid][1]) + "\n")
             counts["functions"] += 1
+
+    # Foreign key.
+    cur.execute(
+        """
+        SELECT '"public"."' || c.relname || '"' AS tbl, con.conname,
+               pg_catalog.pg_get_constraintdef(con.oid)
+        FROM pg_catalog.pg_constraint con
+        JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+        WHERE con.connamespace = 'public'::regnamespace AND con.contype = 'f'
+        ORDER BY c.relname, con.conname
+        """
+    )
+    for tbl, conname, condef in cur.fetchall():
+        out.write(f'ALTER TABLE {tbl} ADD CONSTRAINT "{conname}" {condef};\n')
+        counts["fk"] += 1
+
+    # Indeks (bukan PK/UNIQUE dan bukan penopang constraint).
+    cur.execute(
+        """
+        SELECT pg_catalog.pg_get_indexdef(i.oid)
+        FROM pg_catalog.pg_class i
+        JOIN pg_catalog.pg_index ix ON ix.indexrelid = i.oid
+        JOIN pg_catalog.pg_class c ON c.oid = ix.indrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND NOT ix.indisprimary
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_constraint con
+            WHERE con.conindid = i.oid)
+        ORDER BY c.relname, i.relname
+        """
+    )
+    for (indexdef,) in cur.fetchall():
+        out.write(_ensure_semicolon(indexdef) + "\n")
+        counts["indexes"] += 1
 
     # Trigger non-internal.
     cur.execute(
@@ -492,26 +529,42 @@ def _pg_major(version_output: str):
     return int(m.group(1)) if m else None
 
 
+def _pg_env(lib_dir=None):
+    """Env untuk menjalankan binary pg_*; bila binary berasal dari
+    instalasi persisten, arahkan LD_LIBRARY_PATH ke libpq paket itu
+    (setelah ganti VM, libpq sistem bisa saja belum terpasang)."""
+    env = os.environ.copy()
+    if lib_dir:
+        old = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = (str(lib_dir) + (":" + old if old else ""))
+    return env
+
+
 def find_pg_dump(server_major=None):
     """Cari binary pg_dump yang versinya >= versi server (pg_dump menolak
-    server yang lebih baru darinya). Urutan: env BACKUP_PG_DUMP, PATH,
-    /usr/lib/postgresql/*/bin/pg_dump (versi tertinggi dulu)."""
-    candidates = []
+    server yang lebih baru darinya). Urutan: env BACKUP_PG_DUMP,
+    instalasi persisten ~/.local/pg17 (selamat dari ganti VM), PATH,
+    /usr/lib/postgresql/*/bin/pg_dump (versi tertinggi dulu).
+    Mengembalikan (path, major, lib_dir)."""
+    candidates = []  # (path, lib_dir)
     env_path = os.environ.get("BACKUP_PG_DUMP", "").strip()
     if env_path:
-        candidates.append(env_path)
+        candidates.append((env_path, None))
+    if PERSISTENT_PG_DUMP.is_file():
+        candidates.append((str(PERSISTENT_PG_DUMP), PERSISTENT_PG_LIB))
     which = shutil.which("pg_dump")
     if which:
-        candidates.append(which)
+        candidates.append((which, None))
     for path in sorted(glob.glob("/usr/lib/postgresql/*/bin/pg_dump"), reverse=True):
-        if path not in candidates:
-            candidates.append(path)
-    for path in candidates:
+        if path not in [c[0] for c in candidates]:
+            candidates.append((path, None))
+    for path, lib_dir in candidates:
         if not (path and os.path.isfile(path) and os.access(path, os.X_OK)):
             continue
         try:
             out = subprocess.run([path, "--version"], capture_output=True,
-                                 text=True, timeout=15).stdout
+                                 text=True, timeout=15,
+                                 env=_pg_env(lib_dir)).stdout
         except (OSError, subprocess.SubprocessError):
             continue
         major = _pg_major(out)
@@ -521,23 +574,27 @@ def find_pg_dump(server_major=None):
             print(f"WARNING: pg_dump {path} versi {major} < server {server_major} "
                   f"(pg_dump menolak server lebih baru) — dilewati", file=sys.stderr)
             continue
-        return path, major
-    return None, None
+        return path, major, lib_dir
+    return None, None, None
 
 
-def _find_pg_restore(pg_dump_path):
+def _find_pg_restore(pg_dump_path, lib_dir=None):
     sibling = str(Path(pg_dump_path).parent / "pg_restore")
     if os.path.isfile(sibling) and os.access(sibling, os.X_OK):
-        return sibling
-    return shutil.which("pg_restore")
+        return sibling, lib_dir
+    which = shutil.which("pg_restore")
+    return (which, None) if which else (None, None)
 
 
-def run_pg_dump(pg_dump_path, secrets, dump_path):
+def run_pg_dump(pg_dump_path, secrets, dump_path, lib_dir=None):
     """Jalankan pg_dump format custom. Coba dulu semua skema; bila gagal
     (mis. hak akses auth/storage), ulangi hanya public + supabase_migrations.
     Mengembalikan (ok, stderr_terakhir)."""
     env = os.environ.copy()
     env["PGPASSWORD"] = secrets["DB_PASSWORD"]
+    if lib_dir:
+        old = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = (str(lib_dir) + (":" + old if old else ""))
     base = [pg_dump_path, "-h", secrets["DB_HOST"], "-p", secrets.get("DB_PORT", "5432"),
             "-U", secrets["DB_USER"], "-d", secrets.get("DB_NAME", "postgres"),
             "--format=custom", "--no-owner", "--no-privileges", "--no-comments"]
@@ -558,14 +615,15 @@ def run_pg_dump(pg_dump_path, secrets, dump_path):
     return False, last_err
 
 
-def verify_custom_dump(pg_dump_path, dump_path):
+def verify_custom_dump(pg_dump_path, dump_path, lib_dir=None):
     """Validasi artefak pg_dump dengan pg_restore --list (tanpa restore)."""
-    pg_restore = _find_pg_restore(pg_dump_path)
+    pg_restore, _ = _find_pg_restore(pg_dump_path, lib_dir)
     if not pg_restore:
         return False, "pg_restore tidak ditemukan"
     try:
         proc = subprocess.run([pg_restore, "--list", str(dump_path)],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=120,
+                              env=_pg_env(lib_dir))
     except subprocess.SubprocessError as e:
         return False, str(e)
     if proc.returncode != 0:
@@ -575,12 +633,141 @@ def verify_custom_dump(pg_dump_path, dump_path):
 
 
 # ---------------------------------------------------------------------------
+# Cek integritas pasca-backup + salinan kedua + retensi bulanan (T-8/T-9)
+# ---------------------------------------------------------------------------
+
+def _send_alarm(subject, body):
+    """Kirim alarm email ke Anggi; kegagalan alarm sendiri hanya dicatat
+    (jangan menutupi error aslinya)."""
+    try:
+        sys.path.insert(0, str(HERE / "scripts"))
+        from backup_alert import send_alarm  # noqa: E402
+        send_alarm(subject, body)
+        print(f"   alarm terkirim ke Anggi: {subject}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — alarm gagal, jangan crash
+        print(f"WARNING: alarm email gagal dikirim: {e}", file=sys.stderr)
+
+
+def check_sql_gz_integrity(gz_path):
+    """Buka .sql.gz, hitung INSERT per tabel public + CREATE TABLE.
+
+    Mengembalikan (ok, info, problems): ok=False hanya bila file tidak
+    bisa dibuka, 0 tabel, atau 0 baris (keras). Perbandingan dengan
+    laporan backup sebelumnya hanya menghasilkan peringatan (penurunan
+    baris bisa sah, mis. purge) — dicatat di laporan, bukan gagal.
+    """
+    rows_by_table = {}
+    tables_created = set()
+    try:
+        with gzip.open(gz_path, "rt", encoding="utf-8",
+                       errors="replace") as f:
+            for line in f:
+                if line.startswith('INSERT INTO "public"."'):
+                    name = line.split('"')[3]
+                    rows_by_table[name] = rows_by_table.get(name, 0) + 1
+                elif line.startswith('CREATE TABLE "public"."'):
+                    tables_created.add(line.split('"')[3])
+    except (OSError, EOFError, gzip.BadGzipFile) as e:
+        return False, {}, [f"tidak bisa membuka {gz_path.name}: {e}"]
+    total_rows = sum(rows_by_table.values())
+    info = {"tables": len(tables_created),
+            "rows": total_rows,
+            "rows_by_table": rows_by_table}
+    problems = []
+    if not tables_created:
+        problems.append("0 tabel di .sql.gz (file kosong/rusak?)")
+    if total_rows == 0:
+        problems.append("0 baris di .sql.gz (file kosong/rusak?)")
+    prev = {}
+    try:
+        prev = json.loads(REPORT_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        prev = {}
+    warnings = []
+    if prev and isinstance(prev.get("rows"), int) and prev["rows"] > 0:
+        drop = (prev["rows"] - total_rows) / prev["rows"]
+        if drop > 0.05:
+            warnings.append(
+                f"total baris turun {drop:.1%} vs backup sebelumnya "
+                f"({prev['rows']} -> {total_rows}, stamp "
+                f"{prev.get('stamp', '?')}) — periksa apakah purge sah")
+        for table, prev_rows in (prev.get("rows_by_table") or {}).items():
+            if prev_rows > 0 and rows_by_table.get(table, 0) == 0:
+                warnings.append(
+                    f"tabel {table} kini 0 baris (sebelumnya {prev_rows})")
+        if prev.get("tables") and prev["tables"] != len(tables_created):
+            warnings.append(
+                f"jumlah tabel berubah: {prev['tables']} -> "
+                f"{len(tables_created)}")
+    info["warnings"] = warnings
+    info["previous_stamp"] = prev.get("stamp")
+    info["previous_rows"] = prev.get("rows")
+    return (len(problems) == 0), info, problems
+
+
+def _copy_pair(gz_path, dump_path, dest_dir):
+    """Salin satu pasangan backup ke direktori tujuan."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(gz_path, dest_dir / gz_path.name)
+    if dump_path is not None and dump_path.exists():
+        shutil.copy2(dump_path, dest_dir / dump_path.name)
+
+
+def _prune_pairs(directory, keep):
+    """Hapus pasangan lama di direktori, sisakan `keep` terbaru."""
+    pairs = sorted(directory.glob("assetflow-*.sql.gz"))
+    for old in pairs[:-keep]:
+        old.unlink()
+        old.with_suffix("").with_suffix(".dump").unlink(missing_ok=True)
+
+
+def _monthly_snapshot(base_dir, gz_path, dump_path):
+    """Simpan 1 pasangan per bulan (YYYYMM dari stamp) selama 12 bulan."""
+    monthly_dir = base_dir / "monthly"
+    month = gz_path.name.split("-")[1][:6]  # assetflow-YYYYMMDD-HHMM...
+    monthly_dir.mkdir(parents=True, exist_ok=True)
+    if not list(monthly_dir.glob(f"assetflow-{month}*.sql.gz")):
+        _copy_pair(gz_path, dump_path, monthly_dir)
+    _prune_pairs(monthly_dir, MONTHLY_KEEP)
+
+
+def _mirror_storage(src_dir, dest_dir):
+    """Cerminkan folder backup storage ke salinan kedua: salin file
+    baru/berubah saja (banding ukuran+mtime); TIDAK PERNAH menghapus
+    file lokal bila file sumber hilang (lebih aman)."""
+    if not src_dir.exists():
+        return 0
+    copied = 0
+    for src in sorted(src_dir.rglob("*")):
+        if not src.is_file():
+            continue
+        dst = dest_dir / src.relative_to(src_dir)
+        if dst.exists():
+            sst, dst_st = src.stat(), dst.stat()
+            if (dst_st.st_size == sst.st_size
+                    and int(dst_st.st_mtime) == int(sst.st_mtime)):
+                continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        copied += 1
+    return copied
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
-def main():
+def _run_backup():
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    secrets = load_secrets()
+    try:
+        secrets = load_secrets()
+    except OSError as e:
+        print(f"ERROR: tidak bisa membaca .secrets/db-backup.env: {e}",
+              file=sys.stderr)
+        _send_alarm("[AssetFlow] Backup GAGAL — kredensial tidak terbaca",
+                    f"backup-db.py tidak bisa membaca .secrets/db-backup.env: {e}\n"
+                    "Backup mingguan TIDAK JALAN. Periksa file kredensial di VM.")
+        return 1
     host = secrets.get("DB_HOST", "")
     port = secrets.get("DB_PORT", "6543")
     user = secrets.get("DB_USER", "")
@@ -588,6 +775,9 @@ def main():
     dbname = secrets.get("DB_NAME", "postgres")
     if not all([host, user, password]):
         print("ERROR: kredensial backup tidak lengkap di .secrets/db-backup.env", file=sys.stderr)
+        _send_alarm("[AssetFlow] Backup GAGAL — kredensial tidak lengkap",
+                    "backup-db.py: DB_HOST/DB_USER/DB_PASSWORD tidak lengkap di "
+                    ".secrets/db-backup.env.\nBackup mingguan TIDAK JALAN.")
         return 1
 
     now = datetime.now(timezone(timedelta(hours=7)))
@@ -596,7 +786,14 @@ def main():
     gz_path = BACKUP_DIR / f"assetflow-{stamp}.sql.gz"
     dump_path = BACKUP_DIR / f"assetflow-{stamp}.dump"
 
-    conn = psycopg2.connect(host=host, port=port, user=user, password=password, dbname=dbname)
+    try:
+        conn = psycopg2.connect(host=host, port=port, user=user, password=password, dbname=dbname)
+    except psycopg2.Error as e:
+        print(f"ERROR: tidak bisa terhubung ke database: {e}", file=sys.stderr)
+        _send_alarm("[AssetFlow] Backup GAGAL — database tidak terjangkau",
+                    f"backup-db.py tidak bisa terhubung ke database "
+                    f"(host {host}, port {port}):\n{e}\nBackup mingguan TIDAK JALAN.")
+        return 1
     conn.autocommit = True
     total_rows = 0
     total_tables = 0
@@ -627,6 +824,12 @@ def main():
                           file=sys.stderr)
                     conn.rollback()
                 dump_schema_post_data(cur, out, schema_counts, setvals)
+    except psycopg2.Error as e:
+        print(f"ERROR: dump database gagal: {e}", file=sys.stderr)
+        _send_alarm("[AssetFlow] Backup GAGAL — dump database error",
+                    f"backup-db.py gagal saat dump database:\n{e}\n"
+                    f"Backup {stamp} TIDAK SELESAI.")
+        return 1
     finally:
         conn.close()
 
@@ -636,18 +839,20 @@ def main():
     out_path.unlink()
 
     # Artefak utama: pg_dump custom format (skema lengkap + data).
-    pg_dump_path, pg_major = find_pg_dump(server_major)
+    # Diutamakan instalasi persisten ~/.local/pg17 (tahan ganti VM).
+    pg_dump_path, pg_major, pg_lib_dir = find_pg_dump(server_major)
     pg_status = "tidak dibuat"
     if pg_dump_path is None:
         print("WARNING: pg_dump >= versi server tidak ditemukan — hanya dump "
               "SQL manual yang dihasilkan (tetap berisi DDL lengkap). "
-              "Pasang postgresql-client >= "
-              f"{server_major} agar artefak .dump ikut dibuat.", file=sys.stderr)
+              "Pasang ulang client persisten (lihat docs/BACKUP_AND_RESTORE.md "
+              f"§4.4) agar artefak .dump ikut dibuat.", file=sys.stderr)
     else:
-        ok, err = run_pg_dump(pg_dump_path, secrets, dump_path)
+        ok, err = run_pg_dump(pg_dump_path, secrets, dump_path, pg_lib_dir)
         if ok:
-            valid, info = verify_custom_dump(pg_dump_path, dump_path)
-            pg_status = (f"OK (pg_dump {pg_major}, pg_restore --list: {info})"
+            valid, info = verify_custom_dump(pg_dump_path, dump_path, pg_lib_dir)
+            pg_status = (f"OK (pg_dump {pg_major} dari {pg_dump_path}, "
+                         f"pg_restore --list: {info})"
                          if valid else f"dibuat tapi VERIFIKASI GAGAL: {info}")
             if not valid:
                 print(f"WARNING: {pg_status}", file=sys.stderr)
@@ -656,11 +861,64 @@ def main():
             print(f"WARNING: pg_dump gagal — {pg_status}. Dump SQL manual "
                   f"tetap dihasilkan sebagai fallback.", file=sys.stderr)
 
+    # Cek integritas pasca-backup (T-8): buka .gz, hitung tabel/baris,
+    # bandingkan dengan backup sebelumnya. Gagal keras -> alarm + exit 1
+    # (artefak tetap disimpan, tapi TIDAK disalin ke lokasi kedua dan
+    # retensi TIDAK diprune — backup lama dipertahankan).
+    integ_ok, integ_info, integ_problems = check_sql_gz_integrity(gz_path)
+    if not integ_ok:
+        detail = "\n".join(f"- {p}" for p in integ_problems)
+        print(f"ERROR: integritas backup gagal:\n{detail}", file=sys.stderr)
+        _send_alarm("[AssetFlow] Backup GAGAL — integritas artefak",
+                    f"Cek integritas pasca-backup {gz_path.name} GAGAL:\n"
+                    f"{detail}\nArtefak disimpan di backups/ tapi belum "
+                    f"dianggap sehat — jangan andalkan untuk restore "
+                    f"sampai diperiksa.")
+        return 1
+    for w in integ_info.get("warnings", []):
+        print(f"WARNING integritas: {w}", file=sys.stderr)
+
     # Retensi: simpan KEEP pasangan terakhir (stamp yang sama = 1 pasangan).
-    backups = sorted(BACKUP_DIR.glob("assetflow-*.sql.gz"))
-    for old in backups[:-KEEP]:
-        old.unlink()
-        old.with_suffix("").with_suffix(".dump").unlink(missing_ok=True)
+    _prune_pairs(BACKUP_DIR, KEEP)
+
+    # Salinan kedua + retensi bulanan (T-9). Salinan kedua masih di VM
+    # yang sama — bukan perlindungan dari kehilangan home dir.
+    second_info = ""
+    try:
+        _copy_pair(gz_path, dump_path if dump_path.exists() else None,
+                   SECOND_BACKUP_DIR)
+        _prune_pairs(SECOND_BACKUP_DIR, KEEP)
+        _monthly_snapshot(BACKUP_DIR, gz_path,
+                          dump_path if dump_path.exists() else None)
+        _monthly_snapshot(SECOND_BACKUP_DIR, gz_path,
+                          dump_path if dump_path.exists() else None)
+        storage_copied = _mirror_storage(BACKUP_DIR / "storage",
+                                         SECOND_BACKUP_DIR / "storage")
+        second_info = (f"salinan ke-2: {SECOND_BACKUP_DIR} "
+                       f"(storage +{storage_copied} file)")
+    except OSError as e:
+        print(f"WARNING: salinan kedua gagal: {e}", file=sys.stderr)
+
+    # Laporan backup terakhir (dipakai cek integritas minggu depan).
+    report = {
+        "stamp": stamp,
+        "generated_at": now.isoformat(),
+        "sql_gz": gz_path.name,
+        "dump": dump_path.name if dump_path.exists() else None,
+        "tables": integ_info["tables"],
+        "rows": integ_info["rows"],
+        "rows_by_table": integ_info["rows_by_table"],
+        "pg_dump": pg_status,
+        "warnings": integ_info.get("warnings", []),
+        "integrity_ok": True,
+    }
+    try:
+        REPORT_FILE.write_text(json.dumps(report, indent=2) + "\n",
+                               encoding="utf-8")
+        shutil.copy2(REPORT_FILE, SECOND_BACKUP_DIR / REPORT_FILE.name)
+    except OSError as e:
+        print(f"WARNING: laporan backup tidak bisa ditulis: {e}",
+              file=sys.stderr)
 
     size_mb = gz_path.stat().st_size / (1024 * 1024)
     dump_info = ""
@@ -674,7 +932,27 @@ def main():
           f"{schema_counts.get('triggers', 0)} trigger, "
           f"{schema_counts.get('policies', 0)} policy RLS")
     print(f"   pg_dump: {pg_status}")
+    print(f"   integritas: {integ_info['tables']} tabel, "
+          f"{integ_info['rows']} baris di .sql.gz"
+          + (f"; peringatan: {'; '.join(integ_info['warnings'])}"
+             if integ_info.get("warnings") else ""))
+    if second_info:
+        print(f"   {second_info.strip()}")
     return 0
+
+
+def main():
+    """Pembungkus: kegagalan tak terduga tetap mengirim alarm (T-8)."""
+    try:
+        return _run_backup()
+    except Exception:
+        import traceback
+        tb = traceback.format_exc()[-2000:]
+        print(f"ERROR tak terduga di backup-db.py:\n{tb}", file=sys.stderr)
+        _send_alarm("[AssetFlow] Backup GAGAL — error tak terduga",
+                    f"backup-db.py berhenti karena error tak terduga:\n{tb}\n"
+                    "Backup mingguan TIDAK SELESAI.")
+        return 1
 
 
 if __name__ == "__main__":

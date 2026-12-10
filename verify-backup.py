@@ -15,6 +15,12 @@ lalu DIHAPUS lagi setelah selesai. Butuh server PostgreSQL lokal
 (postgresql-17) dengan user OS `postgres` yang bisa createdb.
 
 Keluar 0 bila semua artefak yang diperiksa PASS, 1 bila ada yang FAIL.
+Bila FAIL, alarm email dikirim ke Anggi (T-8, via scripts/backup_alert.py).
+``pg_restore`` diambil dari instalasi persisten ``~/.local/pg17`` bila ada.
+
+Catatan: server PostgreSQL lokal (untuk database scratch) TIDAK ikut
+instalasi persisten — setelah ganti VM, pasang lagi dengan satu baris
+(lihat docs/BACKUP_AND_RESTORE.md §4.4).
 """
 import argparse
 import gzip
@@ -33,6 +39,34 @@ BACKUP_DIR = HERE / "backups"
 # CREATE POLICY berhasil (di Supabase asli role ini sudah ada).
 SCRATCH_ROLES = ["anon", "authenticated", "service_role", "authenticator",
                  "supabase_admin", "dashboard_user"]
+
+# pg_restore: utamakan instalasi persisten ~/.local/pg17 (tahan ganti VM),
+# lalu PATH. Env BACKUP_PG_RESTORE mengalahkan keduanya.
+PERSISTENT_PG_RESTORE = Path(
+    "/home/hatch/.local/pg17/usr/lib/postgresql/17/bin/pg_restore")
+
+
+def find_pg_restore():
+    """Cari pg_restore: env BACKUP_PG_RESTORE, instalasi persisten, PATH."""
+    import shutil
+    env_path = os.environ.get("BACKUP_PG_RESTORE", "").strip()
+    if env_path and os.path.isfile(env_path) and os.access(env_path, os.X_OK):
+        return env_path
+    if PERSISTENT_PG_RESTORE.is_file() and os.access(
+            PERSISTENT_PG_RESTORE, os.X_OK):
+        return str(PERSISTENT_PG_RESTORE)
+    return shutil.which("pg_restore") or "pg_restore"
+
+
+def _send_alarm(subject, body):
+    """Kirim alarm email ke Anggi; kegagalan alarm sendiri hanya dicatat."""
+    try:
+        sys.path.insert(0, str(HERE / "scripts"))
+        from backup_alert import send_alarm  # noqa: E402
+        send_alarm(subject, body)
+        print(f"alarm terkirim ke Anggi: {subject}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — alarm gagal, jangan crash
+        print(f"WARNING: alarm email gagal dikirim: {e}", file=sys.stderr)
 
 
 def load_secrets() -> dict:
@@ -344,7 +378,7 @@ def main():
         dbname = "assetflow_verify_dump"
         print(f"== Verifikasi pg_dump: {dump} -> scratch {dbname} ==")
         try:
-            proc = subprocess.run(["pg_restore", "--list", str(dump)],
+            proc = subprocess.run([find_pg_restore(), "--list", str(dump)],
                                   capture_output=True, text=True, timeout=120)
             if proc.returncode != 0:
                 log.append(f"[dump] pg_restore --list GAGAL: {proc.stderr[-800:]}")
@@ -367,9 +401,15 @@ def main():
                 # Satu-satunya error yang ditoleransi adalah "schema public
                 # already exists" (jinak di DB kosong); error lain = FAIL.
                 # Kecocokan baris + objek skema sesudahnya tetap dicek.
+                # Sengaja pakai pg_restore SISTEM (PATH user postgres),
+                # bukan instalasi persisten: home dir mode 2770 tidak bisa
+                # dilewati user postgres, jadi binary persisten di
+                # ~/.local/pg17 tidak bisa dieksekusi olehnya. Bila pg_restore
+                # sistem hilang (pasca ganti VM), pasang lagi postgresql-17
+                # (lihat docs §4.4) — server scratch-nya pun butuh itu.
                 proc = subprocess.run(
                     ["su", "postgres", "-c",
-                     f"pg_restore --no-owner --no-privileges "
+                     "pg_restore --no-owner --no-privileges "
                      f"-d {dbname} {tmp_dump.name}"],
                     capture_output=True, text=True, timeout=900)
                 os.unlink(tmp_dump.name)
@@ -402,6 +442,17 @@ def main():
     print("\n".join(log))
     print("HASIL:", "PASS — semua artefak terbukti bisa dipulihkan"
           if overall_ok else "FAIL — lihat perbedaan di atas")
+    if not overall_ok:
+        # Alarm ke Anggi (T-8): uji restore berkala yang FAIL harus ketahuan,
+        # bukan diam-diam basi seperti backup yang gagal dulu.
+        detail = "\n".join(log[-30:])
+        _send_alarm(
+            "[AssetFlow] Uji restore backup GAGAL",
+            "verify-backup.py: uji restore berkala ke database scratch "
+            "GAGAL.\n\n"
+            f"{detail}\n\n"
+            "Backup terakhir BELUM TERBUKTI bisa dipulihkan. Periksa log di "
+            "atas dan jalankan ulang verify-backup.py setelah perbaikan.")
     return 0 if overall_ok else 1
 
 
