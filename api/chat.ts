@@ -7,6 +7,12 @@
  * Authorization), sehingga RLS user tersebut yang berlaku. Fungsi ini
  * HANYA membaca data — tidak ada tulis ke database.
  *
+ * Rate limit (T-6, audit 10 Des 2026): sebelum memanggil NVIDIA, handler
+ * memanggil RPC atomik `check_chat_rate_limit` (counter per user per jam
+ * di Supabase). Batas 30 panggilan per user per jam; bila tercapai,
+ * kembalikan 429 dan NVIDIA TIDAK dipanggil, supaya satu akun tidak bisa
+ * menghabiskan kuota/kredit NVIDIA NIM.
+ *
  * Env yang dibutuhkan di Vercel (Production):
  * - NVIDIA_API_KEY        (kunci NVIDIA NIM — ditambahkan admin di dashboard)
  * - VITE_SUPABASE_URL     (sudah ada)
@@ -15,6 +21,46 @@
 import { createClient } from "@supabase/supabase-js";
 import { runAgentChat } from "../src/lib/aiAgent.js";
 import type { ChatMessage } from "../src/lib/aiAgent.js";
+
+// T-6: batas Tanya Agent per user (sesuai rekomendasi audit: 20-30/jam).
+const CHAT_RATE_LIMIT_PER_HOUR = 30;
+const CHAT_RATE_LIMIT_WINDOW_MINUTES = 60;
+
+interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  count: number;
+  limit: number;
+  reset_at: string | null;
+}
+
+function isRateLimitResult(v: unknown): v is RateLimitResult {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as { allowed?: unknown }).allowed === "boolean" &&
+    typeof (v as { count?: unknown }).count === "number" &&
+    typeof (v as { limit?: unknown }).limit === "number"
+  );
+}
+
+/**
+ * Ambil `sub` (user id) dari JWT HANYA untuk log server. Tidak dipakai
+ * untuk otorisasi apa pun — otorisasi tetap di PostgREST/RLS dan RPC
+ * memakai auth.uid() dari token yang sama. Gagal decode = null, bukan error.
+ */
+function jwtSubjectForLog(token: string): string | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const json = JSON.parse(
+      Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")
+    ) as { sub?: unknown };
+    return typeof json.sub === "string" ? json.sub : null;
+  } catch {
+    return null;
+  }
+}
 
 interface ApiRequest {
   method?: string;
@@ -83,6 +129,41 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    // T-6: rate limit 30 panggilan per user per jam (RPC atomik
+    // check_chat_rate_limit — counter di Supabase, satu panggilan, tanpa
+    // race antar instance serverless). Dicek SEBELUM memanggil NVIDIA.
+    const { data: limitData, error: limitError } = await db.rpc(
+      "check_chat_rate_limit",
+      {
+        p_limit: CHAT_RATE_LIMIT_PER_HOUR,
+        p_window_minutes: CHAT_RATE_LIMIT_WINDOW_MINUTES,
+      }
+    );
+    if (limitError || !isRateLimitResult(limitData)) {
+      // Fail-closed: bila counter tidak bisa diperiksa, jangan pakai
+      // kuota NVIDIA. Isi pesan TIDAK dicatat di log (privasi).
+      console.error(
+        "[api/chat] pemeriksaan batas pertanyaan gagal:",
+        limitError?.message ?? "hasil rate limit tidak dikenal"
+      );
+      res.status(503).json({
+        error: "Layanan asisten AI sedang tidak tersedia, coba lagi sebentar lagi.",
+      });
+      return;
+    }
+    if (!limitData.allowed) {
+      console.warn("[api/chat] batas pertanyaan tercapai:", {
+        user_id: jwtSubjectForLog(token),
+        count: limitData.count,
+        limit: limitData.limit,
+        reset_at: limitData.reset_at,
+      });
+      res.status(429).json({
+        error:
+          "Batas pertanyaan tercapai (30 pertanyaan per jam). Coba lagi sejam lagi.",
+      });
+      return;
+    }
     const { reply, file } = await runAgentChat({ messages, db, apiKey });
     res.status(200).json(file ? { reply, file } : { reply });
   } catch (e) {

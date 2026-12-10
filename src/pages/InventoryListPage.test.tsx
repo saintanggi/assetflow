@@ -75,6 +75,32 @@ function makeQuery(table: string) {
 vi.mock("../lib/supabase", () => ({
   supabase: {
     from: (table: string) => makeQuery(table),
+    // T-3: RPC cek duplikat nama — cari di TABLE_DATA.inventory_items
+    // dengan normalisasi yang sama seperti SQL (kapital + spasi/underscore/
+    // strip dianggap sama). RPC lain dibiarkan error supaya load() jatuh ke
+    // jalur fallback legacy seperti sebelum mock rpc ada.
+    rpc: (fn: string, args: Record<string, unknown>) => {
+      if (fn === "find_item_by_normalized_name") {
+        const norm = (s: string) =>
+          s
+            .toUpperCase()
+            .replace(/[_-]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        const hit = (
+          TABLE_DATA.inventory_items as {
+            id: string;
+            sku: string;
+            name: string;
+          }[]
+        ).find((it) => norm(it.name) === norm(String(args.p_name ?? "")));
+        return Promise.resolve({ data: hit ? [hit] : [], error: null });
+      }
+      return Promise.resolve({
+        data: null,
+        error: { message: `rpc ${fn} belum dimock` },
+      });
+    },
     storage: {
       from: () => ({
         upload: vi.fn().mockResolvedValue({ error: null }),
@@ -89,6 +115,7 @@ const { InventoryListPage } = await import("./InventoryListPage");
 describe("InventoryListPage — Tambah Barang", () => {
   beforeEach(() => {
     mocks.insertedPayloads.length = 0;
+    TABLE_DATA.inventory_items = [];
     vi.clearAllMocks();
   });
 
@@ -203,5 +230,71 @@ describe("InventoryListPage — Tambah Barang", () => {
       await screen.findByText("Stok minimum tidak boleh negatif")
     ).toBeInTheDocument();
     expect(mocks.insertedPayloads).toHaveLength(0);
+  });
+
+  it("T-3: menolak tambah 'Kabel UTP' saat 'kabel_utp' sudah ada di master", async () => {
+    TABLE_DATA.inventory_items = [
+      { id: "44444444-4444-4444-8444-444444444444", sku: "KBL-001", name: "kabel_utp" },
+    ];
+
+    render(
+      <MemoryRouter>
+        <InventoryListPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Tambah/i }));
+    await screen.findByText("Tambah Barang");
+
+    fireEvent.change(screen.getByLabelText("Nama Barang *"), {
+      target: { value: "Kabel UTP" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        "Gagal menambah barang",
+        expect.objectContaining({
+          description: expect.stringContaining("kabel_utp"),
+        })
+      );
+    });
+    // Pesan menyebut nama yang sudah ada + mengarahkan edit, bukan UUID.
+    const description = (mocks.toastError.mock.calls[0][1] as { description: string })
+      .description;
+    expect(description).toContain("sudah ada");
+    expect(description).toContain("edit barang yang sudah ada");
+    expect(description).not.toContain("44444444-4444-4444-8444-444444444444");
+    expect(mocks.insertedPayloads).toHaveLength(0);
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("T-3: tetap menambah barang yang benar-benar baru walau ada nama mirip", async () => {
+    TABLE_DATA.inventory_items = [
+      { id: "44444444-4444-4444-8444-444444444444", sku: "KBL-001", name: "kabel_utp" },
+    ];
+
+    render(
+      <MemoryRouter>
+        <InventoryListPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Tambah/i }));
+    await screen.findByText("Tambah Barang");
+
+    fireEvent.change(screen.getByLabelText("Nama Barang *"), {
+      target: { value: "Kabel UTP Cat6" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => {
+      expect(mocks.insertedPayloads).toHaveLength(1);
+    });
+    expect(mocks.insertedPayloads[0]).toMatchObject({ name: "Kabel UTP Cat6" });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Barang berhasil ditambahkan");
   });
 });

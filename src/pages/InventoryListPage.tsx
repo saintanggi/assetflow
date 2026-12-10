@@ -12,6 +12,10 @@ import {
   type InventoryPageRow,
 } from "../lib/paginationRpc";
 import { generateSku } from "../lib/sku";
+import {
+  duplicateItemMessage,
+  findItemByNormalizedName,
+} from "../lib/duplicateItemName";
 import { badgeDarkClass, stockStatusVariant } from "../lib/statusColors";
 import { cn } from "../lib/utils";
 import { useAuth } from "../context/AuthContext";
@@ -352,6 +356,12 @@ export function InventoryListPage() {
     setSaving(true);
     try {
       const cleanName = values.name.trim();
+      // T-3: tolak duplikat nama sebelum insert — normalisasi toleran
+      // (kapital/spasi/underscore/strip dianggap sama), jadi "Kabel UTP"
+      // ditolak bila "kabel_utp" sudah ada di master. Jangan diam-diam
+      // menimpa, jangan membuat duplikat: arahkan edit barang yang ada.
+      const existing = await findItemByNormalizedName(supabase, cleanName);
+      if (existing) throw new Error(duplicateItemMessage(existing));
       // SKU otomatis dari nama barang (skema keluarga XXX-NNN) —
       // tidak ditampilkan ke user, dihitung dari nomor terbesar di keluarga itu.
       const autoSku = await generateSku(supabase, cleanName);
@@ -390,7 +400,16 @@ export function InventoryListPage() {
         is_active: values.is_active ?? true,
         photo_url: photoUrl,
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        // T-3, balapan: dua operator menambah nama yang sama bersamaan —
+        // yang kedua ditolak UNIQUE index uq_inventory_items_name_norm
+        // (23505). Terjemahkan ke pesan yang sama (menyebut nama barang).
+        if (error.code === "23505") {
+          const dup = await findItemByNormalizedName(supabase, cleanName);
+          if (dup) throw new Error(duplicateItemMessage(dup));
+        }
+        throw new Error(error.message);
+      }
       toast.success("Barang berhasil ditambahkan");
       setDialogOpen(false);
       reset();
