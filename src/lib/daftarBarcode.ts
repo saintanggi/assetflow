@@ -428,6 +428,11 @@ export async function fetchPairUnits(
   itemId: string,
   kondisi: "BARU" | "RETUR"
 ): Promise<DaftarBarcodeUnit[]> {
+  // Tanpa limit: pasangan bisa berisi ratusan barcode (live: maks 387) dan
+  // halaman menampilkan "dan N nomor lagi" dari panjang hasil ini — limit
+  // 101 dulu membuat N salah untuk pasangan >101 unit (387 → "dan 1 lagi",
+  // seharusnya "dan 287 lagi"). Satu pasangan tetap jauh lebih kecil
+  // daripada memuat seluruh tabel barcode saat halaman dibuka.
   const { data, error } = await db
     .from("inventory_unit_barcodes")
     .select(
@@ -435,8 +440,7 @@ export async function fetchPairUnits(
     )
     .eq("item_id", itemId)
     .eq("kondisi", kondisi)
-    .order("created_at", { ascending: true })
-    .limit(101);
+    .order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
   const rows = ((data ?? []) as PairUnitRow[]).sort((a, b) =>
     (a.created_at ?? "").localeCompare(b.created_at ?? "")

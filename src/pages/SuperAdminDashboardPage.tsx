@@ -15,6 +15,7 @@ import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { fetchAllPages } from "../lib/supabasePagination";
+import { fetchSuperAdminStats } from "../lib/paginationRpc";
 import { badgeDarkClass } from "../lib/statusColors";
 import { cn } from "../lib/utils";
 import { formatDateTime, formatQty, formatRupiah, timeAgo } from "../lib/format";
@@ -99,23 +100,12 @@ export function SuperAdminDashboardPage() {
         const [
           usersRes,
           assetsCountRes,
-          assetValues,
           txRes,
           auditRes,
-          items,
-          balances,
+          statsRes,
         ] = await Promise.all([
           supabase.from("profiles").select("id", { count: "exact", head: true }),
           supabase.from("assets").select("id", { count: "exact", head: true }).eq("archived", false),
-          // Nilai aset hanya boleh dilihat super admin — halaman ini sudah di-guard RequireSuperAdmin.
-          fetchAllPages<{ purchase_price: number | null }>((from, to) =>
-            supabase
-              .from("assets")
-              .select("purchase_price")
-              .eq("archived", false)
-              .order("id")
-              .range(from, to)
-          ),
           supabase
             .from("inventory_transactions")
             .select("id", { count: "exact", head: true })
@@ -125,27 +115,12 @@ export function SuperAdminDashboardPage() {
             .select("id, action, entity_type, entity_id, created_at, profiles(email, full_name)")
             .order("created_at", { ascending: false })
             .limit(5),
-          fetchAllPages<{
-            id: string;
-            sku: string;
-            name: string;
-            min_stock: number | null;
-          }>((from, to) =>
-            supabase
-              .from("inventory_items")
-              .select("id, sku, name, min_stock")
-              .eq("is_active", true)
-              .not("min_stock", "is", null)
-              .order("id")
-              .range(from, to)
-          ),
-          fetchAllPages<{ item_id: string; qty: number }>((from, to) =>
-            supabase
-              .from("inventory_balances")
-              .select("item_id, qty")
-              .order("item_id")
-              .order("location_id")
-              .range(from, to)
+          // Jalur utama (K-4): SATU RPC get_super_admin_stats ganti 2
+          // full-table load (nilai aset + item/saldo untuk low-stock).
+          // Gagal (migrasi belum diterapkan) → null, lalu jalur legacy di bawah.
+          fetchSuperAdminStats(supabase).then(
+            (stats) => ({ ok: true as const, stats }),
+            () => ({ ok: false as const })
           ),
         ]);
         const failures = [usersRes, assetsCountRes, txRes, auditRes].filter(
@@ -157,27 +132,74 @@ export function SuperAdminDashboardPage() {
 
         setTotalUsers(usersRes.count ?? 0);
         setTotalAssets(assetsCountRes.count ?? 0);
-        setTotalValue(assetValues.reduce((sum, a) => sum + (Number(a.purchase_price) || 0), 0));
         setTxThisMonth(txRes.count ?? 0);
         setAudit((auditRes.data ?? []) as AuditRow[]);
 
-        // 5 SKU dengan selisih stok vs minimum terendah.
-        const balanceByItem = new Map<string, number>();
-        for (const b of balances) {
-          balanceByItem.set(b.item_id, (balanceByItem.get(b.item_id) ?? 0) + Number(b.qty));
+        if (statsRes.ok) {
+          setTotalValue(statsRes.stats.totalValue);
+          setLowStock(
+            statsRes.stats.lowStock.map((r) => ({
+              id: r.id,
+              sku: r.sku,
+              name: r.name,
+              balance: r.balance,
+              minStock: r.minStock,
+            }))
+          );
+        } else {
+          // Jalur fallback legacy (K-4): kode lama dipertahankan apa adanya.
+          const [assetValues, items, balances] = await Promise.all([
+            // Nilai aset hanya boleh dilihat super admin — halaman ini sudah di-guard RequireSuperAdmin.
+            fetchAllPages<{ purchase_price: number | null }>((from, to) =>
+              supabase
+                .from("assets")
+                .select("purchase_price")
+                .eq("archived", false)
+                .order("id")
+                .range(from, to)
+            ),
+            fetchAllPages<{
+              id: string;
+              sku: string;
+              name: string;
+              min_stock: number | null;
+            }>((from, to) =>
+              supabase
+                .from("inventory_items")
+                .select("id, sku, name, min_stock")
+                .eq("is_active", true)
+                .not("min_stock", "is", null)
+                .order("id")
+                .range(from, to)
+            ),
+            fetchAllPages<{ item_id: string; qty: number }>((from, to) =>
+              supabase
+                .from("inventory_balances")
+                .select("item_id, qty")
+                .order("item_id")
+                .order("location_id")
+                .range(from, to)
+            ),
+          ]);
+          setTotalValue(assetValues.reduce((sum, a) => sum + (Number(a.purchase_price) || 0), 0));
+          // 5 SKU dengan selisih stok vs minimum terendah.
+          const balanceByItem = new Map<string, number>();
+          for (const b of balances) {
+            balanceByItem.set(b.item_id, (balanceByItem.get(b.item_id) ?? 0) + Number(b.qty));
+          }
+          const ranked: LowStockItem[] = items
+            .filter((i) => i.min_stock !== null)
+            .map((i) => ({
+              id: i.id,
+              sku: i.sku,
+              name: i.name,
+              balance: balanceByItem.get(i.id) ?? 0,
+              minStock: i.min_stock as number,
+            }))
+            .sort((a, b) => a.balance - a.minStock - (b.balance - b.minStock))
+            .slice(0, 5);
+          setLowStock(ranked);
         }
-        const ranked: LowStockItem[] = items
-          .filter((i) => i.min_stock !== null)
-          .map((i) => ({
-            id: i.id,
-            sku: i.sku,
-            name: i.name,
-            balance: balanceByItem.get(i.id) ?? 0,
-            minStock: i.min_stock as number,
-          }))
-          .sort((a, b) => a.balance - a.minStock - (b.balance - b.minStock))
-          .slice(0, 5);
-        setLowStock(ranked);
       } catch {
         if (!cancelled) toast.error("Gagal memuat dashboard admin");
       } finally {

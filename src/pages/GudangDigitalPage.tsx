@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
+import { fetchGudangDigitalStats } from "../lib/paginationRpc";
 import { Skeleton } from "../components/ui/skeleton";
 import { Button } from "../components/ui/button";
 import { CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -163,7 +164,7 @@ export function GudangDigitalPage() {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    async function loadLegacy() {
       setLoading(true);
       setError(null);
       try {
@@ -254,6 +255,47 @@ export function GudangDigitalPage() {
       } catch (err) {
         if (!cancelled)
           setError(err instanceof Error ? err.message : "Gagal memuat data gudang digital.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    /**
+     * Jalur utama (K-4): SATU RPC get_gudang_digital_stats menggantikan 6
+     * query full-table + fan-out ledger di atas. Bila RPC gagal — migrasi
+     * 20261210000003 belum diterapkan di Supabase live — kembali ke
+     * loadLegacy supaya halaman tetap jalan dengan angka yang sama.
+     * `workers` diturunkan dari angka RPC (aturan yang sama seperti
+     * computeGudangDigital).
+     */
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const stats = await fetchGudangDigitalStats(supabase);
+        if (cancelled) return;
+        setData({
+          totalBaru: stats.totalBaru,
+          totalRetur: stats.totalRetur,
+          totalUnready: stats.totalUnready,
+          totalStock: stats.totalStock,
+          activeItems: stats.activeItems,
+          criticalCount: stats.criticalCount,
+          criticalTop: stats.criticalTop,
+          pendingItems: stats.pendingItems,
+          pendingTickets: stats.pendingTickets,
+          inboundMonth: stats.inboundMonth,
+          outboundMonth: stats.outboundMonth,
+          ticketsDoneMonth: stats.ticketsDoneMonth,
+          workers: {
+            walker: stats.inboundMonth + stats.outboundMonth > 0,
+            receiving: stats.inboundMonth > 0,
+            rack: stats.criticalCount > 0,
+            shipping: stats.pendingTickets > 0,
+          },
+        });
+      } catch {
+        await loadLegacy();
+        return;
       } finally {
         if (!cancelled) setLoading(false);
       }

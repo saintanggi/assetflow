@@ -206,26 +206,6 @@ export function AuditLogPage() {
     else setLoadingMore(false);
   }, []);
 
-  const fetchAllRemainingLogs = async () => {
-    setLoadingMore(true);
-    try {
-      const rest = await fetchAllPages<AuditLog>((from, to) =>
-        supabase
-          .from("audit_logs")
-          .select("*, profiles(email,full_name)")
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(logs.length + from, logs.length + to)
-      );
-      setLogs((prev) => [...prev, ...rest]);
-      setHasMore(false);
-    } catch {
-      toast.error("Gagal memuat seluruh audit log.");
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
   useEffect(() => {
     void fetchLogs(0);
   }, [fetchLogs]);
@@ -389,16 +369,6 @@ export function AuditLogPage() {
             className="border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white"
           >
             {loadingMore ? "Memuat…" : `Muat ${AUDIT_PAGE_SIZE} log lebih lama`}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={loadingMore}
-            onClick={() => void fetchAllRemainingLogs()}
-            className="border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white"
-          >
-            Muat semua riwayat log
           </Button>
         </div>
       )}

@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { fetchAllPages } from "../lib/supabasePagination";
+import { fetchDashboardStats } from "../lib/paginationRpc";
 import { Skeleton } from "../components/ui/skeleton";
 import { CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import type { AssetStatus, TransactionType } from "../types/database";
@@ -316,7 +317,7 @@ export function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    async function loadLegacy() {
       setLoading(true);
       try {
         const today = todayLocalDate();
@@ -494,6 +495,51 @@ export function DashboardPage() {
         });
       } catch {
         if (!cancelled) toast.error("Gagal memuat data dashboard");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    /**
+     * Jalur utama (K-4): SATU RPC get_dashboard_stats menggantikan 10 query
+     * paralel di atas (5 di antaranya full-table). Bila RPC gagal — migrasi
+     * 20261210000003 belum diterapkan di Supabase live — kembali ke
+     * loadLegacy supaya halaman tetap jalan dengan angka yang sama.
+     */
+    async function load() {
+      setLoading(true);
+      try {
+        const stats = await fetchDashboardStats(supabase);
+        if (cancelled) return;
+        setData({
+          totalStock: stats.totalStock,
+          totalSku: stats.totalSku,
+          totalValue: stats.totalValue,
+          lowStockCount: stats.lowStockCount,
+          reviewCount: stats.reviewCount,
+          activeCount: stats.activeCount,
+          pendingCount: stats.pendingCount,
+          inboundToday: stats.inboundToday,
+          outboundToday: stats.outboundToday,
+          tx14: stats.tx14,
+          // Urutan irisan donut mengikuti kode aset terawal (deterministik);
+          // client lama mengurutkan berdasarkan kemunculan pertama id acak.
+          // Donat memakai warna per status, jadi angka tidak berubah.
+          byStatus: stats.byStatus.map((s) => ({
+            status: s.status as AssetStatus,
+            label: ASSET_STATUS_LABELS[s.status as AssetStatus],
+            count: s.count,
+          })),
+          recent: stats.recent.map((r) => ({
+            id: r.id,
+            doc_number: r.docNumber,
+            type: r.type as TransactionType,
+            created_at: r.createdAt,
+          })),
+          locStock: stats.locStock,
+        });
+      } catch {
+        await loadLegacy();
+        return;
       } finally {
         if (!cancelled) setLoading(false);
       }

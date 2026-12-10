@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { Link } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -7,6 +7,10 @@ import { Download, Hourglass, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { fetchAllPages } from "../lib/supabasePagination";
+import {
+  fetchPendingItemsPage,
+  type PendingPageRow,
+} from "../lib/paginationRpc";
 import { useAuth } from "../context/AuthContext";
 import { pendingJenisVariant, badgeDarkClass } from "../lib/statusColors";
 import { buildSearchPattern, todayLocalDate } from "../lib/format";
@@ -63,10 +67,67 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 const DARK_OUTLINE_BTN =
   "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
 
+/** Ukuran halaman default Sisa Belum Terkirim (sama seperti sebelumnya). */
+const DEFAULT_PAGE_SIZE = 15;
+/** Jeda debounce pencarian sebelum RPC dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
+/** Petakan satu baris RPC → PendingRow (bentuk lama dipertahankan,
+ *  termasuk fallback "—" untuk data relasi yang hilang). */
+function toPendingRow(r: PendingPageRow): PendingRow {
+  return {
+    id: r.id,
+    request_id: r.requestId,
+    request_number: r.requestNumber ?? "—",
+    ticket_no: r.ticketNo ?? "—",
+    branch_name: r.branchName ?? "—",
+    sku: r.sku ?? "—",
+    name: r.name ?? "—",
+    qty_requested: r.qtyRequested,
+    qty_approved: r.qtyApproved ?? 0,
+    qty_shipped: r.qtyShipped,
+    sisa: r.sisa,
+    resi: r.resi,
+    jenis: r.jenis as PendingRow["jenis"],
+    keterangan: r.keterangan,
+  };
+}
+
+/** Normalisasi pencarian toleran — sama seperti RPC & DataTable. */
+const normSearch = (s: string) => s.toLowerCase().replace(/[\s_]+/g, "");
+
+/**
+ * Filter pencarian client-side untuk jalur fallback legacy — memakai
+ * himpunan field yang SAMA dengan RPC get_pending_items_page (no.
+ * permintaan / no tiket / gerai / SKU / nama barang / resi / keterangan /
+ * jenis / sisa).
+ */
+function matchesPendingSearch(row: PendingRow, query: string): boolean {
+  const q = normSearch(query);
+  if (!q) return true;
+  return [
+    row.request_number,
+    row.ticket_no,
+    row.branch_name,
+    row.sku,
+    row.name,
+    row.resi,
+    row.keterangan,
+    row.jenis,
+    String(row.sisa),
+  ].some((v) => v != null && normSearch(String(v)).includes(q));
+}
+
 export function PendingPartialPage() {
   const { isSuperAdmin } = useAuth();
+  // rows = HANYA halaman aktif (server-side); total dihitung server.
   const [rows, setRows] = useState<PendingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   // Ganti barang (stok kosong → ganti jenis barang).
   const [gantiRow, setGantiRow] = useState<PendingRow | null>(null);
@@ -265,7 +326,7 @@ export function PendingPartialPage() {
       setGantiResults([]);
       setGantiItem(null);
       // Refresh data.
-      await loadRows();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal ganti barang.");
     } finally {
@@ -273,8 +334,22 @@ export function PendingPartialPage() {
     }
   };
 
-  /** Muat ulang daftar sisa pending (dipakai awal, sesudah ganti, sesudah hapus). */
-  const loadRows = async (isCancelled?: () => boolean) => {
+  // Pencarian di-debounce: input tetap responsif, RPC hanya jalan setelah jeda.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  /**
+   * Jalur fallback legacy (K-4): kode load lama dipertahankan apa adanya —
+   * memuat SEMUA request_items pending lalu menghitung sisa di client.
+   * Dipakai hanya bila RPC get_pending_items_page gagal (migrasi
+   * 20261210000003 belum diterapkan di Supabase live).
+   */
+  const fetchLegacyRows = async (): Promise<PendingRow[]> => {
     type RawPendingItem = {
       id: string;
       request_id: string;
@@ -287,29 +362,20 @@ export function PendingPartialPage() {
       inventory_items: { sku: string; name: string } | { sku: string; name: string }[] | null;
       requests: { request_number: string; ticket_no: string; branch_name: string } | { request_number: string; ticket_no: string; branch_name: string }[] | null;
     };
-    let data: RawPendingItem[];
-    try {
-      data = await fetchAllPages<RawPendingItem>((from, to) =>
-        supabase
-          .from("request_items")
-          .select(
-            "id, request_id, qty_requested, qty_approved, qty_shipped, resi, item_status, notes, inventory_items(sku, name), requests(request_number, ticket_no, branch_name)"
-          )
-          .in("item_status", ["pending_sebagian", "menunggu_stok"])
-          .order("updated_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(from, to)
-      );
-    } catch (e) {
-      if (!isCancelled?.()) {
-        toast.error(e instanceof Error ? e.message : "Gagal memuat data pending.");
-      }
-      return;
-    }
-    if (isCancelled?.()) return;
+    const data = await fetchAllPages<RawPendingItem>((from, to) =>
+      supabase
+        .from("request_items")
+        .select(
+          "id, request_id, qty_requested, qty_approved, qty_shipped, resi, item_status, notes, inventory_items(sku, name), requests(request_number, ticket_no, branch_name)"
+        )
+        .in("item_status", ["pending_sebagian", "menunggu_stok"])
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    );
     const one = <T,>(v: T | T[] | null): T | null =>
       Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
-    const mapped = data
+    return data
       .map((x) => {
         const isMenungguStok = x.item_status === "menunggu_stok";
         const approved = Number(x.qty_approved ?? 0);
@@ -336,8 +402,43 @@ export function PendingPartialPage() {
         };
       })
       .filter((x) => x.sisa > 0);
-    setRows(mapped);
   };
+
+  /**
+   * Jalur utama (K-4): SATU RPC get_pending_items_page per halaman (15
+   * baris) + count exact server. Dipakai awal, sesudah ganti, sesudah hapus.
+   */
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetchPendingItemsPage(supabase, debouncedSearch, pageIndex + 1, pageSize);
+      setRows(res.rows.map(toPendingRow));
+      setTotalCount(res.totalCount);
+      if (res.rows.length === 0 && pageIndex > 0 && res.totalCount > 0) {
+        setPageIndex(pageIndex - 1);
+      }
+    } catch {
+      try {
+        const all = await fetchLegacyRows();
+        const filtered = all.filter((r) => matchesPendingSearch(r, debouncedSearch));
+        setRows(filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize));
+        setTotalCount(filtered.length);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Gagal memuat data pending.");
+      }
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, pageIndex, pageSize]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // load() terbaru untuk dipakai ulang sesudah ganti/hapus.
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   const submitHapus = async () => {
     if (!hapusRow) return;
@@ -354,7 +455,7 @@ export function PendingPartialPage() {
           : `"${hapusRow.name}" (sisa ${fmt(hapusRow.sisa)}) dihapus dari ${hapusRow.request_number}.`
       );
       setHapusRow(null);
-      await loadRows();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus item.");
     } finally {
@@ -362,19 +463,24 @@ export function PendingPartialPage() {
     }
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    void loadRows(() => cancelled).finally(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const exportExcel = () => {
-    if (rows.length === 0) {
+  const exportExcel = async () => {
+    // Export memakai SELURUH baris terfilter (bukan cuma halaman aktif):
+    // RPC export mode (p_export=true, maks 5.000 baris) atau legacy
+    // full-load bila RPC gagal.
+    let exportRows: PendingRow[];
+    try {
+      const res = await fetchPendingItemsPage(supabase, debouncedSearch, 1, 50, true);
+      exportRows = res.rows.map(toPendingRow);
+    } catch {
+      try {
+        const all = await fetchLegacyRows();
+        exportRows = all.filter((r) => matchesPendingSearch(r, debouncedSearch));
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Gagal mengekspor data pending.");
+        return;
+      }
+    }
+    if (exportRows.length === 0) {
       toast.error("Tidak ada data sisa pending untuk diekspor.");
       return;
     }
@@ -394,7 +500,7 @@ export function PendingPartialPage() {
     ];
     const sheetRows = [
       headers,
-      ...rows.map((r) => [
+      ...exportRows.map((r) => [
         r.request_number,
         r.ticket_no,
         r.branch_name,
@@ -422,7 +528,7 @@ export function PendingPartialPage() {
         title="Sisa Belum Terkirim"
         description="Barang dengan sisa yang belum terpenuhi — menunggu stok atau kiriman susulan."
         actions={
-          <Button variant="outline" className={DARK_OUTLINE_BTN} onClick={exportExcel} disabled={loading || rows.length === 0}>
+          <Button variant="outline" className={DARK_OUTLINE_BTN} onClick={exportExcel} disabled={loading || totalCount === 0}>
             <Download className="mr-1 h-4 w-4" /> Export Excel
           </Button>
         }
@@ -438,7 +544,7 @@ export function PendingPartialPage() {
               Item menunggu stok / kiriman susulan
             </p>
             <p className="tnum font-display text-2xl font-bold text-white">
-              {rows.length.toLocaleString("id-ID")}
+              {totalCount.toLocaleString("id-ID")}
             </p>
           </div>
         </CardContent>
@@ -449,7 +555,21 @@ export function PendingPartialPage() {
         data={rows}
         loading={loading}
         searchPlaceholder="Cari permintaan / barang / gerai…"
-        pageSize={15}
+        searchValue={search}
+        onSearchChange={setSearch}
+        pageSize={pageSize}
+        serverSearch
+        manualPagination={{
+          pageIndex,
+          pageCount: Math.ceil(totalCount / pageSize),
+          totalRows: totalCount,
+          onPageChange: setPageIndex,
+          pageSize,
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            setPageIndex(0);
+          },
+        }}
         emptyTitle="Tidak ada sisa pending"
         emptyDescription="Tidak ada item yang menunggu stok atau kiriman susulan."
         renderCard={(row) => (

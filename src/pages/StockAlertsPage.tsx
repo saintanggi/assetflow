@@ -5,6 +5,7 @@ import { AlertTriangle, Siren } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { fetchAllPages } from "../lib/supabasePagination";
+import { fetchStockAlerts, type StockAlertRow } from "../lib/paginationRpc";
 import { isReadyConditionLocation } from "../lib/stockLocations";
 import { alertLevelVariant, badgeDarkClass } from "../lib/statusColors";
 import { cn } from "../lib/utils";
@@ -110,99 +111,125 @@ export function StockAlertsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    // Jalur fallback legacy (K-4): kode load lama dipertahankan apa adanya.
+    const loadLegacy = async () => {
+      const [items, balances, locRes] = await Promise.all([
+        fetchAllPages<{
+          id: string;
+          sku: string;
+          name: string;
+          brand: string | null;
+          min_stock: number;
+          safety_stock: number;
+        }>((from, to) =>
+          supabase
+            .from("inventory_items")
+            .select("id, sku, name, brand, min_stock, safety_stock")
+            .eq("is_active", true)
+            .gt("min_stock", 0)
+            .order("name")
+            .range(from, to)
+        ),
+        fetchAllPages<{ item_id: string; location_id: string; qty: number | string }>((from, to) =>
+          supabase.from("inventory_balances").select("item_id, location_id, qty").range(from, to)
+        ),
+        supabase.from("locations").select("id, code, name, warehouses(name)"),
+      ]);
+      if (locRes.error) throw new Error(locRes.error.message);
+      const locName = new Map<string, string>();
+      const locCode = new Map<string, string>();
+      for (const l of (locRes.data ?? []) as {
+        id: string;
+        code: string;
+        name: string;
+        warehouses: { name: string }[] | null;
+      }[]) {
+        locName.set(l.id, l.warehouses?.[0] ? `${l.warehouses[0].name} — ${l.name}` : l.name);
+        locCode.set(l.id, (l.code ?? "").toUpperCase());
+      }
+      // Peringatan dihitung dari stok SIAP PAKAI (lokasi berakhiran -BARU),
+      // bukan total semua kondisi: stok Retur/Unready ada di gudang tetapi
+      // tidak bisa dipakai untuk permintaan ASSET BARU sehingga pengiriman
+      // tetap gagal walau total terlihat aman.
+      const hasBaruLocation = [...locCode.values()].some((c) => isReadyConditionLocation(c));
+      const isReadyLoc = (id: string) =>
+        hasBaruLocation ? isReadyConditionLocation(locCode.get(id)) : true;
+
+      const byItem = new Map<string, { qty: number; ready: number; locs: Set<string> }>();
+      for (const b of balances) {
+        let e = byItem.get(b.item_id);
+        if (!e) {
+          e = { qty: 0, ready: 0, locs: new Set() };
+          byItem.set(b.item_id, e);
+        }
+        const q = Number(b.qty);
+        if (q > 0) {
+          e.qty += q;
+          if (isReadyLoc(b.location_id)) e.ready += q;
+          const ln = locName.get(b.location_id);
+          if (ln) e.locs.add(ln);
+        }
+      }
+
+      const alerts: AlertRow[] = [];
+      for (const it of items) {
+        const e = byItem.get(it.id);
+        const total = e?.qty ?? 0;
+        const ready = e?.ready ?? 0;
+        const safety = Number(it.safety_stock ?? 0);
+        const reorder = Number(it.min_stock ?? 0);
+        let level: AlertLevel | null = null;
+        if (safety > 0 && ready <= safety) level = "kritis";
+        else if (reorder > 0 && ready <= reorder) level = "waspada";
+        if (!level) continue;
+        alerts.push({
+          id: it.id,
+          sku: it.sku,
+          name: it.name,
+          brand: it.brand,
+          readyStock: ready,
+          totalStock: total,
+          safetyStock: safety,
+          reorderPoint: reorder,
+          level,
+          locations: e && e.locs.size > 0 ? [...e.locs].join(", ") : "—",
+        });
+      }
+      // Kritis dulu, lalu waspada; dalam grup urut stok terkecil.
+      alerts.sort((a, b) =>
+        a.level === b.level
+          ? a.readyStock - b.readyStock
+          : a.level === "kritis"
+            ? -1
+            : 1
+      );
+      return alerts;
+    };
     (async () => {
       try {
-        const [items, balances, locRes] = await Promise.all([
-          fetchAllPages<{
-            id: string;
-            sku: string;
-            name: string;
-            brand: string | null;
-            min_stock: number;
-            safety_stock: number;
-          }>((from, to) =>
-            supabase
-              .from("inventory_items")
-              .select("id, sku, name, brand, min_stock, safety_stock")
-              .eq("is_active", true)
-              .gt("min_stock", 0)
-              .order("name")
-              .range(from, to)
-          ),
-          fetchAllPages<{ item_id: string; location_id: string; qty: number | string }>((from, to) =>
-            supabase.from("inventory_balances").select("item_id, location_id, qty").range(from, to)
-          ),
-          supabase.from("locations").select("id, code, name, warehouses(name)"),
-        ]);
+        // Jalur utama (K-4): SATU RPC get_stock_alerts ganti 2 full-table
+        // load (items + balances). Daftar peringatan memang kecil (40 live)
+        // sehingga tanpa paginasi halaman; yang dihapus adalah full-table load.
+        // Bila RPC gagal (migrasi belum diterapkan) → loadLegacy.
+        let alerts: AlertRow[];
+        try {
+          const rpcRows: StockAlertRow[] = await fetchStockAlerts(supabase);
+          alerts = rpcRows.map((r) => ({
+            id: r.id,
+            sku: r.sku,
+            name: r.name,
+            brand: r.brand,
+            readyStock: r.readyStock,
+            totalStock: r.totalStock,
+            safetyStock: r.safetyStock,
+            reorderPoint: r.reorderPoint,
+            level: r.level as AlertLevel,
+            locations: r.locations,
+          }));
+        } catch {
+          alerts = await loadLegacy();
+        }
         if (cancelled) return;
-        if (locRes.error) throw new Error(locRes.error.message);
-        const locName = new Map<string, string>();
-        const locCode = new Map<string, string>();
-        for (const l of (locRes.data ?? []) as {
-          id: string;
-          code: string;
-          name: string;
-          warehouses: { name: string }[] | null;
-        }[]) {
-          locName.set(l.id, l.warehouses?.[0] ? `${l.warehouses[0].name} — ${l.name}` : l.name);
-          locCode.set(l.id, (l.code ?? "").toUpperCase());
-        }
-        // Peringatan dihitung dari stok SIAP PAKAI (lokasi berakhiran -BARU),
-        // bukan total semua kondisi: stok Retur/Unready ada di gudang tetapi
-        // tidak bisa dipakai untuk permintaan ASSET BARU sehingga pengiriman
-        // tetap gagal walau total terlihat aman.
-        const hasBaruLocation = [...locCode.values()].some((c) => isReadyConditionLocation(c));
-        const isReadyLoc = (id: string) =>
-          hasBaruLocation ? isReadyConditionLocation(locCode.get(id)) : true;
-
-        const byItem = new Map<string, { qty: number; ready: number; locs: Set<string> }>();
-        for (const b of balances) {
-          let e = byItem.get(b.item_id);
-          if (!e) {
-            e = { qty: 0, ready: 0, locs: new Set() };
-            byItem.set(b.item_id, e);
-          }
-          const q = Number(b.qty);
-          if (q > 0) {
-            e.qty += q;
-            if (isReadyLoc(b.location_id)) e.ready += q;
-            const ln = locName.get(b.location_id);
-            if (ln) e.locs.add(ln);
-          }
-        }
-
-        const alerts: AlertRow[] = [];
-        for (const it of items) {
-          const e = byItem.get(it.id);
-          const total = e?.qty ?? 0;
-          const ready = e?.ready ?? 0;
-          const safety = Number(it.safety_stock ?? 0);
-          const reorder = Number(it.min_stock ?? 0);
-          let level: AlertLevel | null = null;
-          if (safety > 0 && ready <= safety) level = "kritis";
-          else if (reorder > 0 && ready <= reorder) level = "waspada";
-          if (!level) continue;
-          alerts.push({
-            id: it.id,
-            sku: it.sku,
-            name: it.name,
-            brand: it.brand,
-            readyStock: ready,
-            totalStock: total,
-            safetyStock: safety,
-            reorderPoint: reorder,
-            level,
-            locations: e && e.locs.size > 0 ? [...e.locs].join(", ") : "—",
-          });
-        }
-        // Kritis dulu, lalu waspada; dalam grup urut stok terkecil.
-        alerts.sort((a, b) =>
-          a.level === b.level
-            ? a.readyStock - b.readyStock
-            : a.level === "kritis"
-              ? -1
-              : 1
-        );
         setRows(alerts);
       } catch (err) {
         if (!cancelled)

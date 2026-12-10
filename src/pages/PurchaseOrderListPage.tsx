@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
-import { fetchAllPages } from "../lib/supabasePagination";
+import { buildSearchPattern } from "../lib/format";
 import { badgeDarkClass, poStatusVariant } from "../lib/statusColors";
 import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/badge";
@@ -101,60 +101,122 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "cancelled", label: "Dibatalkan" },
 ];
 
+/** Ukuran halaman default PO (sama seperti sebelumnya). */
+const DEFAULT_PAGE_SIZE = 15;
+/** Jeda debounce pencarian sebelum query dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
+const TAB_STATUSES: PoStatus[] = ["draft", "ordered", "received_partial", "received", "cancelled"];
+
 export function PurchaseOrderListPage() {
+  // rows = HANYA halaman aktif (server-side); total & counts dihitung server.
   const [rows, setRows] = useState<PoRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [tabCounts, setTabCounts] = useState<Record<PoStatus, number>>({
+    draft: 0,
+    ordered: 0,
+    received_partial: 0,
+    received: 0,
+    cancelled: 0,
+  });
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [tableSearch, setTableSearch] = useState("");
+  const [debouncedTableSearch, setDebouncedTableSearch] = useState("");
   const [tab, setTab] = useState<Tab>("semua");
 
+  // Pencarian di-debounce: input tetap responsif, query hanya jalan setelah jeda.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const data = await fetchAllPages<{
-          id: string;
-          po_number: string;
-          status: PoStatus;
-          order_date: string;
-          expected_date: string | null;
-          total_amount: number | string;
-          suppliers: { name: string } | { name: string }[] | null;
-          purchase_order_items: { id: string }[];
-        }>((from, to) =>
-          supabase
-            .from("purchase_orders")
-            .select("id, po_number, status, order_date, expected_date, total_amount, suppliers(name), purchase_order_items(id)")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to)
-        );
-        if (cancelled) return;
-        const mapped: PoRow[] = data.map((p) => ({
-          id: p.id,
-          po_number: p.po_number,
-          supplier: p.suppliers,
-          status: p.status,
-          order_date: p.order_date,
-          expected_date: p.expected_date,
-          total_amount: Number(p.total_amount),
-          itemCount: p.purchase_order_items?.length ?? 0,
-        }));
-        setRows(mapped);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Gagal memuat PO");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const t = setTimeout(() => {
+      setDebouncedTableSearch(tableSearch);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [tableSearch]);
 
-  const filtered = useMemo(
-    () => (tab === "semua" ? rows : rows.filter((r) => r.status === tab)),
-    [rows, tab]
-  );
+  // Ganti tab → kembali ke halaman 1.
+  const changeTab = (t: Tab) => {
+    setTab(t);
+    setPageIndex(0);
+  };
+
+  /**
+   * K-4: paginasi server-side murni PostgREST (.range() + count: exact) —
+   * tanpa RPC/DDL baru. Tab counts dari 5 hitung head-only per status.
+   * Pencarian tabel memakai pola toleran buildSearchPattern atas No. PO /
+   * status / tanggal pesan. Nama supplier tidak ikut tercari: di pencarian
+   * client lama pun nilainya objek ("[object Object]"), bukan nama.
+   */
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      let builder = supabase
+        .from("purchase_orders")
+        .select(
+          "id, po_number, status, order_date, expected_date, total_amount, suppliers(name), purchase_order_items(id)",
+          { count: "exact" }
+        );
+      if (tab !== "semua") builder = builder.eq("status", tab);
+      if (debouncedTableSearch.trim()) {
+        const pat = buildSearchPattern(debouncedTableSearch.replace(/,/g, ""));
+        builder = builder.or(
+          `po_number.ilike.${pat},status.ilike.${pat},order_date.ilike.${pat}`
+        );
+      }
+      const [res, counts] = await Promise.all([
+        builder
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(pageIndex * pageSize, (pageIndex + 1) * pageSize - 1),
+        Promise.all(
+          TAB_STATUSES.map(async (s) => {
+            const { count, error } = await supabase
+              .from("purchase_orders")
+              .select("id", { count: "exact", head: true })
+              .eq("status", s);
+            if (error) throw new Error(error.message);
+            return [s, count ?? 0] as const;
+          })
+        ),
+      ]);
+      if (res.error) throw new Error(res.error.message);
+      const data = (res.data ?? []) as {
+        id: string;
+        po_number: string;
+        status: PoStatus;
+        order_date: string;
+        expected_date: string | null;
+        total_amount: number | string;
+        suppliers: { name: string } | { name: string }[] | null;
+        purchase_order_items: { id: string }[];
+      }[];
+      const mapped: PoRow[] = data.map((p) => ({
+        id: p.id,
+        po_number: p.po_number,
+        supplier: p.suppliers,
+        status: p.status,
+        order_date: p.order_date,
+        expected_date: p.expected_date,
+        total_amount: Number(p.total_amount),
+        itemCount: p.purchase_order_items?.length ?? 0,
+      }));
+      setRows(mapped);
+      setTotalCount(res.count ?? 0);
+      setTabCounts(Object.fromEntries(counts) as Record<PoStatus, number>);
+      if (mapped.length === 0 && pageIndex > 0 && (res.count ?? 0) > 0) {
+        setPageIndex(pageIndex - 1);
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memuat PO");
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, debouncedTableSearch, pageIndex, pageSize]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <div>
@@ -177,12 +239,12 @@ export function PurchaseOrderListPage() {
             variant={tab === t.id ? "default" : "outline"}
             size="sm"
             className={tab === t.id ? undefined : DARK_OUTLINE_BTN}
-            onClick={() => setTab(t.id)}
+            onClick={() => changeTab(t.id)}
           >
             {t.label}
             {t.id !== "semua" && (
               <span className="ml-1.5 rounded-full bg-white/20 px-1.5 text-[11px]">
-                {rows.filter((r) => r.status === t.id).length}
+                {tabCounts[t.id as PoStatus]}
               </span>
             )}
           </Button>
@@ -191,10 +253,24 @@ export function PurchaseOrderListPage() {
 
       <DataTable<PoRow>
         columns={poColumns}
-        data={filtered}
+        data={rows}
         loading={loading}
         searchPlaceholder="Cari No. PO / supplier…"
-        pageSize={15}
+        searchValue={tableSearch}
+        onSearchChange={setTableSearch}
+        pageSize={pageSize}
+        serverSearch
+        manualPagination={{
+          pageIndex,
+          pageCount: Math.ceil(totalCount / pageSize),
+          totalRows: totalCount,
+          onPageChange: setPageIndex,
+          pageSize,
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            setPageIndex(0);
+          },
+        }}
         emptyTitle="Belum ada Purchase Order"
         emptyDescription="Klik “Buat PO” untuk memesan barang ke supplier."
       />

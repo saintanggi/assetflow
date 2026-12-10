@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, ClipboardPaste, PackageCheck, Pencil, Printer, ScanLine, Scissors, Send, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
-import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
+import { chunkArray } from "../lib/supabasePagination";
 import { cn } from "../lib/utils";
 import { buildSearchPattern } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
@@ -128,7 +128,12 @@ export function RequestDetailPage() {
 
   // Edit item (superadmin) — revisi data per baris.
   const [editItem, setEditItem] = useState<RequestItem | null>(null);
-  const [masterItems, setMasterItems] = useState<{ id: string; name: string }[]>([]);
+  // K-4 (audit S-16): dropdown ganti barang TIDAK lagi memuat seluruh
+  // master saat halaman dibuka — pencarian server-side (limit 15) saat
+  // dialog edit dibuka, pola yang sama dengan searchGantiItems.
+  const [eItemQuery, setEItemQuery] = useState("");
+  const [eItemResults, setEItemResults] = useState<{ id: string; sku: string; name: string }[]>([]);
+  const [eItemSearching, setEItemSearching] = useState(false);
   const [eItemId, setEItemId] = useState("");
   const [eBarcode, setEBarcode] = useState("");
   const [eSn, setESn] = useState("");
@@ -272,6 +277,39 @@ export function RequestDetailPage() {
     setTimeout(() => searchAddItems(q.trim()), 300);
   };
 
+  // Cari barang pengganti untuk dialog edit item (K-4/S-16): server-side,
+  // limit 15, pola sama dengan searchGantiItems/searchAddItems.
+  const searchEditItems = async (q: string) => {
+    const pattern = buildSearchPattern(q);
+    const { data, error } = await supabase
+      .from("inventory_items")
+      .select("id, sku, name")
+      .eq("is_active", true)
+      .or(`sku.ilike.${pattern},name.ilike.${pattern}`)
+      .order("name")
+      .limit(15);
+    if (error) {
+      setEItemResults([]);
+    } else {
+      setEItemResults((data ?? []) as { id: string; sku: string; name: string }[]);
+    }
+    setEItemSearching(false);
+  };
+
+  const handleEditItemQueryChange = (q: string) => {
+    setEItemQuery(q);
+    // Ketikan baru membatalkan pilihan sebelumnya (seperti dialog tambah
+    // barang); simpan jatuh kembali ke item asal bila tidak ada yang dipilih.
+    setEItemId("");
+    setEItemSearching(true);
+    if (q.trim().length < 2) {
+      setEItemResults([]);
+      setEItemSearching(false);
+      return;
+    }
+    setTimeout(() => searchEditItems(q.trim()), 300);
+  };
+
   const submitAddItem = async () => {
     if (!req || !id || !addItem) return;
     const qty = Number(addQty);
@@ -329,18 +367,6 @@ export function RequestDetailPage() {
       setReq(r as Request);
       const its = (it ?? []) as RequestItem[];
       setItems(its);
-
-      // Master barang untuk dropdown ganti item (superadmin, paginasi aman >1.000 SKU).
-      const mi = await fetchAllPages<{ id: string; name: string }>((from, to) =>
-        supabase
-          .from("inventory_items")
-          .select("id, name")
-          .eq("is_active", true)
-          .order("name")
-          .order("id")
-          .range(from, to)
-      );
-      setMasterItems(mi);
 
       // Stok tersedia per barang + per jenis lokasi (untuk panel review/kirim).
       const itemIds = [...new Set(its.map((x) => x.item_id))];
@@ -822,6 +848,11 @@ export function RequestDetailPage() {
     }
     setEditItem(x);
     setEItemId(x.item_id);
+    // Prefill pencarian: barang saat ini tampil sebagai "terpilih"; ketik
+    // untuk mencari pengganti (server-side, limit 15).
+    setEItemQuery(x.inventory_items?.name ?? "");
+    setEItemResults([]);
+    setEItemSearching(false);
     setEBarcode(x.barcode ?? "");
     setESn(snList.join("\n"));
     setEResi(x.resi ?? "");
@@ -1792,9 +1823,16 @@ export function RequestDetailPage() {
       <RequestItemEditDialog
         editItem={editItem}
         onClose={() => setEditItem(null)}
-        masterItems={masterItems}
+        eItemQuery={eItemQuery}
+        onItemQueryChange={handleEditItemQueryChange}
+        eItemSearching={eItemSearching}
+        eItemResults={eItemResults}
+        onPickItem={(r) => {
+          setEItemId(r.id);
+          setEItemQuery(r.name);
+          setEItemResults([]);
+        }}
         eItemId={eItemId}
-        onItemIdChange={setEItemId}
         eBarcode={eBarcode}
         onBarcodeChange={setEBarcode}
         eSn={eSn}

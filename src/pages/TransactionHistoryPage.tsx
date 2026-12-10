@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { fetchAllPages } from "../lib/supabasePagination";
+import {
+  fetchTransactionHistoryPage,
+  type TransactionHistoryDocRow,
+  type TransactionHistoryLineRow,
+} from "../lib/paginationRpc";
 import { cn } from "../lib/utils";
 import { badgeDarkClass } from "../lib/statusColors";
 import { formatDate, formatDateTime, formatQty } from "../lib/format";
@@ -77,10 +82,132 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 const DARK_OUTLINE_BTN =
   "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
 
+/** Ukuran halaman default Riwayat Transaksi (sama seperti sebelumnya). */
+const DEFAULT_PAGE_SIZE = 10;
+/** Jeda debounce pencarian sebelum RPC dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
+// ===== Tampilan rincian per baris barang =====
+type LineRow = {
+  id: string;
+  qty: number | string;
+  resi: string | null;
+  gerai: string | null;
+  status_aset: string | null;
+  notes: string | null;
+  created_at: string;
+  tx: { doc_number: string; transaction_date: string; type: TransactionType; status: TransactionStatus } | null;
+  item: { sku: string; name: string } | null;
+  /** Kolom datar agar pencarian DataTable (getValue) bisa menemukan nama barang / nomor dokumen / tipe. */
+  itemName: string;
+  docNumber: string;
+  typeLabel: string;
+};
+/** Baris dokumen + nama barang & teks lokasi (agar pencarian menemukan nama barang). */
+type DocRow = InventoryTransaction & { itemNames: string; locationText: string };
+
+/** Petakan satu baris RPC dokumen → DocRow. */
+function toDocRow(r: TransactionHistoryDocRow): DocRow {
+  return {
+    id: r.id,
+    doc_number: r.docNumber,
+    type: r.type as TransactionType,
+    status: r.status as TransactionStatus,
+    transaction_date: r.transactionDate,
+    source_location_id: r.sourceLocationId,
+    dest_location_id: r.destLocationId,
+    reference: r.reference,
+    notes: r.notes,
+    surat_jalan_url: r.suratJalanUrl,
+    idempotency_key: r.idempotencyKey ?? "",
+    created_by: r.createdBy,
+    posted_at: r.postedAt,
+    reversed_at: r.reversedAt,
+    reversal_of: r.reversalOf,
+    reversal_reason: r.reversalReason,
+    created_at: r.createdAt,
+    updated_at: r.updatedAt,
+    itemNames: r.itemNames,
+    locationText: r.locationText,
+  };
+}
+
+/** Petakan satu baris RPC rincian → LineRow. */
+function toLineRow(r: TransactionHistoryLineRow): LineRow {
+  return {
+    id: r.id,
+    qty: r.qty,
+    resi: r.resi,
+    gerai: r.gerai,
+    status_aset: r.statusAset,
+    notes: r.notes,
+    created_at: r.createdAt,
+    tx: {
+      doc_number: r.docNumber,
+      transaction_date: r.transactionDate,
+      type: r.txType as TransactionType,
+      status: r.txStatus as TransactionStatus,
+    },
+    item: { sku: r.sku, name: r.itemName },
+    itemName: r.itemNameFull,
+    docNumber: r.docNumber,
+    typeLabel: r.typeLabel,
+  };
+}
+
+/** Normalisasi pencarian toleran — sama seperti RPC & DataTable. */
+const normSearch = (s: string) => s.toLowerCase().replace(/[\s_]+/g, "");
+
+/**
+ * Filter pencarian client-side untuk jalur fallback legacy — memakai
+ * himpunan field yang SAMA dengan RPC get_transaction_history_page.
+ */
+function matchesDocSearch(row: DocRow, query: string): boolean {
+  const q = normSearch(query);
+  if (!q) return true;
+  return [
+    row.doc_number,
+    row.transaction_date,
+    row.itemNames,
+    row.type,
+    row.status,
+    row.locationText,
+    row.created_by,
+  ].some((v) => v != null && normSearch(String(v)).includes(q));
+}
+
+function matchesLineSearch(row: LineRow, query: string): boolean {
+  const q = normSearch(query);
+  if (!q) return true;
+  return [
+    row.created_at,
+    row.itemName,
+    String(row.qty),
+    row.typeLabel,
+    row.resi,
+    row.gerai,
+    row.status_aset,
+    row.docNumber,
+  ].some((v) => v != null && normSearch(String(v)).includes(q));
+}
+
 export function TransactionHistoryPage() {
   const { hasPermission, isSuperAdmin } = useAuth();
-  const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
+  // Baris = HANYA halaman aktif (server-side); total dihitung server.
+  // Paginasi dipisah per tampilan (dulu tiap DataTable punya halaman internal sendiri).
+  const [docRows, setDocRows] = useState<DocRow[]>([]);
+  const [lineRows, setLineRows] = useState<LineRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [docTotal, setDocTotal] = useState(0);
+  const [lineTotal, setLineTotal] = useState(0);
+  const [docPageIndex, setDocPageIndex] = useState(0);
+  const [linePageIndex, setLinePageIndex] = useState(0);
+  const [docPageSize, setDocPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [linePageSize, setLinePageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [searchDoc, setSearchDoc] = useState("");
+  const [searchLine, setSearchLine] = useState("");
+  const [debouncedSearchDoc, setDebouncedSearchDoc] = useState("");
+  const [debouncedSearchLine, setDebouncedSearchLine] = useState("");
   const [locationMap, setLocationMap] = useState<Record<string, string>>({});
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -97,127 +224,248 @@ export function TransactionHistoryPage() {
 
   const canAdjust = hasPermission("inventory.adjust");
 
-  // ===== Tampilan rincian per baris barang =====
-  type LineRow = {
-    id: string;
-    qty: number | string;
-    resi: string | null;
-    gerai: string | null;
-    status_aset: string | null;
-    notes: string | null;
-    created_at: string;
-    tx: { doc_number: string; transaction_date: string; type: TransactionType; status: TransactionStatus } | null;
-    item: { sku: string; name: string } | null;
-    /** Kolom datar agar pencarian DataTable (getValue) bisa menemukan nama barang / nomor dokumen / tipe. */
-    itemName: string;
-    docNumber: string;
-    typeLabel: string;
-  };
-  /** Baris dokumen + nama barang & teks lokasi (agar pencarian menemukan nama barang). */
-  type DocRow = InventoryTransaction & { itemNames: string; locationText: string };
   const [view, setView] = useState<"dokumen" | "baris">("dokumen");
-  const [lineRows, setLineRows] = useState<LineRow[]>([]);
-  const [lineLoading, setLineLoading] = useState(false);
-  const [lineLoaded, setLineLoaded] = useState(false);
 
-  const loadLineItems = async () => {
-    setLineLoading(true);
+  // Pencarian tiap tampilan di-debounce: input tetap responsif, RPC hanya
+  // jalan setelah jeda.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearchDoc(searchDoc);
+      setDocPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [searchDoc]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearchLine(searchLine);
+      setLinePageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [searchLine]);
+
+  // Ganti filter tipe/status → kembali ke halaman 1 di kedua tampilan.
+  const changeTypeFilter = (v: string) => {
+    setTypeFilter(v);
+    setDocPageIndex(0);
+    setLinePageIndex(0);
+  };
+  const changeStatusFilter = (v: string) => {
+    setStatusFilter(v);
+    setDocPageIndex(0);
+    setLinePageIndex(0);
+  };
+
+  /**
+   * Jalur fallback legacy (K-4): kode load lama dipertahankan apa adanya —
+   * memuat SEMUA transaksi / SEMUA baris lalu menghitung di client. Dipakai
+   * hanya bila RPC get_transaction_history_page gagal (migrasi
+   * 20261210000003 belum diterapkan di Supabase live).
+   */
+  const fetchLegacyLineRows = async (): Promise<LineRow[]> => {
+    const raw = await fetchAllPages<{
+      id: string;
+      qty: number | string;
+      resi: string | null;
+      gerai: string | null;
+      status_aset: string | null;
+      notes: string | null;
+      created_at: string;
+      inventory_transactions: LineRow["tx"] | LineRow["tx"][];
+      inventory_items: LineRow["item"] | LineRow["item"][];
+    }>(
+      (from, to) =>
+        supabase
+          .from("inventory_transaction_items")
+          .select(
+            "id, qty, resi, gerai, status_aset, notes, created_at, " +
+              "inventory_transactions!inner(doc_number, transaction_date, type, status), " +
+              "inventory_items!inner(sku, name)"
+          )
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+    );
+    return raw.map((r) => {
+      const tx = Array.isArray(r.inventory_transactions)
+        ? (r.inventory_transactions[0] ?? null)
+        : r.inventory_transactions;
+      const item = Array.isArray(r.inventory_items)
+        ? (r.inventory_items[0] ?? null)
+        : r.inventory_items;
+      return {
+        id: r.id,
+        qty: r.qty,
+        resi: r.resi,
+        gerai: r.gerai,
+        status_aset: r.status_aset,
+        notes: r.notes,
+        created_at: r.created_at,
+        tx,
+        item,
+        itemName: `${item?.name ?? ""} ${item?.sku ?? ""}`.trim(),
+        docNumber: tx?.doc_number ?? "",
+        typeLabel: tx ? TRANSACTION_TYPE_LABELS[tx.type] : "",
+      };
+    });
+  };
+
+  const fetchLegacyDocRows = async (): Promise<DocRow[]> => {
+    const [txs, locRes] = await Promise.all([
+      fetchAllPages<InventoryTransaction>((from, to) =>
+        supabase
+          .from("inventory_transactions")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+      ),
+      supabase
+        .from("locations")
+        .select("id, name, warehouses(name)")
+        .eq("is_active", true),
+    ]);
+    // Nama barang per dokumen — gagal dimuat = kosong (sama seperti dulu).
+    const grouped: Record<string, string[]> = {};
     try {
       const raw = await fetchAllPages<{
-        id: string;
-        qty: number | string;
-        resi: string | null;
-        gerai: string | null;
-        status_aset: string | null;
-        notes: string | null;
-        created_at: string;
-        inventory_transactions: LineRow["tx"] | LineRow["tx"][];
-        inventory_items: LineRow["item"] | LineRow["item"][];
-      }>(
-        (from, to) =>
-          supabase
-            .from("inventory_transaction_items")
-            .select(
-              "id, qty, resi, gerai, status_aset, notes, created_at, " +
-                "inventory_transactions!inner(doc_number, transaction_date, type, status), " +
-                "inventory_items!inner(sku, name)"
-            )
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to)
+        transaction_id: string;
+        inventory_items: { sku: string; name: string } | { sku: string; name: string }[];
+      }>((from, to) =>
+        supabase
+          .from("inventory_transaction_items")
+          .select("transaction_id, inventory_items!inner(sku, name)")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
       );
-      const rows = raw.map((r) => {
-        const tx = Array.isArray(r.inventory_transactions)
-          ? (r.inventory_transactions[0] ?? null)
-          : r.inventory_transactions;
-        const item = Array.isArray(r.inventory_items)
-          ? (r.inventory_items[0] ?? null)
+      for (const r of raw) {
+        const it = Array.isArray(r.inventory_items)
+          ? r.inventory_items[0]
           : r.inventory_items;
-        return {
-          id: r.id,
-          qty: r.qty,
-          resi: r.resi,
-          gerai: r.gerai,
-          status_aset: r.status_aset,
-          notes: r.notes,
-          created_at: r.created_at,
-          tx,
-          item,
-          itemName: `${item?.name ?? ""} ${item?.sku ?? ""}`.trim(),
-          docNumber: tx?.doc_number ?? "",
-          typeLabel: tx ? TRANSACTION_TYPE_LABELS[tx.type] : "",
-        };
-      });
-      setLineRows(rows);
-      setLineLoaded(true);
-    } catch (e) {
-      toast.error(`Gagal memuat rincian barang: ${e instanceof Error ? e.message : "unknown"}`);
-    } finally {
-      setLineLoading(false);
+        if (!it) continue;
+        (grouped[r.transaction_id] ??= []).push(`${it.name} (${it.sku})`);
+      }
+    } catch {
+      // Biarkan itemNames kosong bila query nama gagal.
     }
+    const locMap: Record<string, string> = {};
+    for (const r of (locRes.data ?? []) as {
+      id: string;
+      name: string;
+      warehouses: { name: string }[] | null;
+    }[]) {
+      locMap[r.id] = r.warehouses?.[0] ? `${r.warehouses[0].name} — ${r.name}` : r.name;
+    }
+    return txs.map((t) => {
+      const src = t.source_location_id ? (locMap[t.source_location_id] ?? "—") : "—";
+      const dst = t.dest_location_id ? (locMap[t.dest_location_id] ?? "—") : "—";
+      return {
+        ...t,
+        itemNames: (grouped[t.id] ?? []).join(", "),
+        locationText: `${src} → ${dst}`,
+      };
+    });
   };
+
+  /**
+   * Jalur utama (K-4): SATU RPC get_transaction_history_page per halaman
+   * (10 baris) + count exact server, untuk tampilan aktif saja (rincian
+   * per barang tetap dimuat malas saat pertama dibuka, seperti dulu).
+   */
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (view === "dokumen") {
+        const res = await fetchTransactionHistoryPage(supabase, {
+          view: "dokumen",
+          type: typeFilter,
+          status: statusFilter,
+          search: debouncedSearchDoc,
+          page: docPageIndex + 1,
+          pageSize: docPageSize,
+        });
+        setDocRows(res.rows.map((r) => toDocRow(r as TransactionHistoryDocRow)));
+        setDocTotal(res.totalCount);
+        if (res.rows.length === 0 && docPageIndex > 0 && res.totalCount > 0) {
+          setDocPageIndex(docPageIndex - 1);
+        }
+      } else {
+        const res = await fetchTransactionHistoryPage(supabase, {
+          view: "baris",
+          type: typeFilter,
+          status: statusFilter,
+          search: debouncedSearchLine,
+          page: linePageIndex + 1,
+          pageSize: linePageSize,
+        });
+        setLineRows(res.rows.map((r) => toLineRow(r as TransactionHistoryLineRow)));
+        setLineTotal(res.totalCount);
+        if (res.rows.length === 0 && linePageIndex > 0 && res.totalCount > 0) {
+          setLinePageIndex(linePageIndex - 1);
+        }
+      }
+    } catch {
+      try {
+        if (view === "dokumen") {
+          const all = await fetchLegacyDocRows();
+          const filtered = all
+            .filter((t) => (!typeFilter || t.type === typeFilter) && (!statusFilter || t.status === statusFilter))
+            .filter((t) => matchesDocSearch(t, debouncedSearchDoc));
+          setDocRows(filtered.slice(docPageIndex * docPageSize, (docPageIndex + 1) * docPageSize));
+          setDocTotal(filtered.length);
+        } else {
+          const all = await fetchLegacyLineRows();
+          const filtered = all
+            .filter((r) => (!typeFilter || r.tx?.type === typeFilter) && (!statusFilter || r.tx?.status === statusFilter))
+            .filter((r) => matchesLineSearch(r, debouncedSearchLine));
+          setLineRows(filtered.slice(linePageIndex * linePageSize, (linePageIndex + 1) * linePageSize));
+          setLineTotal(filtered.length);
+        }
+      } catch (e) {
+        toast.error(
+          `Gagal memuat riwayat transaksi: ${e instanceof Error ? e.message : "unknown"}`
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, typeFilter, statusFilter, debouncedSearchDoc, debouncedSearchLine, docPageIndex, docPageSize, linePageIndex, linePageSize]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // load() terbaru untuk dipakai ulang sesudah koreksi/hapus.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  // Peta lokasi untuk kolom Lokasi tabel + dialog detail (18 lokasi — kecil,
+  // tetap dimuat penuh seperti sebelumnya).
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from("locations")
+        .select("id, name, warehouses(name)")
+        .eq("is_active", true);
+      // Hasil query join dinamis (client Supabase tanpa tipe generated).
+      const map: Record<string, string> = {};
+      for (const r of (data ?? []) as {
+        id: string;
+        name: string;
+        warehouses: { name: string }[] | null;
+      }[]) {
+        map[r.id] = r.warehouses?.[0]
+          ? `${r.warehouses[0].name} — ${r.name}`
+          : r.name;
+      }
+      setLocationMap(map);
+    })();
+  }, []);
 
   const switchView = (v: "dokumen" | "baris") => {
     setView(v);
-    if (v === "baris" && !lineLoaded && !lineLoading) void loadLineItems();
-  };
-
-  // Nama barang per dokumen (untuk kolom Barang + pencarian di tampilan Per Dokumen).
-  const [itemNamesMap, setItemNamesMap] = useState<Record<string, string>>({});
-  const loadItemNames = async () => {
-    let raw: {
-      transaction_id: string;
-      inventory_items: { sku: string; name: string } | { sku: string; name: string }[];
-    }[];
-    try {
-      raw = await fetchAllPages(
-        (from, to) =>
-          supabase
-            .from("inventory_transaction_items")
-            .select("transaction_id, inventory_items!inner(sku, name)")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to)
-      );
-    } catch {
-      return;
-    }
-    const grouped: Record<string, string[]> = {};
-    for (const r of raw) {
-      const it = Array.isArray(r.inventory_items)
-        ? r.inventory_items[0]
-        : r.inventory_items;
-      if (!it) continue;
-      let arr = grouped[r.transaction_id];
-      if (!arr) {
-        arr = [];
-        grouped[r.transaction_id] = arr;
-      }
-      arr.push(`${it.name} (${it.sku})`);
-    }
-    const flat: Record<string, string> = {};
-    for (const [k, v] of Object.entries(grouped)) flat[k] = v.join(", ");
-    setItemNamesMap(flat);
   };
 
   const lineColumns: ColumnDef<LineRow, unknown>[] = [
@@ -273,22 +521,41 @@ export function TransactionHistoryPage() {
     },
   ];
 
-  const filteredLines = useMemo(() => {
-    return lineRows.filter(
-      (r) =>
-        (!typeFilter || r.tx?.type === typeFilter) &&
-        (!statusFilter || r.tx?.status === statusFilter)
-    );
-  }, [lineRows, typeFilter, statusFilter]);
-
-  const handleExportLines = () => {
-    if (filteredLines.length === 0) {
+  const handleExportLines = async () => {
+    // Export memakai SELURUH baris terfilter (bukan cuma halaman aktif):
+    // RPC export mode (p_export=true, maks 5.000 baris) atau legacy
+    // full-load bila RPC gagal. Pencarian kotak tabel tidak ikut — sama
+    // seperti sebelumnya (export memakai filter tipe/status saja).
+    let all: LineRow[];
+    try {
+      const res = await fetchTransactionHistoryPage(supabase, {
+        view: "baris",
+        type: typeFilter,
+        status: statusFilter,
+        search: "",
+        page: 1,
+        pageSize: 10,
+        exportMode: true,
+      });
+      all = res.rows.map((r) => toLineRow(r as TransactionHistoryLineRow));
+    } catch {
+      try {
+        const legacy = await fetchLegacyLineRows();
+        all = legacy.filter(
+          (r) => (!typeFilter || r.tx?.type === typeFilter) && (!statusFilter || r.tx?.status === statusFilter)
+        );
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Gagal mengekspor rincian.");
+        return;
+      }
+    }
+    if (all.length === 0) {
       toast.error("Tidak ada data untuk diekspor.");
       return;
     }
     exportToCsv(
       "rincian-barang-transaksi",
-      filteredLines.map((r) => ({
+      all.map((r) => ({
         Tanggal: formatDate(r.tx?.transaction_date ?? r.created_at),
         "Nama Barang": r.item?.name ?? "",
         SKU: r.item?.sku ?? "",
@@ -302,74 +569,6 @@ export function TransactionHistoryPage() {
       }))
     );
   };
-
-  const loadTransactions = async () => {
-    setLoading(true);
-    try {
-      const data = await fetchAllPages<InventoryTransaction>((from, to) =>
-        supabase
-          .from("inventory_transactions")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(from, to)
-      );
-      setTransactions(data);
-    } catch (e) {
-      toast.error(
-        `Gagal memuat riwayat transaksi: ${e instanceof Error ? e.message : "unknown"}`
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadTransactions();
-    void loadItemNames();
-    (async () => {
-      const { data } = await supabase
-        .from("locations")
-        .select("id, name, warehouses(name)")
-        .eq("is_active", true);
-      // Hasil query join dinamis (client Supabase tanpa tipe generated).
-      const map: Record<string, string> = {};
-      for (const r of (data ?? []) as {
-        id: string;
-        name: string;
-        warehouses: { name: string }[] | null;
-      }[]) {
-        map[r.id] = r.warehouses?.[0]
-          ? `${r.warehouses[0].name} — ${r.name}`
-          : r.name;
-      }
-      setLocationMap(map);
-    })();
-  }, []);
-
-  const docRows: DocRow[] = useMemo(() => {
-    return transactions.map((t) => {
-      const src = t.source_location_id
-        ? (locationMap[t.source_location_id] ?? "—")
-        : "—";
-      const dst = t.dest_location_id
-        ? (locationMap[t.dest_location_id] ?? "—")
-        : "—";
-      return {
-        ...t,
-        itemNames: itemNamesMap[t.id] ?? "",
-        locationText: `${src} → ${dst}`,
-      };
-    });
-  }, [transactions, itemNamesMap, locationMap]);
-
-  const filtered = useMemo(() => {
-    return docRows.filter(
-      (t) =>
-        (!typeFilter || t.type === typeFilter) &&
-        (!statusFilter || t.status === statusFilter)
-    );
-  }, [docRows, typeFilter, statusFilter]);
 
   const openDetail = async (tx: InventoryTransaction) => {
     setSelected(tx);
@@ -408,7 +607,7 @@ export function TransactionHistoryPage() {
       setReverseTarget(null);
       setReverseReason("");
       setSelected(null);
-      await loadTransactions();
+      await loadRef.current();
     } finally {
       setReversing(false);
     }
@@ -425,12 +624,8 @@ export function TransactionHistoryPage() {
       toast.success(`Transaksi ${deleteTarget.doc_number} dan history stoknya dihapus; saldo dipulihkan tanpa membuat IN/OUT baru.`);
       setDeleteTarget(null);
       setSelected(null);
-      await loadTransactions();
-      await loadItemNames();
-      if (view === "baris") {
-        setLineLoaded(false);
-        await loadLineItems();
-      }
+      // Tampilan lain dimuat ulang saat dibuka (efek load jalan tiap ganti view).
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus transaksi.");
     } finally {
@@ -566,7 +761,7 @@ export function TransactionHistoryPage() {
                 placeholder="Semua tipe"
                 value={typeFilter}
                 className="border-white/15 bg-white/10 text-white"
-                onValueChange={setTypeFilter}
+                onValueChange={changeTypeFilter}
                 options={Object.entries(TRANSACTION_TYPE_LABELS).map(
                   ([value, label]) => ({ value, label })
                 )}
@@ -579,7 +774,7 @@ export function TransactionHistoryPage() {
                 placeholder="Semua status"
                 value={statusFilter}
                 className="border-white/15 bg-white/10 text-white"
-                onValueChange={setStatusFilter}
+                onValueChange={changeStatusFilter}
                 options={Object.entries(TRANSACTION_STATUS_LABELS).map(
                   ([value, label]) => ({ value, label })
                 )}
@@ -590,20 +785,50 @@ export function TransactionHistoryPage() {
           {view === "dokumen" ? (
             <DataTable
               columns={columns}
-              data={filtered}
+              data={docRows}
               loading={loading}
               searchPlaceholder="Cari nomor dokumen, barang, lokasi…"
+              searchValue={searchDoc}
+              onSearchChange={setSearchDoc}
               emptyTitle="Tidak ada transaksi"
               emptyDescription="Belum ada transaksi yang cocok dengan filter saat ini."
+              pageSize={docPageSize}
+              serverSearch
+              manualPagination={{
+                pageIndex: docPageIndex,
+                pageCount: Math.ceil(docTotal / docPageSize),
+                totalRows: docTotal,
+                onPageChange: setDocPageIndex,
+                pageSize: docPageSize,
+                onPageSizeChange: (size) => {
+                  setDocPageSize(size);
+                  setDocPageIndex(0);
+                },
+              }}
             />
           ) : (
             <DataTable
               columns={lineColumns}
-              data={filteredLines}
-              loading={lineLoading}
+              data={lineRows}
+              loading={loading}
               searchPlaceholder="Cari tanggal, barang, resi, gerai…"
+              searchValue={searchLine}
+              onSearchChange={setSearchLine}
               emptyTitle="Tidak ada rincian"
               emptyDescription="Belum ada baris barang yang cocok dengan filter saat ini."
+              pageSize={linePageSize}
+              serverSearch
+              manualPagination={{
+                pageIndex: linePageIndex,
+                pageCount: Math.ceil(lineTotal / linePageSize),
+                totalRows: lineTotal,
+                onPageChange: setLinePageIndex,
+                pageSize: linePageSize,
+                onPageSizeChange: (size) => {
+                  setLinePageSize(size);
+                  setLinePageIndex(0);
+                },
+              }}
             />
           )}
         </CardContent>

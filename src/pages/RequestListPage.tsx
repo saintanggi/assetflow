@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -7,6 +7,11 @@ import { Download, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
+import {
+  fetchRequestsPage,
+  type RequestPageRow,
+  type RequestTabCounts,
+} from "../lib/paginationRpc";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/badge";
@@ -58,10 +63,73 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 const DARK_OUTLINE_BTN =
   "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
 
+/** Ukuran halaman default Permintaan (sama seperti sebelumnya). */
+const DEFAULT_PAGE_SIZE = 15;
+/** Jeda debounce pencarian tabel sebelum RPC dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
+/** Petakan satu baris RPC → Request (kolom sama persis dengan select("*")). */
+function toRequest(r: RequestPageRow): Request {
+  return {
+    id: r.id,
+    request_number: r.requestNumber,
+    ticket_no: r.ticketNo ?? "",
+    request_date: r.requestDate,
+    branch_name: r.branchName,
+    branch_code: r.branchCode,
+    status: r.status as Request["status"],
+    requested_by: r.requestedBy,
+    reviewed_by: r.reviewedBy,
+    reviewed_at: r.reviewedAt,
+    rejection_reason: r.rejectionReason,
+    notes: r.notes,
+    created_at: r.createdAt,
+    updated_at: r.updatedAt,
+  };
+}
+
+const TAB_STATUSES: Record<Exclude<Tab, "semua">, string[]> = {
+  diajukan: ["diajukan"],
+  aktif: ["disetujui", "disetujui_sebagian", "diproses"],
+  selesai: ["selesai"],
+  ditolak: ["ditolak"],
+};
+
+function tabMatches(tab: Tab, status: string): boolean {
+  return tab === "semua" || TAB_STATUSES[tab].includes(status);
+}
+
+/** Normalisasi pencarian toleran — sama seperti RPC & DataTable. */
+const normSearch = (s: string) => s.toLowerCase().replace(/[\s_]+/g, "");
+
+/**
+ * Filter pencarian tabel client-side untuk jalur fallback legacy — memakai
+ * himpunan field yang SAMA dengan RPC get_requests_page (no. permintaan /
+ * tanggal / no tiket / gerai / kode gerai / status).
+ */
+function matchesRequestTableSearch(row: Request, query: string): boolean {
+  const q = normSearch(query);
+  if (!q) return true;
+  return [row.request_number, row.request_date, row.ticket_no, row.branch_name, row.branch_code, row.status].some(
+    (v) => v != null && normSearch(String(v)).includes(q)
+  );
+}
+
 export function RequestListPage() {
   const { hasPermission, isSuperAdmin } = useAuth();
+  // rows = HANYA halaman aktif (server-side); total & counts dihitung server.
   const [rows, setRows] = useState<Request[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [tabCounts, setTabCounts] = useState<RequestTabCounts>({
+    semua: 0,
+    diajukan: 0,
+    aktif: 0,
+    selesai: 0,
+    ditolak: 0,
+  });
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Tab awal boleh datang dari URL (?tab=aktif) — dipakai menu "Kirim" di
   // navigasi bawah HP supaya langsung membuka antrean kirim.
   const [searchParams] = useSearchParams();
@@ -82,7 +150,167 @@ export function RequestListPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [serverQuery, setServerQuery] = useState("");
+  // Lacak hanya diterapkan saat tombol "Cari" ditekan (bukan tiap ketikan).
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [debouncedReqSearch, setDebouncedReqSearch] = useState(() => searchParams.get("q") ?? "");
   const [exporting, setExporting] = useState(false);
+
+  // Pencarian tabel di-debounce: input tetap responsif, RPC hanya jalan setelah jeda.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedReqSearch(reqSearch);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [reqSearch]);
+
+  // Ganti tab/tanggal → kembali ke halaman 1.
+  const changeTab = (t: Tab) => {
+    setTab(t);
+    setPageIndex(0);
+  };
+  const changeDateFrom = (v: string) => {
+    setDateFrom(v);
+    setPageIndex(0);
+  };
+  const changeDateTo = (v: string) => {
+    setDateTo(v);
+    setPageIndex(0);
+  };
+
+  /**
+   * Jalur fallback legacy (K-4): kode load lama dipertahankan apa adanya —
+   * Lacak via dua fetchAllPages + ambil per id, atau muat SEMUA permintaan.
+   * Dipakai hanya bila RPC get_requests_page gagal (migrasi 20261210000003
+   * belum diterapkan di Supabase live).
+   */
+  const fetchLegacyRows = async (q: string, from: string, to: string): Promise<Request[]> => {
+    const query = q.trim();
+    if (query) {
+      const clean = query.replace(/[%_,]/g, "");
+      const pat = `%${clean}%`;
+      const [reqMatch, itemMatch] = await Promise.all([
+        fetchAllPages<{ id: string }>((start, end) =>
+          supabase
+            .from("requests")
+            .select("id")
+            .or(
+              `ticket_no.ilike.${pat},request_number.ilike.${pat},branch_name.ilike.${pat},branch_code.ilike.${pat}`
+            )
+            .order("id", { ascending: true })
+            .range(start, end)
+        ),
+        fetchAllPages<{ request_id: string }>((start, end) =>
+          supabase
+            .from("request_items")
+            .select("request_id")
+            .or(
+              `barcode.ilike.${pat},serial_number.ilike.${pat},resi.ilike.${pat},notes.ilike.${pat}`
+            )
+            .order("id", { ascending: true })
+            .range(start, end)
+        ),
+      ]);
+      const idSet = new Set<string>();
+      for (const r of reqMatch) idSet.add(r.id);
+      for (const i of itemMatch) idSet.add(i.request_id);
+      if (idSet.size === 0) return [];
+      const matched: Request[] = [];
+      for (const batch of chunkArray([...idSet], 100)) {
+        let qBuilder = supabase.from("requests").select("*").in("id", batch);
+        if (from) qBuilder = qBuilder.gte("request_date", from);
+        if (to) qBuilder = qBuilder.lte("request_date", to);
+        const { data, error } = await qBuilder;
+        if (error) throw new Error(error.message);
+        matched.push(...((data ?? []) as Request[]));
+      }
+      matched.sort((a, b) => {
+        if (a.request_date !== b.request_date) {
+          return a.request_date < b.request_date ? -1 : 1;
+        }
+        return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
+      });
+      return matched;
+    }
+    // Muat seluruh permintaan bertahap (tanpa limit 500/1.000 PostgREST) agar
+    // data lama maupun terbaru selalu tampil sinkron bertahun-tahun.
+    return await fetchAllPages<Request>((start, end) => {
+      let qBuilder = supabase
+        .from("requests")
+        .select("*")
+        .order("request_date", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(start, end);
+      if (from) qBuilder = qBuilder.gte("request_date", from);
+      if (to) qBuilder = qBuilder.lte("request_date", to);
+      return qBuilder;
+    });
+  };
+
+  /**
+   * Jalur utama (K-4): SATU RPC get_requests_page per halaman (15 baris) +
+   * count exact + tab counts server. Lacak (appliedQuery) + filter tanggal +
+   * tab + pencarian tabel semuanya dihitung server.
+   */
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetchRequestsPage(supabase, {
+        search: appliedQuery,
+        tableSearch: debouncedReqSearch,
+        dateFrom: dateFrom || null,
+        dateTo: dateTo || null,
+        tab,
+        page: pageIndex + 1,
+        pageSize,
+      });
+      setRows(res.rows.map(toRequest));
+      setTotalCount(res.totalCount);
+      setTabCounts(res.tabCounts);
+      if (res.rows.length === 0 && pageIndex > 0 && res.totalCount > 0) {
+        setPageIndex(pageIndex - 1);
+      }
+    } catch {
+      try {
+        const all = await fetchLegacyRows(appliedQuery, dateFrom, dateTo);
+        const c: Record<Tab, number> = {
+          semua: all.length,
+          diajukan: 0,
+          aktif: 0,
+          selesai: 0,
+          ditolak: 0,
+        };
+        for (const r of all) {
+          if (r.status === "diajukan") c.diajukan++;
+          else if (r.status === "selesai") c.selesai++;
+          else if (r.status === "ditolak") c.ditolak++;
+          else c.aktif++;
+        }
+        setTabCounts(c);
+        const filtered = all
+          .filter((r) => tabMatches(tab, r.status))
+          .filter((r) => matchesRequestTableSearch(r, debouncedReqSearch));
+        setRows(
+          filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
+        );
+        setTotalCount(filtered.length);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Gagal memuat daftar permintaan.");
+      }
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedQuery, debouncedReqSearch, dateFrom, dateTo, tab, pageIndex, pageSize]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // load() terbaru untuk dipakai ulang setelah edit/hapus.
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   // Edit & hapus (superadmin).
   const [editReq, setEditReq] = useState<Request | null>(null);
@@ -95,105 +323,37 @@ export function RequestListPage() {
   const [delReq, setDelReq] = useState<Request | null>(null);
   const [delBusy, setDelBusy] = useState(false);
 
-  const load = async (opts?: { q?: string; from?: string; to?: string }) => {
-    setLoading(true);
-    const q = (opts?.q ?? serverQuery).trim();
-    const from = opts?.from ?? dateFrom;
-    const to = opts?.to ?? dateTo;
-    try {
-      if (q) {
-        const clean = q.replace(/[%_,]/g, "");
-        const pat = `%${clean}%`;
-        const [reqMatch, itemMatch] = await Promise.all([
-          fetchAllPages<{ id: string }>((start, end) =>
-            supabase
-              .from("requests")
-              .select("id")
-              .or(
-                `ticket_no.ilike.${pat},request_number.ilike.${pat},branch_name.ilike.${pat},branch_code.ilike.${pat}`
-              )
-              .order("id", { ascending: true })
-              .range(start, end)
-          ),
-          fetchAllPages<{ request_id: string }>((start, end) =>
-            supabase
-              .from("request_items")
-              .select("request_id")
-              .or(
-                `barcode.ilike.${pat},serial_number.ilike.${pat},resi.ilike.${pat},notes.ilike.${pat}`
-              )
-              .order("id", { ascending: true })
-              .range(start, end)
-          ),
-        ]);
-        const idSet = new Set<string>();
-        for (const r of reqMatch) idSet.add(r.id);
-        for (const i of itemMatch) idSet.add(i.request_id);
-        if (idSet.size === 0) {
-          setRows([]);
-          return;
-        }
-        const matched: Request[] = [];
-        for (const batch of chunkArray([...idSet], 100)) {
-          let qBuilder = supabase.from("requests").select("*").in("id", batch);
-          if (from) qBuilder = qBuilder.gte("request_date", from);
-          if (to) qBuilder = qBuilder.lte("request_date", to);
-          const { data, error } = await qBuilder;
-          if (error) throw new Error(error.message);
-          matched.push(...((data ?? []) as Request[]));
-        }
-        matched.sort((a, b) => {
-          if (a.request_date !== b.request_date) {
-            return a.request_date < b.request_date ? -1 : 1;
-          }
-          return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
-        });
-        setRows(matched);
-      } else {
-        // Muat seluruh permintaan bertahap (tanpa limit 500/1.000 PostgREST) agar
-        // data lama maupun terbaru selalu tampil sinkron bertahun-tahun.
-        const all = await fetchAllPages<Request>((start, end) => {
-          let qBuilder = supabase
-            .from("requests")
-            .select("*")
-            .order("request_date", { ascending: true })
-            .order("created_at", { ascending: true })
-            .order("id", { ascending: true })
-            .range(start, end);
-          if (from) qBuilder = qBuilder.gte("request_date", from);
-          if (to) qBuilder = qBuilder.lte("request_date", to);
-          return qBuilder;
-        });
-        setRows(all);
-      }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memuat daftar permintaan.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (cancelled) return;
-      await load();
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateFrom, dateTo]);
 
   const exportRekapExcel = async () => {
-    if (filtered.length === 0) {
-      toast.error("Tidak ada data permintaan untuk diekspor.");
-      return;
-    }
     setExporting(true);
     try {
-      const reqIds = filtered.map((r) => r.id);
-      const reqById = new Map(filtered.map((r) => [r.id, r]));
+      // Export memakai SELURUH baris terfilter (bukan cuma halaman aktif):
+      // RPC export mode (p_export=true, maks 5.000 baris) atau legacy
+      // full-load bila RPC gagal. Pencarian kotak tabel (reqSearch) tidak
+      // ikut — sama seperti sebelumnya (export memakai filter Lacak/tanggal/tab).
+      let exportRows: Request[];
+      try {
+        const res = await fetchRequestsPage(supabase, {
+          search: appliedQuery,
+          tableSearch: "",
+          dateFrom: dateFrom || null,
+          dateTo: dateTo || null,
+          tab,
+          page: 1,
+          pageSize: 50,
+          exportMode: true,
+        });
+        exportRows = res.rows.map(toRequest);
+      } catch {
+        const all = await fetchLegacyRows(appliedQuery, dateFrom, dateTo);
+        exportRows = all.filter((r) => tabMatches(tab, r.status));
+      }
+      if (exportRows.length === 0) {
+        toast.error("Tidak ada data permintaan untuk diekspor.");
+        return;
+      }
+      const reqIds = exportRows.map((r) => r.id);
+      const reqById = new Map(exportRows.map((r) => [r.id, r]));
       const allItems: {
         request_id: string;
         qty_requested: number | string;
@@ -327,7 +487,7 @@ export function RequestListPage() {
       if (error) throw new Error(error.message);
       toast.success("Permintaan diperbarui.");
       setEditReq(null);
-      await load();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menyimpan.");
     } finally {
@@ -345,7 +505,7 @@ export function RequestListPage() {
       if (delErr) throw new Error(delErr.message);
       toast.success(`Permintaan ${delReq.ticket_no ?? delReq.request_number} dihapus; stok dipulihkan tanpa menambah history IN/OUT.`);
       setDelReq(null);
-      await load();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus.");
     } finally {
@@ -417,26 +577,8 @@ export function RequestListPage() {
       : []),
   ];
 
-  const counts = useMemo(() => {
-    const c: Record<Tab, number> = { semua: rows.length, diajukan: 0, aktif: 0, selesai: 0, ditolak: 0 };
-    for (const r of rows) {
-      if (r.status === "diajukan") c.diajukan++;
-      else if (r.status === "selesai") c.selesai++;
-      else if (r.status === "ditolak") c.ditolak++;
-      else c.aktif++;
-    }
-    return c;
-  }, [rows]);
-
-  const filtered = useMemo(() => {
-    if (tab === "semua") return rows;
-    if (tab === "diajukan") return rows.filter((r) => r.status === "diajukan");
-    if (tab === "selesai") return rows.filter((r) => r.status === "selesai");
-    if (tab === "ditolak") return rows.filter((r) => r.status === "ditolak");
-    return rows.filter((r) =>
-      ["disetujui", "disetujui_sebagian", "diproses"].includes(r.status)
-    );
-  }, [rows, tab]);
+  // counts tab & filter tab dihitung server (tabCounts); rows sudah halaman
+  // aktif dari tab yang dipilih.
 
   return (
     <div>
@@ -472,7 +614,8 @@ export function RequestListPage() {
             className="sm:col-span-6"
             onSubmit={(e) => {
               e.preventDefault();
-              void load();
+              setAppliedQuery(serverQuery);
+              setPageIndex(0);
             }}
           >
             <Label htmlFor="req-track" className="mb-1 block text-xs text-ink-300">
@@ -497,7 +640,7 @@ export function RequestListPage() {
               id="req-from"
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={(e) => changeDateFrom(e.target.value)}
               className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
             />
           </div>
@@ -507,7 +650,7 @@ export function RequestListPage() {
               id="req-to"
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={(e) => changeDateTo(e.target.value)}
               className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
             />
           </div>
@@ -518,9 +661,10 @@ export function RequestListPage() {
                 className="w-full text-ink-300 hover:bg-white/10 hover:text-white"
                 onClick={() => {
                   setServerQuery("");
+                  setAppliedQuery("");
                   setDateFrom("");
                   setDateTo("");
-                  void load({ q: "", from: "", to: "" });
+                  setPageIndex(0);
                 }}
               >
                 <X className="mr-1 h-4 w-4" /> Reset Filter
@@ -534,7 +678,7 @@ export function RequestListPage() {
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => changeTab(t.id)}
             className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
               tab === t.id
                 ? "bg-brand-500/15 text-brand-100 ring-1 ring-brand-500/25"
@@ -542,19 +686,31 @@ export function RequestListPage() {
             }`}
           >
             {t.label}
-            <span className="tnum ml-1.5 text-xs opacity-70">{counts[t.id]}</span>
+            <span className="tnum ml-1.5 text-xs opacity-70">{tabCounts[t.id]}</span>
           </button>
         ))}
       </div>
 
       <DataTable<Request>
         columns={columns}
-        data={filtered}
+        data={rows}
         loading={loading}
         searchPlaceholder="Cari no. permintaan / tiket / gerai…"
         searchValue={reqSearch}
         onSearchChange={setReqSearch}
-        pageSize={15}
+        pageSize={pageSize}
+        serverSearch
+        manualPagination={{
+          pageIndex,
+          pageCount: Math.ceil(totalCount / pageSize),
+          totalRows: totalCount,
+          onPageChange: setPageIndex,
+          pageSize,
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            setPageIndex(0);
+          },
+        }}
         emptyTitle="Belum ada permintaan"
         emptyDescription="Permintaan yang dibuat akan muncul di sini."
         renderCard={(row) => (

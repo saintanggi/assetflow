@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -7,6 +7,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ImageOff, Plus, ScanLine, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { fetchAllPages } from "../lib/supabasePagination";
+import {
+  fetchInventoryItemsPage,
+  type InventoryPageRow,
+} from "../lib/paginationRpc";
 import { generateSku } from "../lib/sku";
 import { badgeDarkClass, stockStatusVariant } from "../lib/statusColors";
 import { cn } from "../lib/utils";
@@ -64,10 +68,81 @@ interface LocationRow extends Location {
   warehouses?: { code: string; name: string } | null;
 }
 
+/** Ukuran halaman default Master (sama seperti sebelumnya). */
+const DEFAULT_PAGE_SIZE = 15;
+/** Jeda debounce pencarian sebelum RPC dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
+/** Petakan satu baris RPC → ItemRow (bentuk lama dipertahankan, termasuk
+ *  objek asset_categories/units yang dipakai kolom & kartu). */
+function toItemRow(r: InventoryPageRow): ItemRow {
+  return {
+    id: r.id,
+    sku: r.sku,
+    name: r.name,
+    category_id: r.categoryId,
+    brand: r.brand,
+    model: r.model,
+    unit_id: r.unitId,
+    barcode: r.barcode,
+    min_stock: r.minStock,
+    safety_stock: r.safetyStock,
+    location_id: r.locationId,
+    supplier_id: r.supplierId,
+    purchase_price: r.purchasePrice,
+    is_active: r.isActive,
+    photo_url: r.photoUrl,
+    created_at: r.createdAt,
+    updated_at: r.updatedAt,
+    asset_categories:
+      r.categoryCode || r.categoryName
+        ? { code: r.categoryCode ?? "", name: r.categoryName ?? "" }
+        : null,
+    units:
+      r.unitCode || r.unitName
+        ? { code: r.unitCode ?? "", name: r.unitName ?? "" }
+        : null,
+    total_stock: r.totalStock,
+    stock_baru: r.stockBaru,
+    stock_retur: r.stockRetur,
+    opening_baru: r.openingBaru,
+    opening_retur: r.openingRetur,
+    stock_status: r.stockStatus as StockStatus,
+  };
+}
+
+/** Normalisasi pencarian toleran — sama seperti RPC & DataTable. */
+const normSearch = (s: string) => s.toLowerCase().replace(/[\s_]+/g, "");
+
+/**
+ * Filter pencarian client-side untuk jalur fallback legacy — memakai
+ * himpunan field yang SAMA dengan RPC get_inventory_items_page supaya
+ * hasil pencarian identik di kedua jalur (nama/SKU/merek/barcode/
+ * kategori/kode satuan/status stok).
+ */
+function matchesMasterSearch(row: ItemRow, query: string): boolean {
+  const q = normSearch(query);
+  if (!q) return true;
+  return [
+    row.name,
+    row.sku,
+    row.brand,
+    row.barcode,
+    row.asset_categories?.name,
+    row.units?.code,
+    row.stock_status,
+  ].some((v) => v != null && normSearch(String(v)).includes(q));
+}
+
 export function InventoryListPage() {
   const { hasPermission, isSuperAdmin } = useAuth();
+  // items = HANYA halaman aktif (server-side); total dihitung server.
   const [items, setItems] = useState<ItemRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [noPhotoCount, setNoPhotoCount] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const [categories, setCategories] = useState<AssetCategory[]>([]);
@@ -78,83 +153,154 @@ export function InventoryListPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
-  const loadItems = async () => {
+  const [searchParams] = useSearchParams();
+  const [onlyNoPhoto, setOnlyNoPhoto] = useState(false);
+  // Pencarian terkontrol (dipegang halaman) agar hasil scan barcode maupun
+  // GlobalSearch (?q=...) bisa langsung mengisi kolom pencarian DataTable.
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("q") ?? "");
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q !== null) setSearch(q);
+  }, [searchParams]);
+  const [scanOpen, setScanOpen] = useState(false);
+
+  // Pencarian di-debounce: input tetap responsif, RPC hanya jalan setelah jeda.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // Ganti filter → kembali ke halaman 1.
+  const toggleNoPhoto = () => {
+    setOnlyNoPhoto((v) => !v);
+    setPageIndex(0);
+  };
+
+  /**
+   * Jalur fallback legacy (K-4): kode load lama dipertahankan apa adanya —
+   * memuat SEMUA item + saldo lalu menghitung stok di client. Dipakai hanya
+   * bila RPC get_inventory_items_page gagal (migrasi 20261210000003 belum
+   * diterapkan di Supabase live); halaman tetap jalan dengan angka yang sama.
+   */
+  const fetchLegacyItems = async (): Promise<ItemRow[]> => {
+    const [itemData, balData, locRes] = await Promise.all([
+      fetchAllPages<InventoryItem>((from, to) =>
+        supabase
+          .from("inventory_items")
+          .select(ITEM_SELECT)
+          .order("name")
+          .order("id")
+          .range(from, to)
+      ),
+      fetchAllPages<{
+        item_id: string;
+        location_id: string;
+        qty: number | string;
+        opening_qty?: number | string | null;
+      }>((from, to) =>
+        supabase
+          .from("inventory_balances")
+          .select("item_id, location_id, qty, opening_qty")
+          .order("item_id")
+          .order("location_id")
+          .range(from, to)
+      ),
+      supabase.from("locations").select("id, code").in("code", ["STOK-BARU", "STOK-RETUR"]),
+    ]);
+    if (locRes.error) throw new Error(locRes.error.message);
+    const locData = locRes.data ?? [];
+    const baruId = locData.find((l: { code: string }) => l.code === "STOK-BARU")?.id;
+    const returId = locData.find((l: { code: string }) => l.code === "STOK-RETUR")?.id;
+    const totals = new Map<string, number>();
+    const baruMap = new Map<string, number>();
+    const returMap = new Map<string, number>();
+    const openBaruMap = new Map<string, number>();
+    const openReturMap = new Map<string, number>();
+    for (const b of balData) {
+      const q = Number(b.qty);
+      const op = Number(b.opening_qty ?? b.qty);
+      totals.set(b.item_id, (totals.get(b.item_id) ?? 0) + q);
+      if (baruId && b.location_id === baruId) {
+        baruMap.set(b.item_id, (baruMap.get(b.item_id) ?? 0) + q);
+        openBaruMap.set(b.item_id, (openBaruMap.get(b.item_id) ?? 0) + op);
+      }
+      if (returId && b.location_id === returId) {
+        returMap.set(b.item_id, (returMap.get(b.item_id) ?? 0) + q);
+        openReturMap.set(b.item_id, (openReturMap.get(b.item_id) ?? 0) + op);
+      }
+    }
+    return itemData.map((it) => {
+      const total = totals.get(it.id) ?? 0;
+      const min = it.min_stock ?? 0;
+      const status: StockStatus =
+        total <= 0 ? "habis" : total < min ? "menipis" : "aman";
+      return {
+        ...it,
+        total_stock: total,
+        stock_baru: baruMap.get(it.id) ?? 0,
+        stock_retur: returMap.get(it.id) ?? 0,
+        opening_baru: openBaruMap.get(it.id) ?? baruMap.get(it.id) ?? 0,
+        opening_retur: openReturMap.get(it.id) ?? returMap.get(it.id) ?? 0,
+        stock_status: status,
+      };
+    });
+  };
+
+  /**
+   * Jalur utama (K-4): SATU RPC get_inventory_items_page per halaman (15
+   * baris) + count exact server. noPhotoCount diambil dari panggilan RPC
+   * kedua yang murah (pageSize 1, hanya total_count yang dipakai) supaya
+   * angka di tombol "Tanpa Foto" tetap tampil walau toggle mati.
+   */
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [itemData, balData, locRes] = await Promise.all([
-        fetchAllPages<InventoryItem>((from, to) =>
-          supabase
-            .from("inventory_items")
-            .select(ITEM_SELECT)
-            .order("name")
-            .order("id")
-            .range(from, to)
-        ),
-        fetchAllPages<{
-          item_id: string;
-          location_id: string;
-          qty: number | string;
-          opening_qty?: number | string | null;
-        }>((from, to) =>
-          supabase
-            .from("inventory_balances")
-            .select("item_id, location_id, qty, opening_qty")
-            .order("item_id")
-            .order("location_id")
-            .range(from, to)
-        ),
-        supabase.from("locations").select("id, code").in("code", ["STOK-BARU", "STOK-RETUR"]),
+      const [res, noPhoto] = await Promise.all([
+        fetchInventoryItemsPage(supabase, debouncedSearch, onlyNoPhoto, pageIndex + 1, pageSize),
+        fetchInventoryItemsPage(supabase, "", true, 1, 1),
       ]);
-      if (locRes.error) throw new Error(locRes.error.message);
-      const locData = locRes.data ?? [];
-      const baruId = locData.find((l: { code: string }) => l.code === "STOK-BARU")?.id;
-      const returId = locData.find((l: { code: string }) => l.code === "STOK-RETUR")?.id;
-      const totals = new Map<string, number>();
-      const baruMap = new Map<string, number>();
-      const returMap = new Map<string, number>();
-      const openBaruMap = new Map<string, number>();
-      const openReturMap = new Map<string, number>();
-      for (const b of balData) {
-        const q = Number(b.qty);
-        const op = Number(b.opening_qty ?? b.qty);
-        totals.set(b.item_id, (totals.get(b.item_id) ?? 0) + q);
-        if (baruId && b.location_id === baruId) {
-          baruMap.set(b.item_id, (baruMap.get(b.item_id) ?? 0) + q);
-          openBaruMap.set(b.item_id, (openBaruMap.get(b.item_id) ?? 0) + op);
-        }
-        if (returId && b.location_id === returId) {
-          returMap.set(b.item_id, (returMap.get(b.item_id) ?? 0) + q);
-          openReturMap.set(b.item_id, (openReturMap.get(b.item_id) ?? 0) + op);
-        }
+      setItems(res.rows.map(toItemRow));
+      setTotalCount(res.totalCount);
+      setNoPhotoCount(noPhoto.totalCount);
+      // Halaman aktif kosong karena baris terakhirnya baru dihapus —
+      // mundur satu halaman (efek load ulang).
+      if (res.rows.length === 0 && pageIndex > 0 && res.totalCount > 0) {
+        setPageIndex(pageIndex - 1);
       }
-      const rows: ItemRow[] = itemData.map((it) => {
-        const total = totals.get(it.id) ?? 0;
-        const min = it.min_stock ?? 0;
-        const status: StockStatus =
-          total <= 0 ? "habis" : total < min ? "menipis" : "aman";
-        return {
-          ...it,
-          total_stock: total,
-          stock_baru: baruMap.get(it.id) ?? 0,
-          stock_retur: returMap.get(it.id) ?? 0,
-          opening_baru: openBaruMap.get(it.id) ?? baruMap.get(it.id) ?? 0,
-          opening_retur: openReturMap.get(it.id) ?? returMap.get(it.id) ?? 0,
-          stock_status: status,
-        };
-      });
-      setItems(rows);
-    } catch (err) {
-      toast.error("Gagal memuat persediaan", {
-        description: err instanceof Error ? err.message : "unknown",
-      });
-      setItems([]);
+    } catch {
+      try {
+        const all = await fetchLegacyItems();
+        const filtered = all.filter(
+          (i) => (!onlyNoPhoto || !i.photo_url) && matchesMasterSearch(i, debouncedSearch)
+        );
+        setItems(filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize));
+        setTotalCount(filtered.length);
+        setNoPhotoCount(all.filter((i) => !i.photo_url).length);
+      } catch (err) {
+        toast.error("Gagal memuat persediaan", {
+          description: err instanceof Error ? err.message : "unknown",
+        });
+        setItems([]);
+      }
     } finally {
       setLoading(false);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, onlyNoPhoto, pageIndex, pageSize]);
 
   useEffect(() => {
-    void loadItems();
+    void load();
+  }, [load]);
+
+  // load() terbaru untuk dipakai ulang setelah tambah/atur-stok/hapus.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useEffect(() => {
     // master data untuk dialog tambah barang
     void (async () => {
       const [cats, uns, locs, sups] = await Promise.all([
@@ -172,7 +318,6 @@ export function InventoryListPage() {
       setLocations((locs.data ?? []) as LocationRow[]);
       setSuppliers((sups.data ?? []) as Supplier[]);
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const {
@@ -251,7 +396,7 @@ export function InventoryListPage() {
       reset();
       setPhotoFile(null);
       setPhotoPreview(null);
-      await loadItems();
+      await loadRef.current();
     } catch (err) {
       toast.error("Gagal menambah barang", {
         description: err instanceof Error ? err.message : undefined,
@@ -311,7 +456,7 @@ export function InventoryListPage() {
       }
       toast.success(`Stok awal ${adjustItem.name} diatur (Baru: ${targetBaru}, Retur: ${targetRetur}).`);
       setAdjustOpen(false);
-      await loadItems();
+      await loadRef.current();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal mengatur stok.");
     } finally {
@@ -353,7 +498,7 @@ export function InventoryListPage() {
       }
       toast.success(`Barang ${deleteItem.name} berhasil dihapus`);
       setDeleteItem(null);
-      await loadItems();
+      await loadRef.current();
     } catch (err) {
       toast.error("Gagal menghapus barang", {
         description: err instanceof Error ? err.message : undefined,
@@ -464,23 +609,6 @@ export function InventoryListPage() {
     [isSuperAdmin]
   );
 
-  const [searchParams] = useSearchParams();
-  const [onlyNoPhoto, setOnlyNoPhoto] = useState(false);
-  // Pencarian terkontrol (dipegang halaman) agar hasil scan barcode maupun
-  // GlobalSearch (?q=...) bisa langsung mengisi kolom pencarian DataTable.
-  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
-  useEffect(() => {
-    const q = searchParams.get("q");
-    if (q !== null) setSearch(q);
-  }, [searchParams]);
-  const [scanOpen, setScanOpen] = useState(false);
-
-  const filteredItems = useMemo(
-    () => (onlyNoPhoto ? items.filter((i) => !i.photo_url) : items),
-    [items, onlyNoPhoto]
-  );
-
-  const noPhotoCount = useMemo(() => items.filter((i) => !i.photo_url).length, [items]);
 
   return (
     <div>
@@ -500,27 +628,39 @@ export function InventoryListPage() {
           variant={onlyNoPhoto ? "default" : "outline"}
           size="sm"
           className={onlyNoPhoto ? undefined : DARK_OUTLINE_BTN}
-          onClick={() => setOnlyNoPhoto((v) => !v)}
+          onClick={toggleNoPhoto}
         >
           <ImageOff className="mr-1.5 h-4 w-4" />
           Tanpa Foto ({noPhotoCount})
         </Button>
         {onlyNoPhoto && (
           <span className="text-xs text-ink-300">
-            Menampilkan {filteredItems.length} barang tanpa foto — klik nama barang lalu upload foto di detail.
+            Menampilkan {totalCount} barang tanpa foto — klik nama barang lalu upload foto di detail.
           </span>
         )}
       </div>
       <DataTable
         columns={columns}
-        data={filteredItems}
+        data={items}
         loading={loading}
         searchPlaceholder="Cari nama barang…"
-        pageSize={15}
+        pageSize={pageSize}
         emptyTitle="Tidak ada barang"
         emptyDescription="Belum ada barang persediaan yang terdaftar."
         searchValue={search}
         onSearchChange={setSearch}
+        serverSearch
+        manualPagination={{
+          pageIndex,
+          pageCount: Math.ceil(totalCount / pageSize),
+          totalRows: totalCount,
+          onPageChange: setPageIndex,
+          pageSize,
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            setPageIndex(0);
+          },
+        }}
         searchActions={
           <Button variant="outline" className={DARK_OUTLINE_BTN} onClick={() => setScanOpen(true)}>
             <ScanLine className="mr-2 h-4 w-4" /> Scan Barcode

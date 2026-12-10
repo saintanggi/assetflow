@@ -4,7 +4,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Clock, PackageX } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
-import { fetchAllPages } from "../lib/supabasePagination";
 import { badgeDarkClass } from "../lib/statusColors";
 import { cn } from "../lib/utils";
 import { PageHeader } from "../components/PageHeader";
@@ -117,7 +116,13 @@ export function DeadStockPage() {
           p_days: threshold,
         });
         if (cancelled) return;
-        if (!rpcErr && Array.isArray(rpcData)) {
+        // K-4: RPC get_dead_stock terverifikasi ada di DB live — fallback
+        // full-table (items + balances + ledger) DIHAPUS. Gagal RPC = error
+        // tampil (bukan diam-diam memuat seluruh tabel).
+        if (rpcErr || !Array.isArray(rpcData)) {
+          throw new Error(rpcErr?.message ?? "Gagal memuat dead stock");
+        }
+        {
           const mapped: DeadRow[] = (
             rpcData as {
               item_id: string;
@@ -144,78 +149,6 @@ export function DeadStockPage() {
           setRows(mapped);
           return;
         }
-
-        // Fallback sementara jika migrasi SQL get_dead_stock belum dijalankan.
-        const [items, balances, ledger] = await Promise.all([
-          fetchAllPages<{
-            id: string;
-            sku: string;
-            name: string;
-            brand: string | null;
-            purchase_price: number | null;
-          }>((from, to) =>
-            supabase
-              .from("inventory_items")
-              .select("id, sku, name, brand, purchase_price")
-              .eq("is_active", true)
-              .order("id")
-              .range(from, to)
-          ),
-          fetchAllPages<{ item_id: string; qty: number | string }>((from, to) =>
-            supabase
-              .from("inventory_balances")
-              .select("item_id, qty")
-              .order("item_id")
-              .order("location_id")
-              .range(from, to)
-          ),
-          // Pergerakan keluar (qty_change < 0) — cari tanggal terakhir per item.
-          fetchAllPages<{ item_id: string; created_at: string }>((from, to) =>
-            supabase
-              .from("inventory_ledger")
-              .select("item_id, created_at")
-              .lt("qty_change", 0)
-              .order("created_at", { ascending: false })
-              .order("id", { ascending: false })
-              .range(from, to)
-          ),
-        ]);
-        if (cancelled) return;
-
-        const stockByItem = new Map<string, number>();
-        for (const b of balances) {
-          stockByItem.set(b.item_id, (stockByItem.get(b.item_id) ?? 0) + Number(b.qty));
-        }
-        // Tanggal keluar terakhir per item (ledger sudah urut terbaru dulu).
-        const lastOutByItem = new Map<string, string>();
-        for (const l of ledger) {
-          if (!lastOutByItem.has(l.item_id)) lastOutByItem.set(l.item_id, l.created_at);
-        }
-
-        const now = Date.now();
-        const mapped: DeadRow[] = items
-          .map((item) => {
-            const totalStock = stockByItem.get(item.id) ?? 0;
-            const lastOut = lastOutByItem.get(item.id) ?? null;
-            const daysIdle = lastOut
-              ? Math.floor((now - new Date(lastOut).getTime()) / (1000 * 60 * 60 * 24))
-              : null;
-            return {
-              id: item.id,
-              sku: item.sku,
-              name: item.name,
-              brand: item.brand,
-              totalStock,
-              purchasePrice: Number(item.purchase_price ?? 0),
-              value: totalStock * Number(item.purchase_price ?? 0),
-              lastOut,
-              daysIdle,
-            };
-          })
-          // Hanya yang berstok & tidak bergerak >= threshold (atau belum pernah keluar).
-          .filter((r) => r.totalStock > 0 && (r.daysIdle === null || r.daysIdle >= threshold))
-          .sort((a, b) => (b.daysIdle ?? 9999) - (a.daysIdle ?? 9999));
-        setRows(mapped);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Gagal memuat data");
       } finally {

@@ -622,63 +622,23 @@ export function AppLayout(): ReactNode {
       // & lowStock konsisten hanya menghitung lokasi *-BARU seperti Peringatan Stok).
       const { data: rpcData, error: rpcErr } = await supabase.rpc("get_nav_queue_counts");
       if (cancelled) return;
-      if (!rpcErr && rpcData) {
-        const c = rpcData as {
-          diajukan?: number;
-          aktif?: number;
-          sisa?: number;
-          low_stock?: number;
-        };
-        setQueueCounts({
-          diajukan: Number(c.diajukan ?? 0),
-          aktif: Number(c.aktif ?? 0),
-          sisa: Number(c.sisa ?? 0),
-          lowStock: Number(c.low_stock ?? 0),
-        });
-        return;
-      }
-
-      // Fallback sementara sebelum migrasi SQL dijalankan.
-      const [diajukanRes, aktifRes, sisaRes, itemsRes, balancesRes] = await Promise.all([
-        supabase
-          .from("requests")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "diajukan"),
-        supabase
-          .from("requests")
-          .select("id", { count: "exact", head: true })
-          .in("status", ["disetujui", "disetujui_sebagian", "diproses"]),
-        supabase
-          .from("request_items")
-          .select("id", { count: "exact", head: true })
-          .in("item_status", ["pending_sebagian", "menunggu_stok"]),
-        supabase.from("inventory_items").select("id, min_stock").eq("is_active", true),
-        supabase.from("inventory_balances").select("item_id, qty, locations(code)"),
-      ]);
-      if (cancelled) return;
-      const stockByItem = new Map<string, number>();
-      for (const b of (balancesRes.data ?? []) as {
-        item_id: string;
-        qty: number | string;
-        locations: { code: string } | { code: string }[] | null;
-      }[]) {
-        const locCode = Array.isArray(b.locations)
-          ? b.locations[0]?.code ?? ""
-          : b.locations?.code ?? "";
-        if (!locCode.toUpperCase().endsWith("-BARU")) continue;
-        stockByItem.set(b.item_id, (stockByItem.get(b.item_id) ?? 0) + Number(b.qty));
-      }
-      let lowStock = 0;
-      for (const item of (itemsRes.data ?? []) as { id: string; min_stock: number | null }[]) {
-        if (item.min_stock === null) continue;
-        if ((stockByItem.get(item.id) ?? 0) < item.min_stock) lowStock++;
-      }
+      // K-4: RPC get_nav_queue_counts terverifikasi ada di DB live —
+      // fallback full-table (items + balances tanpa batas) DIHAPUS.
+      // Bila RPC gagal, badge navigasi mempertahankan nilai sebelumnya.
+      if (rpcErr || !rpcData) return;
+      const c = rpcData as {
+        diajukan?: number;
+        aktif?: number;
+        sisa?: number;
+        low_stock?: number;
+      };
       setQueueCounts({
-        diajukan: diajukanRes.count ?? 0,
-        aktif: aktifRes.count ?? 0,
-        sisa: sisaRes.count ?? 0,
-        lowStock,
+        diajukan: Number(c.diajukan ?? 0),
+        aktif: Number(c.aktif ?? 0),
+        sisa: Number(c.sisa ?? 0),
+        lowStock: Number(c.low_stock ?? 0),
       });
+      return;
     })();
     return () => {
       cancelled = true;

@@ -13,6 +13,11 @@ import {
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import {
+  fetchDaftarBarcodeRows,
+  type DaftarBarcodePageRow,
+  type DaftarBarcodeSummary as RpcDaftarBarcodeSummary,
+} from "../lib/paginationRpc";
+import {
   loadDaftarBarcodeData,
   fetchPairUnits,
   buildDaftarBarcodeRows,
@@ -70,6 +75,8 @@ import {
 
 const PAGE_SIZE = 20;
 const PAIR_LIMIT = 100;
+/** Jeda debounce pencarian sebelum RPC dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
@@ -144,13 +151,41 @@ function SummaryCard({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** Petakan satu baris RPC → DaftarBarcodeRow (searchText tidak dipakai di
+ *  jalur RPC karena pencarian dihitung server; diisi "" saja). */
+function toDaftarBarcodeRow(r: DaftarBarcodePageRow): DaftarBarcodeRow {
+  return {
+    item_id: r.itemId,
+    item_name: r.itemName,
+    item_sku: r.itemSku,
+    kondisi: r.kondisi as "BARU" | "RETUR",
+    stok_live: r.stokLive,
+    di_gudang: r.diGudang,
+    terkirim: r.terkirim,
+    perlu_barcode: r.perluBarcode,
+    searchText: "",
+  };
+}
+
+function toDaftarBarcodeSummary(s: RpcDaftarBarcodeSummary): DaftarBarcodeSummary {
+  return {
+    total_terdaftar: s.totalTerdaftar,
+    total_di_gudang: s.totalDiGudang,
+    total_terkirim: s.totalTerkirim,
+    perlu_barcode: s.perluBarcode,
+  };
+}
+
 export function DaftarBarcodePage() {
+  // rows = HANYA halaman aktif (server-side); total & summary dihitung server.
   const [rows, setRows] = useState<DaftarBarcodeRow[] | null>(null);
   const [summary, setSummary] = useState<DaftarBarcodeSummary | null>(null);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [kondisiFilter, setKondisiFilter] = useState<KondisiFilter>("SEMUA");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("SEMUA");
   const [page, setPage] = useState(1);
@@ -181,41 +216,71 @@ export function DaftarBarcodePage() {
   const [parsingTemplate, setParsingTemplate] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
 
+  // Pencarian di-debounce: input tetap responsif, RPC hanya jalan setelah jeda.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQuery(query);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  /**
+   * Jalur utama (K-4): SATU RPC get_daftar_barcode_rows per halaman (20
+   * baris) + count exact + summary server. fetchPairUnits tetap satu-satunya
+   * jalur untuk memuat barcode per pasangan saat baris di-expand.
+   * Bila RPC gagal (migrasi 20261210000003 belum diterapkan), kembali ke
+   * loadDaftarBarcodeData (kode lama: muat semua barcodes) + filter/slice
+   * client-side dengan fungsi lib yang sama seperti sebelumnya.
+   */
   const reload = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await loadDaftarBarcodeData(supabase);
-      const built = buildDaftarBarcodeRows(data.items, data.barcodes, data.balances);
-      setRows(built);
-      setSummary(summarizeDaftarBarcode(built));
-    } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : "Gagal memuat daftar barcode."
+      const res = await fetchDaftarBarcodeRows(
+        supabase,
+        debouncedQuery,
+        kondisiFilter,
+        statusFilter,
+        page,
+        PAGE_SIZE
       );
+      setRows(res.rows.map(toDaftarBarcodeRow));
+      setSummary(toDaftarBarcodeSummary(res.summary));
+      setTotal(res.totalCount);
+      if (res.rows.length === 0 && page > 1 && res.totalCount > 0) {
+        setPage(page - 1);
+      }
+    } catch {
+      try {
+        const data = await loadDaftarBarcodeData(supabase);
+        const built = buildDaftarBarcodeRows(data.items, data.barcodes, data.balances);
+        setSummary(summarizeDaftarBarcode(built));
+        const filtered = filterDaftarBarcodeRows(built, {
+          query: debouncedQuery,
+          kondisi: kondisiFilter,
+          status: statusFilter,
+        });
+        const { pageRows, total: filteredTotal } = paginateRows(filtered, page, PAGE_SIZE);
+        setRows(pageRows);
+        setTotal(filteredTotal);
+      } catch (err) {
+        setLoadError(
+          err instanceof Error ? err.message : "Gagal memuat daftar barcode."
+        );
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [debouncedQuery, kondisiFilter, statusFilter, page]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const filtered = useMemo(() => {
-    if (!rows) return [];
-    return filterDaftarBarcodeRows(rows, {
-      query,
-      kondisi: kondisiFilter,
-      status: statusFilter,
-    });
-  }, [rows, query, kondisiFilter, statusFilter]);
-
-  const { pageRows, totalPages, total } = useMemo(() => {
-    const safePage = Math.max(1, page);
-    return paginateRows(filtered, safePage, PAGE_SIZE);
-  }, [filtered, page]);
-  const displayTotalPages = Math.max(totalPages, 1);
+  const pageRows = rows ?? [];
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const displayTotalPages = totalPages;
   const displayPage = Math.min(page, displayTotalPages);
 
   const toggleExpand = async (row: DaftarBarcodeRow) => {

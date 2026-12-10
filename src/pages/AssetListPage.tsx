@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Pencil, Eye } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { fetchAllPages } from "../lib/supabasePagination";
+import { buildSearchPattern } from "../lib/format";
 import { assetConditionVariant, assetStatusVariant, badgeDarkClass } from "../lib/statusColors";
 import { useAuth } from "../context/AuthContext";
 import { DataTable } from "../components/DataTable";
@@ -17,56 +17,94 @@ import { toast } from "sonner";
 const ASSET_SELECT =
   "*, asset_categories(code,name), locations(code,name,warehouses(code,name)), departments(code,name)";
 
+/** Ukuran halaman default Daftar Aset (sama seperti sebelumnya). */
+const DEFAULT_PAGE_SIZE = 15;
+/** Jeda debounce pencarian tabel sebelum query dikirim (input tetap responsif). */
+const SEARCH_DEBOUNCE_MS = 400;
+
+/**
+ * Escape karakter LIKE (\, %, _) supaya pencarian global (?q=) tetap
+ * substring biasa seperti sebelumnya — bukan pola wildcard. Koma juga
+ * dibuang karena pemisah kondisi .or() PostgREST.
+ */
+const escapeLike = (s: string) =>
+  s.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_").replace(/,/g, "");
+
 export function AssetListPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // assets = HANYA halaman aktif (server-side); total dihitung server.
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [tableSearch, setTableSearch] = useState("");
+  const [debouncedTableSearch, setDebouncedTableSearch] = useState("");
 
   const q = (searchParams.get("q") ?? "").trim().toLowerCase();
 
+  // Pencarian tabel di-debounce: input tetap responsif, query hanya jalan setelah jeda.
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      try {
-        const data = await fetchAllPages<Asset>((from, to) =>
-          supabase
-            .from("assets")
-            .select(ASSET_SELECT)
-            .eq("archived", false)
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to)
-        );
-        if (!cancelled) setAssets(data);
-      } catch (err) {
-        if (!cancelled) {
-          toast.error("Gagal memuat daftar aset", {
-            description: err instanceof Error ? err.message : "unknown",
-          });
-          setAssets([]);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    const t = setTimeout(() => {
+      setDebouncedTableSearch(tableSearch);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [tableSearch]);
 
-  const filtered = useMemo(() => {
-    if (!q) return assets;
-    return assets.filter(
-      (a) =>
-        a.asset_code.toLowerCase().includes(q) ||
-        a.name.toLowerCase().includes(q) ||
-        a.public_code.toLowerCase().includes(q)
-    );
-  }, [assets, q]);
+  /**
+   * K-4: paginasi server-side murni PostgREST (.range() + count: exact) —
+   * tanpa RPC/DDL baru. ?q= memakai ilike biasa (bukan toleran, sama
+   * seperti sebelumnya); kotak cari tabel memakai pola toleran
+   * buildSearchPattern (spasi/underscore jadi %). Pencarian tabel mencakup
+   * kolom aset sendiri (kode/nama/kode publik/merek/model/kondisi/status);
+   * nama kategori tidak lagi ikut tercari (placeholder hanya menyebut
+   * kode/nama/kode publik).
+   */
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      let builder = supabase
+        .from("assets")
+        .select(ASSET_SELECT, { count: "exact" })
+        .eq("archived", false);
+      if (q) {
+        const pat = `%${escapeLike(q)}%`;
+        builder = builder.or(
+          `asset_code.ilike.${pat},name.ilike.${pat},public_code.ilike.${pat}`
+        );
+      }
+      if (debouncedTableSearch.trim()) {
+        const pat = buildSearchPattern(debouncedTableSearch.replace(/,/g, ""));
+        builder = builder.or(
+          `asset_code.ilike.${pat},name.ilike.${pat},public_code.ilike.${pat},brand.ilike.${pat},model.ilike.${pat},condition.ilike.${pat},status.ilike.${pat}`
+        );
+      }
+      const { data, count, error } = await builder
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(pageIndex * pageSize, (pageIndex + 1) * pageSize - 1);
+      if (error) throw new Error(error.message);
+      setAssets((data ?? []) as Asset[]);
+      setTotalCount(count ?? 0);
+      if ((data ?? []).length === 0 && pageIndex > 0 && (count ?? 0) > 0) {
+        setPageIndex(pageIndex - 1);
+      }
+    } catch (err) {
+      toast.error("Gagal memuat daftar aset", {
+        description: err instanceof Error ? err.message : "unknown",
+      });
+      setAssets([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [q, debouncedTableSearch, pageIndex, pageSize]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const columns: ColumnDef<Asset>[] = useMemo(
     () => [
@@ -178,7 +216,7 @@ export function AssetListPage() {
         title="Daftar Aset"
         description={
           q
-            ? `Hasil pencarian global untuk "${searchParams.get("q")}" — ${filtered.length} aset`
+            ? `Hasil pencarian global untuk "${searchParams.get("q")}" — ${totalCount} aset`
             : "Kelola seluruh aset yang aktif (belum diarsipkan)."
         }
         actions={
@@ -191,10 +229,24 @@ export function AssetListPage() {
       />
       <DataTable
         columns={columns}
-        data={filtered}
+        data={assets}
         loading={loading}
         searchPlaceholder="Cari kode, nama, atau kode publik…"
-        pageSize={15}
+        searchValue={tableSearch}
+        onSearchChange={setTableSearch}
+        pageSize={pageSize}
+        serverSearch
+        manualPagination={{
+          pageIndex,
+          pageCount: Math.ceil(totalCount / pageSize),
+          totalRows: totalCount,
+          onPageChange: setPageIndex,
+          pageSize,
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            setPageIndex(0);
+          },
+        }}
         emptyTitle="Tidak ada aset"
         emptyDescription={
           q

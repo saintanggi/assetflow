@@ -23,9 +23,13 @@ import {
 interface RequestItemEditDialogProps {
   editItem: RequestItem | null;
   onClose: () => void;
-  masterItems: { id: string; name: string }[];
+  /** K-4 (audit S-16): pencarian barang server-side, bukan dropdown seluruh master. */
+  eItemQuery: string;
+  onItemQueryChange: (v: string) => void;
+  eItemSearching: boolean;
+  eItemResults: { id: string; sku: string; name: string }[];
+  onPickItem: (r: { id: string; sku: string; name: string }) => void;
   eItemId: string;
-  onItemIdChange: (v: string) => void;
   eBarcode: string;
   onBarcodeChange: (v: string) => void;
   eSn: string;
@@ -51,9 +55,12 @@ interface RequestItemEditDialogProps {
 export function RequestItemEditDialog({
   editItem,
   onClose,
-  masterItems,
+  eItemQuery,
+  onItemQueryChange,
+  eItemSearching,
+  eItemResults,
+  onPickItem,
   eItemId,
-  onItemIdChange,
   eBarcode,
   onBarcodeChange,
   eSn,
@@ -85,15 +92,32 @@ export function RequestItemEditDialog({
       <div className="grid gap-4 px-1 py-2 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
           <Label>Nama Barang</Label>
-          <select
-            value={eItemId}
-            onChange={(e) => onItemIdChange(e.target.value)}
-            className="w-full rounded-md border border-ink-200 bg-[#ffffff] px-3 py-2 text-sm text-[#1F2937]"
-          >
-            {masterItems.map((m) => (
-              <option key={m.id} value={m.id} className="text-white">{m.name}</option>
-            ))}
-          </select>
+          <Input
+            value={eItemQuery}
+            onChange={(e) => onItemQueryChange(e.target.value)}
+            placeholder="Ketik nama atau SKU barang pengganti…"
+          />
+          {eItemSearching && <p className="text-xs text-ink-500">Mencari…</p>}
+          {eItemResults.length > 0 && (
+            <div className="max-h-48 overflow-y-auto rounded-lg border border-ink-200 bg-[#ffffff]">
+              {eItemResults.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="block w-full px-3 py-2 text-left text-sm text-[#1F2937] hover:bg-brand-50"
+                  onClick={() => onPickItem(r)}
+                >
+                  <span className="font-medium">{r.name}</span>
+                  <span className="ml-2 font-mono text-xs text-ink-500">{r.sku}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {eItemId && eItemResults.length === 0 && (
+            <p className="text-xs text-ink-500">
+              Terpilih: <b className="text-[#1F2937]">{eItemQuery}</b>
+            </p>
+          )}
         </div>
         <div className="space-y-1.5">
           <Label>Barcode (satu per baris)</Label>
