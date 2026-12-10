@@ -1,11 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ClipboardPaste, Plus, ScanLine, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../../lib/supabase";
 import { fetchAllPages } from "../../lib/supabasePagination";
 import { findLocationByCondition } from "../../lib/stockLocations";
 import { serializeProofUrls } from "../../lib/proofUrls";
 import { buildSearchPattern, formatQty, todayLocalDate } from "../../lib/format";
+import {
+  asLookupHits,
+  findTransactionIdByDocNumber,
+  postInventoryTransaction,
+  saveMasukBarcodes,
+  type BarcodeLookupHit,
+} from "../../lib/barangMasukTemplate";
+import {
+  lookupBarcodes,
+  normalizeBarcode,
+  parsePastedBarcodes,
+  saveUnitBarcodes,
+} from "../../lib/unitBarcodes";
+import { BarcodeScanner } from "../../components/BarcodeScanner";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -37,6 +51,12 @@ interface ItemRow {
   results: ItemSearchResult[];
   searching: boolean;
   open: boolean;
+  /** Barcode unit per baris — hanya dipakai Barang Masuk (type "in"). */
+  barcodes: string[];
+  /** Catatan per barcode, mis. "unit kembali (dulu terkirim ke …)". */
+  barcodeNotes: Record<string, string>;
+  pasteOpen: boolean;
+  pasteText: string;
 }
 
 interface LocationOption {
@@ -85,6 +105,10 @@ function newRow(): ItemRow {
     results: [],
     searching: false,
     open: false,
+    barcodes: [],
+    barcodeNotes: {},
+    pasteOpen: false,
+    pasteText: "",
   };
 }
 
@@ -121,6 +145,10 @@ export function TransactionForm({
   const [photoUploading, setPhotoUploading] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ItemRow[]>([newRow()]);
+  // Barcode scan (Barang Masuk): baris yang sedang di-scan + ref-nya (onScan
+  // BarcodeScanner dipanggil setelah modal menutup, jadi key dibaca dari ref).
+  const [scanRowKey, setScanRowKey] = useState<string | null>(null);
+  const scanRowKeyRef = useRef<string | null>(null);
   const [locationOptions, setLocationOptions] = useState<LocationOption[]>([]);
   const [sourceBalances, setSourceBalances] = useState<Map<string, number>>(new Map());
   const [loadingBalances, setLoadingBalances] = useState(false);
@@ -276,7 +304,15 @@ export function TransactionForm({
   };
 
   const handleQueryChange = (key: string, q: string) => {
-    updateRow(key, { query: q, item: null, open: true, searching: true });
+    // Ganti barang -> barcode baris lama tidak berlaku lagi.
+    updateRow(key, {
+      query: q,
+      item: null,
+      barcodes: [],
+      barcodeNotes: {},
+      open: true,
+      searching: true,
+    });
     if (searchTimers.current[key]) clearTimeout(searchTimers.current[key]);
     if (q.trim().length < 2) {
       updateRow(key, { results: [], searching: false, open: false });
@@ -286,13 +322,107 @@ export function TransactionForm({
   };
 
   const pickItem = (key: string, item: ItemSearchResult) => {
+    // Ganti barang -> barcode baris lama tidak berlaku lagi.
     updateRow(key, {
       item: { ...item } as InventoryItem,
       query: `${item.sku} — ${item.name}`,
       results: [],
       searching: false,
       open: false,
+      barcodes: [],
+      barcodeNotes: {},
     });
+  };
+
+  /** Qty efektif satu baris: bila baris Barang Masuk punya barcode, qty = jumlah barcode unik. */
+  const effectiveQty = (row: ItemRow): number =>
+    isMasuk && row.barcodes.length > 0 ? row.barcodes.length : Number(row.qty);
+
+  /**
+   * Tambah barcode ke satu baris Barang Masuk. Aturan: 1 barcode = 1 unit,
+   * dobel di dalam form ditolak, barcode yang sudah di_gudang ditolak
+   * (menyebut nama barang + kondisi), terkirim boleh dengan catatan kembali.
+   * Lookup gagal (jaringan) -> tidak ada barcode yang ditambahkan.
+   */
+  const addBarcodes = async (key: string, rawCodes: string[]) => {
+    const unique = [...new Set(rawCodes.map((c) => normalizeBarcode(c)).filter(Boolean))];
+    if (unique.length === 0) return;
+    const row = rows.find((r) => r.key === key);
+    if (!row) return;
+    if (!row.item) {
+      toast.error("Pilih barang dulu sebelum menambah barcode.");
+      return;
+    }
+    const inForm = new Set(rows.flatMap((r) => r.barcodes));
+    const dupes = unique.filter((c) => inForm.has(c));
+    if (dupes.length > 0) {
+      toast.error(`Barcode sudah ada di form: ${dupes.join(", ")}`);
+    }
+    const fresh = unique.filter((c) => !inForm.has(c));
+    if (fresh.length === 0) return;
+    let hits: BarcodeLookupHit[];
+    try {
+      hits = asLookupHits(await lookupBarcodes(supabase, fresh));
+    } catch (err) {
+      toast.error(
+        `Gagal memeriksa barcode: ${err instanceof Error ? err.message : "kesalahan jaringan"}`
+      );
+      return;
+    }
+    const byCode = new Map(hits.map((h) => [h.barcode, h]));
+    const added: string[] = [];
+    const notes: Record<string, string> = {};
+    const rejected: string[] = [];
+    for (const code of fresh) {
+      const hit = byCode.get(code);
+      if (hit?.status === "di_gudang") {
+        rejected.push(
+          `${code} sudah di gudang (${hit.itemName ?? "barang tak dikenal"}${hit.kondisi ? `, ${hit.kondisi}` : ""})`
+        );
+      } else if (hit?.status === "terkirim") {
+        notes[code] = hit.gerai
+          ? `unit kembali (dulu terkirim ke ${hit.gerai})`
+          : "unit kembali (dulu terkirim)";
+        added.push(code);
+      } else if (hit) {
+        rejected.push(`${code} berstatus ${hit.status} — tidak bisa diterima`);
+      } else {
+        added.push(code);
+      }
+    }
+    if (rejected.length > 0) {
+      toast.error(rejected.join("; "));
+    }
+    if (added.length > 0) {
+      setRows((prev) =>
+        prev.map((r) =>
+          r.key === key
+            ? {
+                ...r,
+                barcodes: [...r.barcodes, ...added],
+                barcodeNotes: { ...r.barcodeNotes, ...notes },
+              }
+            : r
+        )
+      );
+      toast.success(`${added.length} barcode ditambahkan ke "${row.item.name}".`);
+    }
+  };
+
+  const removeBarcode = (key: string, code: string) => {
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.key !== key) return r;
+        const barcodeNotes = { ...r.barcodeNotes };
+        delete barcodeNotes[code];
+        return { ...r, barcodes: r.barcodes.filter((b) => b !== code), barcodeNotes };
+      })
+    );
+  };
+
+  const openScannerForRow = (key: string) => {
+    scanRowKeyRef.current = key;
+    setScanRowKey(key);
   };
 
   const addRow = () => setRows((prev) => [...prev, newRow()]);
@@ -396,12 +526,12 @@ export function TransactionForm({
   }, [usesJenisStok]);
 
   const validate = (): string | null => {
-    if (rows.length === 0 || !rows.some((r) => r.item && Number(r.qty) > 0)) {
+    if (rows.length === 0 || !rows.some((r) => r.item && effectiveQty(r) > 0)) {
       return "Minimal satu barang dengan qty lebih dari 0.";
     }
     for (const r of rows) {
       if (!r.item) return "Ada baris barang yang belum dipilih.";
-      if (!Number.isFinite(Number(r.qty)) || Number(r.qty) <= 0)
+      if (!Number.isFinite(effectiveQty(r)) || effectiveQty(r) <= 0)
         return `Qty untuk "${r.item.name}" harus lebih dari 0.`;
     }
     // Cek duplikat barang sebelum upload foto supaya tidak menyisakan file yatim.
@@ -424,7 +554,7 @@ export function TransactionForm({
       for (const r of rows) {
         if (!r.item) continue;
         const avail = sourceBalances.get(r.item.id) ?? 0;
-        const want = Number(r.qty);
+        const want = effectiveQty(r);
         if (want > avail) {
           return `Stok "${r.item.name}" tidak mencukupi (tersedia ${formatQty(avail)}, diminta ${formatQty(want)}).`;
         }
@@ -504,10 +634,10 @@ export function TransactionForm({
       }
       const photoUrl = serializeProofUrls(uploadedUrls);
       const items: TransactionItemInput[] = rows
-        .filter((r) => r.item && Number(r.qty) > 0)
+        .filter((r) => r.item && effectiveQty(r) > 0)
         .map((r) => ({
           item_id: r.item!.id,
-          qty: Number(r.qty),
+          qty: effectiveQty(r),
           // Barang Masuk & Keluar: gerai + jenis stok ikut tercatat per baris,
           // supaya kolom Gerai dan Jenis Stok di Log Transaksi terisi.
           ...(usesJenisStok && gerai.trim() ? { gerai: gerai.trim() } : {}),
@@ -515,24 +645,58 @@ export function TransactionForm({
             ? { status_aset: JENIS_STATUS_ASET[jenisStok as keyof typeof JENIS_STATUS_ASET] }
             : {}),
         }));
-      const { data, error } = await supabase.rpc("post_inventory_transaction", {
-        p_idempotency_key: idempotencyKey,
-        p_type: type,
-        p_transaction_date: date,
-        p_source_location_id: needSource ? effectiveSourceId || null : null,
-        p_dest_location_id: needDest ? effectiveDestId || null : null,
-        p_reference: reference.trim() || null,
-        p_notes: notes.trim() || null,
-        p_items: items,
-        p_surat_jalan_url: photoUrl,
+      // Jalur posting yang sama dipakai Gas template (ReceivePage) — jangan
+      // panggil RPC post_inventory_transaction langsung dari sini lagi.
+      const docNumber = await postInventoryTransaction({
+        idempotencyKey,
+        type,
+        date,
+        sourceLocationId: needSource ? effectiveSourceId || null : null,
+        destLocationId: needDest ? effectiveDestId || null : null,
+        reference: reference.trim() || null,
+        notes: notes.trim() || null,
+        items,
+        suratJalanUrl: photoUrl,
       });
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
-      // Hasil RPC dinamis (client Supabase tanpa tipe generated).
-      const docNumber = String(data ?? "");
       toast.success(`Transaksi ${docNumber} berhasil diposting`);
+      // Barang Masuk: simpan barcode unit setelah posting BERHASIL. RPC hanya
+      // mengembalikan doc_number, jadi id transaksi dicari lewat doc_number.
+      // Kegagalan simpan barcode TIDAK menggagalkan posting stok.
+      if (isMasuk) {
+        const barcodeGroups = rows
+          .filter((r) => r.item && r.barcodes.length > 0)
+          .map((r) => ({
+            itemId: r.item!.id,
+            barcodes: r.barcodes,
+            // KondisiUnit huruf besar ("BARU"/"RETUR"/"UNREADY").
+            kondisi: JENIS_SUFFIX[jenisStok as keyof typeof JENIS_SUFFIX],
+          }));
+        if (barcodeGroups.length > 0) {
+          let txId: string | null = null;
+          try {
+            txId = await findTransactionIdByDocNumber(docNumber);
+          } catch {
+            txId = null;
+          }
+          if (!txId) {
+            toast.warning(
+              "Stok masuk tercatat, tapi barcode tidak bisa disimpan: id transaksi tidak ditemukan."
+            );
+          } else {
+            const { failed } = await saveMasukBarcodes(
+              (barcodeRows) => saveUnitBarcodes(supabase, barcodeRows),
+              txId,
+              barcodeGroups
+            );
+            if (failed.length > 0) {
+              const reasons = [...new Set(failed.map((f) => f.reason))].join("; ");
+              toast.warning(
+                `Stok masuk tercatat, tapi ${failed.length} barcode gagal disimpan: ${reasons}`
+              );
+            }
+          }
+        }
+      }
       resetForm();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal memposting transaksi.");
@@ -801,7 +965,13 @@ export function TransactionForm({
               step="any"
               placeholder="Qty"
               aria-label={`Qty baris ${idx + 1}`}
-              value={row.qty}
+              value={isMasuk && row.barcodes.length > 0 ? String(row.barcodes.length) : row.qty}
+              disabled={isMasuk && row.barcodes.length > 0}
+              title={
+                isMasuk && row.barcodes.length > 0
+                  ? "Qty mengikuti jumlah barcode unit"
+                  : undefined
+              }
               onChange={(e) => updateRow(row.key, { qty: e.target.value })}
               className={DARK_INPUT}
             />
@@ -816,6 +986,97 @@ export function TransactionForm({
             >
               <Trash2 className="h-4 w-4 text-brand-200" />
             </Button>
+            {isMasuk && (
+              <div className="space-y-2 border-t border-white/10 pt-2 sm:col-span-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-white">
+                    Barcode unit (opsional)
+                    {row.barcodes.length > 0 && (
+                      <span className="text-ink-300"> • {row.barcodes.length} barcode</span>
+                    )}
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!row.item || submitting}
+                      onClick={() => openScannerForRow(row.key)}
+                      className={DARK_OUTLINE_BTN}
+                    >
+                      <ScanLine className="mr-1 h-4 w-4" /> Scan
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!row.item || submitting}
+                      onClick={() => updateRow(row.key, { pasteOpen: !row.pasteOpen })}
+                      className={DARK_OUTLINE_BTN}
+                    >
+                      <ClipboardPaste className="mr-1 h-4 w-4" /> Tempel banyak
+                    </Button>
+                  </div>
+                </div>
+                {row.barcodes.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {row.barcodes.map((code) => (
+                      <span
+                        key={code}
+                        title={row.barcodeNotes[code] ?? code}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-xs text-white"
+                      >
+                        {code}
+                        <button
+                          type="button"
+                          aria-label={`Hapus barcode ${code}`}
+                          onClick={() => removeBarcode(row.key, code)}
+                          disabled={submitting}
+                          className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-50"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {Object.entries(row.barcodeNotes).map(([code, note]) => (
+                  <p key={code} className="text-xs text-ok-200">
+                    {code} — {note}
+                  </p>
+                ))}
+                {row.pasteOpen && (
+                  <div className="space-y-2">
+                    <Textarea
+                      rows={3}
+                      placeholder={"Satu barcode per baris"}
+                      aria-label={`Tempel barcode baris ${idx + 1}`}
+                      value={row.pasteText}
+                      onChange={(e) => updateRow(row.key, { pasteText: e.target.value })}
+                      className="border-white/15 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={async () => {
+                        await addBarcodes(row.key, parsePastedBarcodes(row.pasteText));
+                        updateRow(row.key, { pasteText: "" });
+                      }}
+                      className={DARK_OUTLINE_BTN}
+                    >
+                      <ClipboardPaste className="mr-1 h-4 w-4" /> Tambah ke baris
+                    </Button>
+                  </div>
+                )}
+                {!row.item && (
+                  <p className="text-xs text-ink-300">
+                    Pilih barang dulu untuk menambah barcode.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           );
         })}
@@ -839,6 +1100,24 @@ export function TransactionForm({
           {submitting ? "Memposting…" : submitLabel}
         </Button>
       </div>
+
+      {isMasuk && (
+        <BarcodeScanner
+          open={scanRowKey !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              scanRowKeyRef.current = null;
+              setScanRowKey(null);
+            }
+          }}
+          onScan={(code) => {
+            const key = scanRowKeyRef.current;
+            if (key) void addBarcodes(key, [code]);
+          }}
+          title="Scan Barcode Unit"
+          description="Arahkan kamera ke barcode unit. Hasil scan langsung masuk ke baris barang."
+        />
+      )}
     </form>
   );
 }

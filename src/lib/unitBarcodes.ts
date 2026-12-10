@@ -1,0 +1,584 @@
+/** Library inti fitur "Penerimaan Barcode" (Barang Masuk per unit barcode/SN). */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import * as XLSX from "xlsx";
+import { exportToExcel } from "./excel.js";
+import { buildSearchPattern, todayLocalDate } from "./format.js";
+import { parseSheetDateOrNull, toCode } from "./shippingUpload.js";
+
+export type KondisiUnit = "BARU" | "RETUR" | "UNREADY";
+export type StatusUnit = "di_gudang" | "terkirim";
+
+export interface UnitBarcode {
+  barcode: string;
+  item_id: string;
+  kondisi: KondisiUnit;
+  status: StatusUnit;
+  masuk_transaction_id: string | null;
+  keluar_transaction_id: string | null;
+  gerai_terakhir: string | null;
+  created_at: string;
+}
+
+export interface UnitBarcodeDetail extends UnitBarcode {
+  item_name: string;
+  item_sku: string;
+  masuk_doc: string | null;
+  masuk_tanggal: string | null;
+  keluar_doc: string | null;
+  keluar_tanggal: string | null;
+  keluar_tiket: string | null;
+}
+
+/** Normalisasi barcode: buang spasi ujung + huruf besar semua. */
+export function normalizeBarcode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+/**
+ * Pecah teks tempelan (satu barcode per baris) jadi daftar barcode unik
+ * dengan urutan pertama kali muncul dipertahankan.
+ */
+export function parsePastedBarcodes(text: string): string[] {
+  return dedupeBarcodes(text.split(/\r?\n/));
+}
+
+/** Normalisasi + dedupe, pertahankan urutan pertama kali muncul. */
+export function dedupeBarcodes(codes: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const code of codes) {
+    const normalized = normalizeBarcode(code);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    out.push(normalized);
+  }
+  return out;
+}
+
+export const TEMPLATE_HEADERS = [
+  "Tanggal",
+  "Nama Barang/SKU",
+  "Barcode/SN",
+  "Qty",
+  "Jenis Stok",
+  "Gerai/Asal",
+  "Keterangan",
+] as const;
+
+export function buildTemplateRows(): Record<string, string | number>[] {
+  const today = todayLocalDate();
+  const gerai = "SiCepat Ekspres Bekasi Sortation";
+  return [
+    {
+      Tanggal: today,
+      "Nama Barang/SKU": "PRN-001",
+      "Barcode/SN": "CONTOH-0001",
+      Qty: 1,
+      "Jenis Stok": "RETUR",
+      "Gerai/Asal": gerai,
+      Keterangan: "",
+    },
+    {
+      Tanggal: today,
+      "Nama Barang/SKU": "Speaker PC",
+      "Barcode/SN": "CONTOH-0002",
+      Qty: 1,
+      "Jenis Stok": "BARU",
+      "Gerai/Asal": gerai,
+      Keterangan: "",
+    },
+    {
+      Tanggal: today,
+      "Nama Barang/SKU": 'Kipas Angin Wall 18" Regency',
+      "Barcode/SN": "",
+      Qty: 5,
+      "Jenis Stok": "BARU",
+      "Gerai/Asal": "",
+      Keterangan: "tanpa barcode",
+    },
+  ];
+}
+
+/** Unduh template Excel Barang Masuk (3 baris contoh). */
+export function downloadBarcodeTemplate(): void {
+  exportToExcel("Template_Barang_Masuk_Barcode.xlsx", buildTemplateRows(), "Barang Masuk");
+}
+
+export interface TemplateRow {
+  line: number;
+  tanggal: string;
+  namaSku: string;
+  barcode: string;
+  qty: number | null;
+  jenisStok: string;
+  gerai: string;
+  keterangan: string;
+  /** Nomor referensi (mis. nomor PO dari file barcode head office); kosong untuk format template. */
+  referensi?: string;
+  /**
+   * True bila tanggal di baris ini kosong/tidak terbaca sehingga dipakai
+   * tanggal upload (hari ini) — hanya disetel oleh parser format HO.
+   */
+  tanggalDefault?: boolean;
+}
+
+function cellToString(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") {
+    // Serial tanggal Excel (mis. 46000) di kolom Tanggal: ubah ke YYYY-MM-DD.
+    if (value > 20000 && value < 80000) {
+      const parsed = XLSX.SSF.parse_date_code(value);
+      if (parsed) {
+        const pad = (n: number) => String(n).padStart(2, "0");
+        return `${parsed.y}-${pad(parsed.m)}-${pad(parsed.d)}`;
+      }
+    }
+    return String(value);
+  }
+  return String(value).trim();
+}
+
+function parseQty(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(String(value).trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Nama sheet file barcode head office, urutan prioritas: "BARCODE 2026"
+ * dulu (data terbaru Jan–Okt 2026), lalu "BARCODE BARU" sebagai fallback.
+ */
+const HO_SHEET_NAMES = ["barcode 2026", "barcode baru"];
+
+/**
+ * Baca workbook jadi baris template. Sheet yang dipakai: sheet bernama
+ * "BARCODE 2026" bila ada, lalu "BARCODE BARU", kalau tidak ada keduanya
+ * sheet pertama seperti sebelumnya. Format dikenali dari header template
+ * dulu; bila tidak cocok, dicoba format HO dari header/posisi + isi kolom
+ * (kolom D berisi kode, F berisi tanggal, E berisi PO/keterangan). Baris
+ * yang semua selnya kosong dilewati; `line` = nomor baris Excel (header
+ * baris 1, data mulai baris 2).
+ */
+export function parseTemplateBuffer(data: ArrayBuffer): TemplateRow[] {
+  const workbook = XLSX.read(data, { type: "array" });
+  const sheetName =
+    HO_SHEET_NAMES.map((name) =>
+      workbook.SheetNames.find((n) => n.trim().toLowerCase() === name)
+    ).find(Boolean) ?? workbook.SheetNames[0];
+  if (!sheetName) return [];
+  const sheet = workbook.Sheets[sheetName];
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
+  if (grid.length === 0) return [];
+
+  // PENTING: sheet_to_json mengindeks baris relatif terhadap awal range
+  // sheet (!ref), BUKAN kolom absolut Excel. Di file HO kolom A kosong
+  // semua sehingga !ref mulai di B1 (mis. B1:J50134) dan isi bergeser
+  // satu kolom ke kiri (B jadi indeks 0). Tanpa koreksi, pemetaan HO
+  // membaca kolom yang salah (nama barang jadi barcode, dst.). Karena
+  // itu tiap baris diganjal ke kanan sebanyak kolom awal range supaya
+  // indeks grid == indeks kolom absolut (A=0, B=1, C=2, ...).
+  const colOffset = XLSX.utils.decode_range(sheet["!ref"] ?? "A1").s.c;
+  const absGrid =
+    colOffset > 0
+      ? grid.map((row) => [...Array<string>(colOffset).fill(""), ...row])
+      : grid;
+  const gridAbs = absGrid as unknown[][];
+
+  const headerRow = gridAbs[0].map((cell) => String(cell ?? "").trim().toLowerCase());
+  const colIndex = new Map<string, number>();
+  for (const header of TEMPLATE_HEADERS) {
+    const idx = headerRow.indexOf(header.toLowerCase());
+    if (idx >= 0) colIndex.set(header, idx);
+  }
+  // Format template dikenali bila dua kolom kuncinya ketemu di header.
+  if (colIndex.has("Nama Barang/SKU") && colIndex.has("Barcode/SN")) {
+    return parseAsTemplate(gridAbs, colIndex);
+  }
+  // Bukan format template → coba format HO (file barcode head office).
+  if (isHoFormat(gridAbs)) return parseHoRows(gridAbs);
+  // Bukan keduanya: tetap dipetakan sebagai template (perilaku lama) supaya
+  // file aneh tetap menghasilkan preview berisi error, bukan diam-diam kosong.
+  return parseAsTemplate(gridAbs, colIndex);
+}
+
+/** Petakan grid sebagai format template (header TEMPLATE_HEADERS). */
+function parseAsTemplate(
+  grid: unknown[][],
+  colIndex: Map<string, number>
+): TemplateRow[] {
+  const cell = (row: unknown[], header: (typeof TEMPLATE_HEADERS)[number]): unknown => {
+    const idx = colIndex.get(header);
+    return idx === undefined ? "" : (row[idx] ?? "");
+  };
+  const rows: TemplateRow[] = [];
+  for (let i = 1; i < grid.length; i++) {
+    const row = grid[i];
+    if (row.every((v) => v === null || v === undefined || String(v).trim() === "")) continue;
+    rows.push({
+      line: i + 1,
+      tanggal: cellToString(cell(row, "Tanggal")),
+      namaSku: cellToString(cell(row, "Nama Barang/SKU")),
+      barcode: normalizeBarcode(cellToString(cell(row, "Barcode/SN"))),
+      qty: parseQty(cell(row, "Qty")),
+      jenisStok: cellToString(cell(row, "Jenis Stok")).toUpperCase(),
+      gerai: cellToString(cell(row, "Gerai/Asal")),
+      keterangan: cellToString(cell(row, "Keterangan")),
+      referensi: "",
+    });
+  }
+  return rows;
+}
+
+/**
+ * Cek apakah grid ini format HO (file barcode head office). Dua jalan:
+ * (1) pintasan header — sheet HO punya header D 'NO BARCODE' + E 'NO PO'
+ * / F 'TGL MASUK'; (2) dari posisi + isi, tanpa mengandalkan header
+ * (kolom E dan F sheet "BARCODE BARU" tidak punya header). Sampel: 10
+ * baris tak-kosong pertama setelah header. Format HO bila kolom C dan D
+ * terisi di sebagian besar sampel dan kolom F yang terisi berupa tanggal
+ * atau teks 'BELUM MASUK'. Kolom E tidak dipakai sebagai sinyal karena
+ * isinya sangat bervariasi di sheet "BARCODE 2026" (PO, angka polos,
+ * teks bebas, atau kosong).
+ */
+function isHoFormat(grid: unknown[][]): boolean {
+  const headerRow = grid[0].map((cell) => String(cell ?? "").trim().toLowerCase());
+  // Header D 'NO BARCODE' saja sudah cukup khas untuk sheet HO (file
+  // template memakai header 'Barcode/SN', dokumen pengiriman memakai
+  // 'BARCODE' di kolom lain) — ini juga menangkap sheet HO yang hanya
+  // punya 2 baris data (di bawah batas sampel konten).
+  if (headerRow[3] === "no barcode") {
+    return true;
+  }
+  const nonEmpty = (v: unknown): boolean =>
+    v !== null && v !== undefined && String(v).trim() !== "";
+  const sample: unknown[][] = [];
+  for (let i = 1; i < grid.length && sample.length < 10; i++) {
+    const row = grid[i];
+    if (row.slice(1, 6).some(nonEmpty)) sample.push(row);
+  }
+  if (sample.length < 3) return false;
+  const hasC = sample.filter((r) => nonEmpty(r[2])).length;
+  const hasD = sample.filter((r) => nonEmpty(r[3])).length;
+  const fRows = sample.filter((r) => nonEmpty(r[5]));
+  const fOk = fRows.filter(
+    (r) =>
+      parseSheetDateOrNull(r[5]) !== null ||
+      String(r[5] ?? "").trim().toUpperCase() === "BELUM MASUK"
+  ).length;
+  return (
+    hasC / sample.length >= 0.6 &&
+    hasD / sample.length >= 0.6 &&
+    (fRows.length === 0 || fOk / fRows.length >= 0.6)
+  );
+}
+
+/**
+ * Petakan baris format HO (file barcode head office, sheet "BARCODE 2026"
+ * atau "BARCODE BARU"): A kosong; B kategori; C nama barang; D barcode;
+ * E PO/keterangan; F tanggal masuk. 1 baris = 1 unit (Qty = 1).
+ *
+ * - Barcode angka Excel diubah jadi string utuh lewat toCode (tanpa ".0",
+ *   tanpa notasi ilmiah); barcode teks (mis. "0107974") dipertahankan apa
+ *   adanya, termasuk nol di depan.
+ * - Jenis Stok RETUR bila kolom E mengandung kata 'RETUR' (mis.
+ *   'STOCK RETUR PER 08 JUN') ATAU kategori B mengandung 'REPAIR' (mis.
+ *   'PRINTER TSC REPAIR'); selain itu BARU.
+ * - Referensi = isi kolom E apa adanya; angka PO dinormalisasi jadi
+ *   'PO <nomor>' (mis. 3100011965.0 → 'PO 3100011965').
+ * - Tanggal kosong / 'BELUM MASUK' / tidak terbaca → dipakai tanggal
+ *   upload (hari ini), ditandai `tanggalDefault` supaya preview memberi
+ *   catatan; bukan error (tanggal kosong umum di sheet ini).
+ */
+function parseHoRows(grid: unknown[][]): TemplateRow[] {
+  const rows: TemplateRow[] = [];
+  for (let i = 1; i < grid.length; i++) {
+    const row = grid[i];
+    const kategori = cellToString(row[1] ?? "");
+    const namaSku = cellToString(row[2] ?? "");
+    const barcode = normalizeBarcode(toCode(row[3] ?? ""));
+    // Baris tanpa nama barang DAN tanpa barcode bukan unit — lewati
+    // (mis. baris kosong / baris kategori saja di file yang jarang).
+    if (!namaSku && !barcode) continue;
+    const eRaw = row[4] ?? "";
+    const eText = typeof eRaw === "number" ? "" : cellToString(eRaw).trim();
+    // 'RETUR' persis hanya penanda status, bukan referensi (referensi
+    // dikosongkan); keterangan lain ('STOCK RETUR PER 08 JUN', dsb.)
+    // disimpan apa adanya sebagai referensi.
+    const isReturExact = /^RETUR$/i.test(eText);
+    const referensi = isReturExact
+      ? ""
+      : typeof eRaw === "number"
+        ? `PO ${toCode(eRaw)}`
+        : eText;
+    const isRetur = /RETUR/i.test(eText) || /REPAIR/i.test(kategori);
+    const parsedTanggal = parseSheetDateOrNull(row[5] ?? "");
+    const tanggalDefault = parsedTanggal === null;
+    rows.push({
+      line: i + 1,
+      tanggal: parsedTanggal ?? todayLocalDate(),
+      namaSku,
+      barcode,
+      qty: 1,
+      jenisStok: isRetur ? "RETUR" : "BARU",
+      gerai: "",
+      keterangan: "",
+      referensi,
+      ...(tanggalDefault ? { tanggalDefault: true as const } : {}),
+    });
+  }
+  return rows;
+}
+
+export async function parseTemplateFile(file: File): Promise<TemplateRow[]> {
+  return parseTemplateBuffer(await file.arrayBuffer());
+}
+
+/** Ambil objek join (bisa objek tunggal atau array 1 elemen) jadi objek. */
+function firstOf<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+interface ItemJoin {
+  name: string;
+  sku: string;
+}
+
+/**
+ * Cari banyak barcode sekaligus (satu query .in). Barcode yang tidak ketemu
+ * tidak ada di map hasil.
+ */
+export async function lookupBarcodes(
+  db: SupabaseClient,
+  codes: string[]
+): Promise<Map<string, UnitBarcode & { item_name: string; item_sku: string }>> {
+  const normalized = dedupeBarcodes(codes);
+  const result = new Map<string, UnitBarcode & { item_name: string; item_sku: string }>();
+  if (normalized.length === 0) return result;
+  const { data, error } = await db
+    .from("inventory_unit_barcodes")
+    .select("*, inventory_items(name, sku)")
+    .in("barcode", normalized);
+  if (error) throw new Error(error.message);
+  for (const row of (data ?? []) as (UnitBarcode & { inventory_items: ItemJoin | ItemJoin[] | null })[]) {
+    const item = firstOf(row.inventory_items);
+    result.set(row.barcode, {
+      ...row,
+      item_name: item?.name ?? "",
+      item_sku: item?.sku ?? "",
+    });
+  }
+  return result;
+}
+
+/**
+ * Cari barang berdasarkan SKU persis (case-insensitive) dulu; kalau tidak
+ * ada, cari nama toleran (spasi/underscore, kapital). Nama yang cocok >1
+ * (ambigu) mengembalikan null.
+ */
+export async function lookupItemBySkuOrName(
+  db: SupabaseClient,
+  key: string
+): Promise<{ id: string; sku: string; name: string } | null> {
+  const trimmed = key.trim();
+  if (!trimmed) return null;
+  const { data: bySku, error: skuError } = await db
+    .from("inventory_items")
+    .select("id, sku, name")
+    .ilike("sku", trimmed)
+    .limit(1);
+  if (skuError) throw new Error(skuError.message);
+  if (bySku && bySku.length > 0) {
+    const row = bySku[0] as { id: string; sku: string; name: string };
+    return { id: row.id, sku: row.sku, name: row.name };
+  }
+  const { data: byName, error: nameError } = await db
+    .from("inventory_items")
+    .select("id, sku, name")
+    .ilike("name", buildSearchPattern(trimmed))
+    .limit(2);
+  if (nameError) throw new Error(nameError.message);
+  if (!byName || byName.length !== 1) return null;
+  const row = byName[0] as { id: string; sku: string; name: string };
+  return { id: row.id, sku: row.sku, name: row.name };
+}
+
+export interface SaveUnitBarcodesResult {
+  inserted: number;
+  updated: number;
+  skipped: string[];
+}
+
+/**
+ * Simpan barcode per unit (upsert onConflict barcode). Baris baru masuk
+ * sebagai 'di_gudang'; baris yang sudah ada (terkirim maupun sudah di
+ * gudang) ditimpa: status kembali 'di_gudang', kondisi + transaksi masuk
+ * baru, keluar_transaction_id direset null. Satu baris gagal tidak
+ * menggagalkan baris lain — barcode + alasannya masuk `skipped`.
+ */
+export async function saveUnitBarcodes(
+  db: SupabaseClient,
+  rows: { barcode: string; item_id: string; kondisi: KondisiUnit; masuk_transaction_id: string }[]
+): Promise<SaveUnitBarcodesResult> {
+  const result: SaveUnitBarcodesResult = { inserted: 0, updated: 0, skipped: [] };
+  if (rows.length === 0) return result;
+
+  // Dedupe per barcode, baris terakhir menang.
+  const byBarcode = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const barcode = normalizeBarcode(row.barcode);
+    if (!barcode) {
+      result.skipped.push("(kosong): barcode kosong");
+      continue;
+    }
+    byBarcode.set(barcode, { ...row, barcode });
+  }
+  const uniqueRows = [...byBarcode.values()];
+  if (uniqueRows.length === 0) return result;
+
+  const { data: existing, error: lookupError } = await db
+    .from("inventory_unit_barcodes")
+    .select("barcode, status")
+    .in(
+      "barcode",
+      uniqueRows.map((r) => r.barcode)
+    );
+  if (lookupError) throw new Error(lookupError.message);
+  const existingStatus = new Map(
+    ((existing ?? []) as { barcode: string; status: string }[]).map((r) => [
+      r.barcode,
+      r.status,
+    ])
+  );
+
+  for (const row of uniqueRows) {
+    // Barcode yang sudah berstatus di_gudang TIDAK BOLEH ditimpa diam-diam:
+    // unit itu sudah tercatat di gudang; penerimaan ulang harus ditolak di
+    // lapisan validasi, dan di sini dijaga sebagai skipped bila lolos.
+    if (existingStatus.get(row.barcode) === "di_gudang") {
+      result.skipped.push(`${row.barcode}: sudah terdaftar di gudang`);
+      continue;
+    }
+    const { error } = await db
+      .from("inventory_unit_barcodes")
+      .upsert(
+        {
+          barcode: row.barcode,
+          item_id: row.item_id,
+          kondisi: row.kondisi,
+          status: "di_gudang",
+          masuk_transaction_id: row.masuk_transaction_id,
+          keluar_transaction_id: null,
+        },
+        { onConflict: "barcode" }
+      )
+      .select("barcode");
+    if (error) {
+      result.skipped.push(`${row.barcode}: ${error.message}`);
+      continue;
+    }
+    if (existingStatus.has(row.barcode)) result.updated += 1;
+    else result.inserted += 1;
+  }
+  return result;
+}
+
+/**
+ * Tandai barcode terkirim: hanya baris 'di_gudang' yang diubah menjadi
+ * 'terkirim' (+ transaksi keluar + gerai terakhir). Mengembalikan jumlah
+ * baris ter-update; barcode yang tidak ketemu diabaikan diam-diam.
+ */
+export async function markBarcodesShipped(
+  db: SupabaseClient,
+  codes: string[],
+  keluar_transaction_id: string | null,
+  gerai: string | null
+): Promise<number> {
+  const normalized = dedupeBarcodes(codes);
+  if (normalized.length === 0) return 0;
+  const { data, error } = await db
+    .from("inventory_unit_barcodes")
+    .update({
+      status: "terkirim",
+      keluar_transaction_id,
+      gerai_terakhir: gerai,
+    })
+    .eq("status", "di_gudang")
+    .in("barcode", normalized)
+    .select("barcode");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length;
+}
+
+interface TransactionDoc {
+  doc_number: string;
+  transaction_date: string;
+  reference?: string | null;
+}
+
+async function fetchTransactionDoc(
+  db: SupabaseClient,
+  id: string
+): Promise<TransactionDoc | null> {
+  const { data, error } = await db
+    .from("inventory_transactions")
+    .select("doc_number, transaction_date, reference")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as TransactionDoc | null) ?? null;
+}
+
+/**
+ * Detail satu barcode: barang (nama + SKU), dokumen + tanggal transaksi
+ * masuk dan keluar. Tiket keluar diambil dari reference transaksi keluar
+ * bila cocok pola REQ-KIRIM/REQ-... (→ requests.ticket_no); bila tidak
+ * bisa dipetakan, keluar_tiket null. Null bila barcode tidak ada.
+ */
+export async function lookupBarcodeDetail(
+  db: SupabaseClient,
+  code: string
+): Promise<UnitBarcodeDetail | null> {
+  const barcode = normalizeBarcode(code);
+  if (!barcode) return null;
+  const { data, error } = await db
+    .from("inventory_unit_barcodes")
+    .select("*, inventory_items(name, sku)")
+    .eq("barcode", barcode)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row = data as UnitBarcode & { inventory_items: ItemJoin | ItemJoin[] | null };
+  const item = firstOf(row.inventory_items);
+
+  let masukDoc: TransactionDoc | null = null;
+  if (row.masuk_transaction_id) {
+    masukDoc = await fetchTransactionDoc(db, row.masuk_transaction_id);
+  }
+  let keluarDoc: TransactionDoc | null = null;
+  let keluarTiket: string | null = null;
+  if (row.keluar_transaction_id) {
+    keluarDoc = await fetchTransactionDoc(db, row.keluar_transaction_id);
+    const match = keluarDoc?.reference?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
+    if (match) {
+      const { data: reqData, error: reqError } = await db
+        .from("requests")
+        .select("ticket_no")
+        .eq("request_number", match[1])
+        .maybeSingle();
+      if (reqError) throw new Error(reqError.message);
+      keluarTiket = (reqData as { ticket_no: string } | null)?.ticket_no ?? null;
+    }
+  }
+
+  return {
+    ...row,
+    item_name: item?.name ?? "",
+    item_sku: item?.sku ?? "",
+    masuk_doc: masukDoc?.doc_number ?? null,
+    masuk_tanggal: masukDoc?.transaction_date ?? null,
+    keluar_doc: keluarDoc?.doc_number ?? null,
+    keluar_tanggal: keluarDoc?.transaction_date ?? null,
+    keluar_tiket: keluarTiket,
+  };
+}

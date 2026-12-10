@@ -22,6 +22,10 @@ import {
   describeItemDelete,
   formatDeleteItemResult,
 } from "../features/requests/deleteItem";
+import {
+  collectBarcodesWithQty,
+  markShippedBarcodesBestEffort,
+} from "../features/requests/markShippedBarcodes";
 import { RequestPrintSheet } from "../features/requests/RequestPrintSheet";
 import { RequestAddItemDialog } from "../features/requests/RequestAddItemDialog";
 import { RequestItemEditDialog } from "../features/requests/RequestItemEditDialog";
@@ -496,13 +500,23 @@ export function RequestDetailPage() {
       const skipIds = quickItems
         .filter((x) => quickSelected[x.id] === false)
         .map((x) => x.id);
-      const { error } = await supabase.rpc("quick_ship_request", {
+      const { data, error } = await supabase.rpc("quick_ship_request", {
         p_request_id: id,
         p_lines: lines,
         p_notes: `Kirim cepat ${req.request_number} ke ${req.branch_name}`,
         p_skip_ids: skipIds.length > 0 ? skipIds : null,
       });
       if (error) throw new Error(error.message);
+      // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+      // RPC mengembalikan id transaksi OUT (uuid); tidak memblokir bila gagal.
+      // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya kode
+      // yang benar-benar keluar yang ditandai, sisanya tetap di gudang).
+      await markShippedBarcodesBestEffort(
+        supabase,
+        collectBarcodesWithQty(lines.map((l) => ({ barcode: l.barcode, qty: l.qty }))),
+        typeof data === "string" ? data : null,
+        req.branch_name ?? null
+      );
       toast.success("Barang berhasil dikirim.");
       await load();
     } catch (e) {
@@ -757,6 +771,22 @@ export function RequestDetailPage() {
         p_notes: `Pengiriman ${req.request_number} ke ${req.branch_name}`,
       });
       if (error) throw new Error(error.message);
+      // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+      // `data` = id transaksi OUT (uuid). Barcode diambil dari kolom
+      // `barcode` baris request_items yang dikirim (bisa banyak, dipisah \n).
+      // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya kode
+      // yang benar-benar keluar yang ditandai, sisanya tetap di gudang).
+      await markShippedBarcodesBestEffort(
+        supabase,
+        collectBarcodesWithQty(
+          lines.map((l) => ({
+            barcode: pendingItems.find((p) => p.id === l.request_item_id)?.barcode,
+            qty: l.qty,
+          }))
+        ),
+        typeof data === "string" ? data : null,
+        req.branch_name ?? null
+      );
       toast.success(`Berhasil dikirim. Transaksi tercatat (ID: ${String(data).slice(0, 8)}…).`);
       await load();
     } catch (e) {

@@ -5,6 +5,10 @@ import { Download, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from "
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
+import {
+  collectBarcodesWithQty,
+  markShippedBarcodesBestEffort,
+} from "../features/requests/markShippedBarcodes";
 import { generateSkus } from "../lib/sku";
 import { cn } from "../lib/utils";
 import { formatDate } from "../lib/format";
@@ -957,11 +961,27 @@ export function RequestUploadPage() {
           // Daftar kirim per (permintaan, kondisi) — pelunasan bisa menarget
           // permintaan lama lain dengan tiket yang sama (tiket terpecah).
           type ShipLine = { request_item_id: string; qty: number; resi: string };
-          const shipGroups = new Map<string, { requestId: string; kode: KodeKondisi; lines: ShipLine[] }>();
-          const addShip = (requestId: string, kode: KodeKondisi, shipLine: ShipLine) => {
+          const shipGroups = new Map<
+            string,
+            {
+              requestId: string;
+              kode: KodeKondisi;
+              lines: ShipLine[];
+              // Pasangan barcode + qty per baris: penandaan terkirim dibatasi
+              // sebanyak qty kirim (kirim sebagian tidak menandai semua kode).
+              barcodePairs: { barcode: string; qty: number }[];
+            }
+          >();
+          const addShip = (
+            requestId: string,
+            kode: KodeKondisi,
+            shipLine: ShipLine,
+            barcodes: string[] = []
+          ) => {
             const key = `${requestId}|${kode}`;
-            const g = shipGroups.get(key) ?? { requestId, kode, lines: [] };
+            const g = shipGroups.get(key) ?? { requestId, kode, lines: [], barcodePairs: [] };
             g.lines.push(shipLine);
+            g.barcodePairs.push({ barcode: barcodes.join("\n"), qty: shipLine.qty });
             shipGroups.set(key, g);
           };
 
@@ -992,6 +1012,17 @@ export function RequestUploadPage() {
                 const { error: updErr } = await supabase.from("request_items").update(patch).eq("id", pend.id);
                 if (updErr) throw new Error(updErr.message);
               }
+              if (!deductStock) {
+                // Jalur tanpa potong stok (tidak ada transaksi OUT): unit yang
+                // dilunasi tetap ditandai terkirim, tanpa id transaksi.
+                // Dibatasi sebanyak qty yang dilunasi (u.fulfillQty).
+                await markShippedBarcodesBestEffort(
+                  supabase,
+                  collectBarcodesWithQty([{ barcode: mergedBarcode, qty: u.fulfillQty }]),
+                  null,
+                  first.branch ?? null
+                );
+              }
               // Tanggal permintaan pemilik pending ikut tanggal file (aturan
               // yang sama seperti penggabungan tiket) supaya transaksi keluar
               // tercatat di tanggal pengiriman file, bukan tanggal batch lama.
@@ -1003,11 +1034,16 @@ export function RequestUploadPage() {
                 if (dateErr) throw new Error(dateErr.message);
               }
               if (deductStock) {
-                addShip(pend.request_id, line.kodeKondisi, {
-                  request_item_id: pend.id,
-                  qty: u.fulfillQty,
-                  resi: lineResi,
-                });
+                addShip(
+                  pend.request_id,
+                  line.kodeKondisi,
+                  {
+                    request_item_id: pend.id,
+                    qty: u.fulfillQty,
+                    resi: lineResi,
+                  },
+                  splitStoredCodes(mergedBarcode)
+                );
               }
               groupFulfilledRows++;
               groupFulfilledQty += u.fulfillQty;
@@ -1019,16 +1055,21 @@ export function RequestUploadPage() {
             // RETUR/RETURN → STOK-RETUR, UNREADY → STOK-UNREADY, lainnya → STOK-BARU.
             for (const { line, id, qty } of insertJobs) {
               if (line.isPending) continue;
-              addShip(reqId, line.kodeKondisi, {
-                request_item_id: id,
-                qty,
-                resi: line.rows.map((x) => x.resi).find(Boolean) ?? "",
-              });
+              addShip(
+                reqId,
+                line.kodeKondisi,
+                {
+                  request_item_id: id,
+                  qty,
+                  resi: line.rows.map((x) => x.resi).find(Boolean) ?? "",
+                },
+                line.rows.map((x) => x.barcode).filter(Boolean)
+              );
             }
             for (const g of shipGroups.values()) {
               const locId = locByKondisi.get(g.kode);
               if (!locId) throw new Error(`Lokasi ${g.kode} belum ada di database.`);
-              const { error: shipErr } = await supabase.rpc("ship_request_items", {
+              const { data: shipData, error: shipErr } = await supabase.rpc("ship_request_items", {
                 p_request_id: g.requestId,
                 p_location_id: locId,
                 p_lines: g.lines,
@@ -1036,6 +1077,16 @@ export function RequestUploadPage() {
                 p_allow_negative: true,
               });
               if (shipErr) throw new Error(`Gagal kirim ${ticket ?? g.requestId} [${g.kode}]: ${shipErr.message}`);
+              // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+              // `shipData` = id transaksi OUT (uuid); gerai = gerai file ini.
+              // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya
+              // kode yang benar-benar keluar yang ditandai).
+              await markShippedBarcodesBestEffort(
+                supabase,
+                collectBarcodesWithQty(g.barcodePairs),
+                typeof shipData === "string" ? shipData : null,
+                first.branch ?? null
+              );
             }
             if (hasPending) {
               await supabase

@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { markBarcodesShipped } from "../../lib/unitBarcodes";
+import { collectBarcodes, collectBarcodesWithQty, markShippedBarcodesBestEffort } from "./markShippedBarcodes";
+
+// src/lib/unitBarcodes.ts sudah ada — mock biasa (tanpa virtual) supaya tes
+// helper ini tetap terisolasi dari implementasi aslinya.
+vi.mock("../../lib/unitBarcodes", () => ({ markBarcodesShipped: vi.fn() }));
+
+const markMock = vi.mocked(markBarcodesShipped);
+const db = {} as unknown as SupabaseClient;
+const TXN = "aaaaaaaa-1111-2222-3333-444444444444";
+
+describe("collectBarcodes", () => {
+  it("memecah baris baru, trim, buang kosong, hilangkan duplikat", () => {
+    expect(
+      collectBarcodes(["BC-1\n BC-2 \n\nBC-1", null, undefined, "", "BC-3\nBC-2"])
+    ).toEqual(["BC-1", "BC-2", "BC-3"]);
+  });
+
+  it("mengembalikan array kosong bila tidak ada kode", () => {
+    expect(collectBarcodes([null, undefined, "", "  \n  "])).toEqual([]);
+  });
+});
+
+describe("collectBarcodesWithQty", () => {
+  it("kirim sebagian: hanya sebanyak qty kirim per baris yang diambil", () => {
+    expect(
+      collectBarcodesWithQty([
+        { barcode: "BC-1\nBC-2\nBC-3\nBC-4\nBC-5", qty: 2 },
+        { barcode: "BC-6\nBC-7", qty: 2 },
+      ])
+    ).toEqual(["BC-1", "BC-2", "BC-6", "BC-7"]);
+  });
+
+  it("qty melebihi jumlah kode: semua kode baris itu diambil", () => {
+    expect(collectBarcodesWithQty([{ barcode: "BC-1\nBC-2", qty: 5 }])).toEqual([
+      "BC-1",
+      "BC-2",
+    ]);
+  });
+
+  it("qty 0 / kosong dan duplikat antar baris: tidak ada kode yang diambil dari baris itu, duplikat sekali saja", () => {
+    expect(
+      collectBarcodesWithQty([
+        { barcode: "BC-1\nBC-2", qty: 0 },
+        { barcode: null, qty: 3 },
+        { barcode: "BC-2\nBC-3", qty: 2 },
+      ])
+    ).toEqual(["BC-2", "BC-3"]);
+  });
+});
+
+describe("markShippedBarcodesBestEffort", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("memanggil markBarcodesShipped dengan kode, id transaksi OUT, dan gerai", async () => {
+    markMock.mockResolvedValue(2);
+    await markShippedBarcodesBestEffort(db, ["BC-1", "BC-2"], TXN, "Bekasi");
+    expect(markMock).toHaveBeenCalledTimes(1);
+    expect(markMock).toHaveBeenCalledWith(db, ["BC-1", "BC-2"], TXN, "Bekasi");
+  });
+
+  it("tidak memanggil apa-apa bila tidak ada barcode", async () => {
+    await markShippedBarcodesBestEffort(db, [], TXN, "Bekasi");
+    expect(markMock).not.toHaveBeenCalled();
+  });
+
+  it("menelan error markBarcodesShipped (pengiriman tetap sukses) dan hanya warn", async () => {
+    markMock.mockRejectedValue(new Error("db down"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(
+      markShippedBarcodesBestEffort(db, ["BC-1"], TXN, "Bekasi")
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("meneruskan null bila id transaksi OUT tidak tersedia", async () => {
+    markMock.mockResolvedValue(1);
+    await markShippedBarcodesBestEffort(db, ["BC-1"], null, null);
+    expect(markMock).toHaveBeenCalledWith(db, ["BC-1"], null, null);
+  });
+});

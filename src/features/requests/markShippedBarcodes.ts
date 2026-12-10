@@ -1,0 +1,82 @@
+/**
+ * Penanda status terkirim (best-effort) untuk barcode unit setelah
+ * pengiriman keluar berhasil — bagian dari fitur "Penerimaan Barcode".
+ *
+ * Dipakai SEMUA call site pengiriman (Kirim Cepat, Kirim, Upload Dokumen)
+ * tepat setelah RPC pengiriman sukses, dan HANYA setelah sukses. Sengaja
+ * best-effort: kegagalan penandaan tidak boleh menggagalkan / menunda
+ * pengiriman yang sudah tercatat — error hanya dicatat ke console.
+ *
+ * Library barcode-nya sendiri tinggal di `src/lib/unitBarcodes.ts`
+ * (`markBarcodesShipped`): mengupdate baris berstatus 'di_gudang'
+ * menjadi 'terkirim'. Modul ini hanya mengumpulkan kode + membungkus
+ * pemanggilan agar aman dipanggil dari halaman.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { markBarcodesShipped } from "../../lib/unitBarcodes";
+
+/**
+ * Pecah nilai barcode yang bisa berisi banyak kode dipisah baris baru
+ * (kolom `barcode` request_items / input kirim cepat), rapikan, buang
+ * yang kosong, dan hilangkan duplikat dengan urutan pertama dipertahankan.
+ */
+export function collectBarcodes(values: (string | null | undefined)[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const v of values) {
+    for (const part of (v ?? "").split("\n")) {
+      const code = part.trim();
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        out.push(code);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Seperti collectBarcodes, tapi dibatasi sebanyak qty kirim per baris.
+ * Dipakai saat kirim sebagian: bila satu baris mencantumkan 5 barcode
+ * tapi hanya 3 yang dikirim, hanya 3 kode pertama yang ditandai terkirim
+ * — sisanya tetap di_gudang. `qty` 0 / kosong = tidak ada kode yang diambil.
+ */
+export function collectBarcodesWithQty(
+  pairs: { barcode: string | null | undefined; qty: number }[]
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const { barcode, qty } of pairs) {
+    if (!qty || qty <= 0) continue;
+    const codes = (barcode ?? "")
+      .split("\n")
+      .map((c) => c.trim())
+      .filter(Boolean);
+    for (const code of codes.slice(0, qty)) {
+      if (!seen.has(code)) {
+        seen.add(code);
+        out.push(code);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Tandai barcode sebagai terkirim. Diam bila tidak ada kode (bukan error).
+ * Menelan error apa pun dari `markBarcodesShipped` — pemanggil tidak perlu
+ * try/catch sendiri dan alur/return value pengiriman tidak berubah.
+ */
+export async function markShippedBarcodesBestEffort(
+  db: SupabaseClient,
+  codes: string[],
+  keluarTransactionId: string | null,
+  gerai: string | null
+): Promise<void> {
+  if (codes.length === 0) return;
+  try {
+    await markBarcodesShipped(db, codes, keluarTransactionId, gerai);
+  } catch (err) {
+    console.warn("[penerimaan-barcode] gagal menandai barcode terkirim:", err);
+  }
+}

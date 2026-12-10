@@ -91,6 +91,7 @@ const NAV: NavItem[] = [
       { to: "/persediaan/stok-kosong", label: "Stok Kosong", icon: PackageX, permission: "inventory.view" },
       { to: "/persediaan/peringatan-stok", label: "Peringatan Stok", icon: Siren, permission: "inventory.view" },
       { to: "/persediaan/dead-stock", label: "Dead Stock", icon: Clock, permission: "inventory.view" },
+      { to: "/persediaan/lacak-barcode", label: "Lacak Barcode", icon: ScanLine, permission: "inventory.view" },
     ],
   },
   {
