@@ -26,6 +26,7 @@ function row(partial: Partial<TemplateRow> & { line: number }): TemplateRow {
 const ITEMS: Record<string, { id: string; sku: string; name: string }> = {
   PRN001: { id: "item-prn", sku: "PRN001", name: "Printer Barcode TTP-244" },
   KIP001: { id: "item-kip", sku: "KIP001", name: "Kipas Angin Wall 18\" Regency" },
+  ACI007: { id: "in-gree", sku: "ACI007", name: "AC_Indoor_1_PK_Gree" },
 };
 
 function depsWith(barcodeHits: Record<string, unknown> = {}): TemplateLookupDeps {
@@ -175,6 +176,43 @@ describe("validateTemplateRows", () => {
     await expect(
       validateTemplateRows([row({ line: 2, namaSku: "PRN001", barcode: "A1001" })], deps)
     ).rejects.toThrow("jaringan putus");
+  });
+
+  it("barcode di_gudang di pasangan (kondisi sama) DIIZINKAN + catatan info", async () => {
+    const pairs = new Map([
+      ["in-gree", "out-gree"],
+      ["out-gree", "in-gree"],
+    ]);
+    const deps = depsWith({
+      P1: { status: "di_gudang", item_id: "out-gree", item_name: "AC_Outdoor_1_PK_Gree", kondisi: "BARU" },
+    });
+    deps.pairs = pairs;
+    const out = await validateTemplateRows(
+      [row({ line: 2, namaSku: "ACI007", barcode: "P1" })],
+      deps
+    );
+    expect(out[0].ok).toBe(true);
+    expect(out[0].notes).toContain(
+      "juga terdaftar di AC_Outdoor_1_PK_Gree (BARU) — barang pasangan"
+    );
+  });
+
+  it("barcode di_gudang di pasangan tapi kondisi beda → tetap ditolak", async () => {
+    const pairs = new Map([
+      ["in-gree", "out-gree"],
+      ["out-gree", "in-gree"],
+    ]);
+    const deps = depsWith({
+      P1: { status: "di_gudang", item_id: "out-gree", item_name: "AC_Outdoor_1_PK_Gree", kondisi: "RETUR" },
+    });
+    deps.pairs = pairs;
+    const out = await validateTemplateRows(
+      [row({ line: 2, namaSku: "ACI007", barcode: "P1" })],
+      deps
+    );
+    expect(out[0].ok).toBe(false);
+    expect(out[0].errors.join(" ")).toContain("sudah di gudang");
+    expect(out[0].errors.join(" ")).toContain("AC_Outdoor_1_PK_Gree");
   });
 });
 

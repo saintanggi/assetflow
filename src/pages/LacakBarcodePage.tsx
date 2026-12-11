@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { PackageSearch, ScanLine, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
-import { lookupBarcodeDetail } from "../lib/unitBarcodes";
+import { lookupBarcodeDetails } from "../lib/unitBarcodes";
 import type { UnitBarcodeDetail } from "../lib/unitBarcodes";
 import { formatDate } from "../lib/format";
 import { badgeDarkClass } from "../lib/statusColors";
@@ -15,15 +15,16 @@ import { Input } from "../components/ui/input";
 import { CardContent } from "../components/ui/card";
 
 /**
- * Detail satu barcode dari lookupBarcodeDetail (src/lib/unitBarcodes.ts):
- * satu baris barcode per unit beserta riwayat masuk/keluarnya.
- * Nilai kondisi/status dinormalisasi saat tampil, jadi helper tampil di
- * bawah menerima string apa pun, bukan hanya union tipenya.
+ * Detail barcode dari lookupBarcodeDetails (src/lib/unitBarcodes.ts):
+ * satu barcode bisa punya >1 baris (pasangan indoor/outdoor) — SEMUA unit
+ * yang cocok ditampilkan, bukan hanya satu. Nilai kondisi/status
+ * dinormalisasi saat tampil, jadi helper tampil di bawah menerima string
+ * apa pun, bukan hanya union tipenya.
  */
 type SearchState =
   | { kind: "idle" }
   | { kind: "loading"; code: string }
-  | { kind: "found"; detail: UnitBarcodeDetail }
+  | { kind: "found"; details: UnitBarcodeDetail[] }
   | { kind: "not-found"; code: string; totalUnits: number | null }
   | { kind: "error"; code: string; message: string };
 
@@ -97,8 +98,8 @@ export function LacakBarcodePage() {
     if (!trimmed) return;
     setState({ kind: "loading", code: trimmed });
     try {
-      const detail = await lookupBarcodeDetail(supabase, trimmed);
-      if (!detail) {
+      const details = await lookupBarcodeDetails(supabase, trimmed);
+      if (details.length === 0) {
         // Sebut scope yang dicek + jumlah unit terdaftar (bila bisa dihitung).
         let totalUnits: number | null = null;
         try {
@@ -112,7 +113,7 @@ export function LacakBarcodePage() {
         setState({ kind: "not-found", code: trimmed, totalUnits });
         return;
       }
-      setState({ kind: "found", detail });
+      setState({ kind: "found", details });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Gagal melacak barcode.";
@@ -171,8 +172,9 @@ export function LacakBarcodePage() {
           </form>
           <p className="mt-3 text-xs text-ink-300">
             Barcode dicek di tabel barcode per unit
-            (inventory_unit_barcodes) — satu barcode mewakili satu unit fisik
-            barang.
+            (inventory_unit_barcodes) — satu barcode mewakili satu unit
+            fisik barang, kecuali pasangan indoor/outdoor AC yang berbagi
+            satu nomor barcode untuk kedua unitnya.
           </p>
         </CardContent>
       </div>
@@ -212,32 +214,40 @@ export function LacakBarcodePage() {
 
       {state.kind === "found" && (
         <div className="mt-6 space-y-4">
+          {state.details.length > 1 && (
+            <p className="rounded-2xl border border-white/15 bg-white/[0.07] px-5 py-3 text-sm text-ink-300 backdrop-blur-xl" role="status">
+              Barcode ini terdaftar di {state.details.length} unit — pasangan
+              indoor/outdoor yang berbagi satu nomor barcode.
+            </p>
+          )}
+          {state.details.map((detail) => (
+            <div key={`${detail.item_id}|${detail.kondisi}`} className="space-y-4">
           <div className="rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl">
             <CardContent className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-display text-lg font-bold text-white">
-                    {state.detail.item_name ?? "—"}
+                    {detail.item_name ?? "—"}
                   </h2>
                   <p className="mt-0.5 font-mono text-sm text-ink-300">
-                    {state.detail.item_sku ?? "—"}
+                    {detail.item_sku ?? "—"}
                   </p>
                   <p className="mt-1 font-mono text-xs text-ink-300">
-                    Barcode: {state.detail.barcode}
+                    Barcode: {detail.barcode}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Badge
-                    variant={kondisiBadgeVariant(state.detail.kondisi)}
-                    className={badgeDarkClass[kondisiBadgeVariant(state.detail.kondisi)]}
+                    variant={kondisiBadgeVariant(detail.kondisi)}
+                    className={badgeDarkClass[kondisiBadgeVariant(detail.kondisi)]}
                   >
-                    {kondisiLabel(state.detail.kondisi)}
+                    {kondisiLabel(detail.kondisi)}
                   </Badge>
                   <Badge
-                    variant={statusBadgeVariant(state.detail.status)}
-                    className={badgeDarkClass[statusBadgeVariant(state.detail.status)]}
+                    variant={statusBadgeVariant(detail.status)}
+                    className={badgeDarkClass[statusBadgeVariant(detail.status)]}
                   >
-                    {statusLabel(state.detail.status)}
+                    {statusLabel(detail.status)}
                   </Badge>
                 </div>
               </div>
@@ -251,10 +261,10 @@ export function LacakBarcodePage() {
                   Riwayat Masuk
                 </h3>
                 <div className="mt-2 divide-y divide-white/10">
-                  <HistoryRow label="Tanggal" value={formatDate(state.detail.masuk_tanggal)} />
-                  <HistoryRow label="Nomor dokumen" value={state.detail.masuk_doc} />
+                  <HistoryRow label="Tanggal" value={formatDate(detail.masuk_tanggal)} />
+                  <HistoryRow label="Nomor dokumen" value={detail.masuk_doc} />
                 </div>
-                {!state.detail.masuk_doc && !state.detail.masuk_tanggal && (
+                {!detail.masuk_doc && !detail.masuk_tanggal && (
                   <p className="mt-2 text-sm text-ink-300">
                     Belum ada riwayat masuk tercatat untuk unit ini.
                   </p>
@@ -268,12 +278,12 @@ export function LacakBarcodePage() {
                   Riwayat Keluar
                 </h3>
                 <div className="mt-2 divide-y divide-white/10">
-                  <HistoryRow label="Tanggal" value={formatDate(state.detail.keluar_tanggal)} />
-                  <HistoryRow label="No. tiket" value={state.detail.keluar_tiket} />
-                  <HistoryRow label="Gerai" value={state.detail.gerai_terakhir} />
-                  <HistoryRow label="Nomor dokumen" value={state.detail.keluar_doc} />
+                  <HistoryRow label="Tanggal" value={formatDate(detail.keluar_tanggal)} />
+                  <HistoryRow label="No. tiket" value={detail.keluar_tiket} />
+                  <HistoryRow label="Gerai" value={detail.gerai_terakhir} />
+                  <HistoryRow label="Nomor dokumen" value={detail.keluar_doc} />
                 </div>
-                {!state.detail.keluar_tiket && !state.detail.keluar_tanggal && (
+                {!detail.keluar_tiket && !detail.keluar_tanggal && (
                   <p className="mt-2 text-sm text-ink-300">
                     Belum ada riwayat keluar tercatat untuk unit ini.
                   </p>
@@ -281,6 +291,8 @@ export function LacakBarcodePage() {
               </CardContent>
             </div>
           </div>
+            </div>
+          ))}
         </div>
       )}
 

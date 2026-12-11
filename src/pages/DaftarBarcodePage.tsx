@@ -43,6 +43,8 @@ import {
   parsePastedBarcodes,
   normalizeBarcode,
 } from "../lib/unitBarcodes";
+import { loadItemPairs } from "../lib/itemPairs";
+import type { ItemPairMap } from "../lib/itemPairs";
 import { formatDate } from "../lib/format";
 import { badgeDarkClass } from "../lib/statusColors";
 import { PageHeader } from "../components/PageHeader";
@@ -208,6 +210,26 @@ export function DaftarBarcodePage() {
     typeof validateTambahBarcode
   > | null>(null);
 
+  // Pasangan barang yang berbagi barcode (AC Indoor ↔ Outdoor): dimuat
+  // SEKALI saat halaman dibuka, dipakai modal Tambah Barcode + template
+  // registrasi — jangan fetch per barcode. Gagal muat = tanpa pengecualian
+  // (perilaku lama yang ketat).
+  const [itemPairs, setItemPairs] = useState<ItemPairMap>(new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+    loadItemPairs(supabase)
+      .then((map) => {
+        if (!cancelled) setItemPairs(map);
+      })
+      .catch(() => {
+        // Tanpa pengecualian pasangan — validasi tetap jalan (ketat).
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Seksi Daftar via Template.
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -343,11 +365,14 @@ export function DaftarBarcodePage() {
 
   // Validasi live saat daftar kode berubah (peringatan over-stok + daftar
   // penolakan tampil sebelum Simpan; validasi ulang tetap jalan saat Simpan).
+  // Selama validasi tertunda (modalValidation null), tombol Simpan memakai
+  // jumlah kode yang ditempel; setelah hasil datang, memakai jumlah VALID.
   useEffect(() => {
     if (!modalRow || codes.length === 0) {
       setModalValidation(null);
       return;
     }
+    setModalValidation(null);
     let cancelled = false;
     const timer = setTimeout(() => {
       void (async () => {
@@ -358,6 +383,9 @@ export function DaftarBarcodePage() {
             validateTambahBarcode({
               codes,
               existingByCode: existing,
+              itemId: modalRow.item_id,
+              kondisi: modalRow.kondisi,
+              pairs: itemPairs,
               stokLive: modalRow.stok_live,
               diGudangSaatIni: modalRow.di_gudang,
             })
@@ -371,7 +399,7 @@ export function DaftarBarcodePage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [modalRow, codes]);
+  }, [modalRow, codes, itemPairs]);
 
   const handleSaveModal = async () => {
     if (!modalRow || codes.length === 0 || savingModal) return;
@@ -381,6 +409,9 @@ export function DaftarBarcodePage() {
       const validation = validateTambahBarcode({
         codes,
         existingByCode: existing,
+        itemId: modalRow.item_id,
+        kondisi: modalRow.kondisi,
+        pairs: itemPairs,
         stokLive: modalRow.stok_live,
         diGudangSaatIni: modalRow.di_gudang,
       });
@@ -449,6 +480,7 @@ export function DaftarBarcodePage() {
       const validated = await validateRegistrasiTemplateRows(parsed, {
         lookupItem: (q) => lookupItemBySkuOrName(supabase, q),
         lookupBarcodes: (codes) => lookupBarcodes(supabase, codes),
+        pairs: itemPairs,
       });
       setTemplatePreview(validated);
       setTemplateFileName(selectedFile.name);
@@ -1085,6 +1117,20 @@ export function DaftarBarcodePage() {
                 </div>
               )}
 
+              {modalValidation && modalValidation.pairNotes?.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Pasangan ({modalValidation.pairNotes.length})</Label>
+                  <ul className="space-y-1 text-sm">
+                    {modalValidation.pairNotes.map((p) => (
+                      <li key={p.code} className="text-ink-500">
+                        <span className="font-mono text-xs">{p.code}</span> —{" "}
+                        {p.note}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {modalValidation && codes.length > 0 && (
                 <p className="text-sm text-ink-500">
                   {modalValidation.valid.length} siap disimpan
@@ -1100,12 +1146,18 @@ export function DaftarBarcodePage() {
               </Button>
               <Button
                 type="button"
-                disabled={codes.length === 0 || savingModal}
+                disabled={
+                  codes.length === 0 ||
+                  savingModal ||
+                  (modalValidation !== null && modalValidation.valid.length === 0)
+                }
                 onClick={() => void handleSaveModal()}
               >
                 {savingModal
                   ? "Menyimpan…"
-                  : `Simpan ${codes.length} barcode`}
+                  : `Simpan ${
+                      modalValidation ? modalValidation.valid.length : codes.length
+                    } barcode`}
               </Button>
             </DialogFooter>
           </>

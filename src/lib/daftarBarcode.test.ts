@@ -292,14 +292,27 @@ describe("slicePairUnits", () => {
 
 describe("validateTambahBarcode", () => {
   const existingByCode = new Map([
-    ["A1", { item_name: "Speaker PC", kondisi: "BARU", status: "di_gudang" }],
-    ["C9", { item_name: "Kipas Regency", kondisi: "RETUR", status: "terkirim" }],
+    [
+      "A1",
+      [{ item_id: "i-spk", item_name: "Speaker PC", kondisi: "BARU", status: "di_gudang" }],
+    ],
+    [
+      "C9",
+      [{ item_id: "i-kip", item_name: "Kipas Regency", kondisi: "RETUR", status: "terkirim" }],
+    ],
+  ]);
+  const pairs = new Map([
+    ["in-gree", "out-gree"],
+    ["out-gree", "in-gree"],
   ]);
 
   it("dobel di input di-dedupe; sudah terdaftar ditolak dengan pesan pemilik; overStockWarning", () => {
     const result = validateTambahBarcode({
       codes: ["a1", "C9", " d4 ", "D4", ""],
       existingByCode,
+      itemId: "i-lain",
+      kondisi: "BARU",
+      pairs,
       stokLive: 4,
       diGudangSaatIni: 4,
     });
@@ -308,6 +321,7 @@ describe("validateTambahBarcode", () => {
       { code: "A1", reason: "sudah terdaftar di Speaker PC (BARU, di gudang)" },
       { code: "C9", reason: "sudah terdaftar di Kipas Regency (RETUR, terkirim)" },
     ]);
+    expect(result.pairNotes).toEqual([]);
     expect(result.overStockWarning).toBe(true);
   });
 
@@ -315,17 +329,100 @@ describe("validateTambahBarcode", () => {
     const ok = validateTambahBarcode({
       codes: ["D4"],
       existingByCode,
+      itemId: "i-lain",
+      kondisi: "BARU",
+      pairs,
       stokLive: 10,
       diGudangSaatIni: 4,
     });
-    expect(ok).toEqual({ valid: ["D4"], rejected: [], overStockWarning: false });
+    expect(ok).toEqual({ valid: ["D4"], rejected: [], pairNotes: [], overStockWarning: false });
     const empty = validateTambahBarcode({
       codes: [],
       existingByCode,
+      itemId: "i-lain",
+      kondisi: "BARU",
+      pairs,
       stokLive: 5,
       diGudangSaatIni: 0,
     });
-    expect(empty).toEqual({ valid: [], rejected: [], overStockWarning: false });
+    expect(empty).toEqual({ valid: [], rejected: [], pairNotes: [], overStockWarning: false });
+  });
+
+  it("barcode dari pasangan (kondisi sama) DIIZINKAN + catatan info menyebut pemiliknya", () => {
+    const existing = new Map([
+      [
+        "P1",
+        [{ item_id: "out-gree", item_name: "AC_Outdoor_1_PK_Gree", kondisi: "BARU", status: "di_gudang" }],
+      ],
+    ]);
+    const result = validateTambahBarcode({
+      codes: ["P1"],
+      existingByCode: existing,
+      itemId: "in-gree",
+      kondisi: "BARU",
+      pairs,
+      stokLive: 7,
+      diGudangSaatIni: 0,
+    });
+    expect(result.valid).toEqual(["P1"]);
+    expect(result.rejected).toEqual([]);
+    expect(result.pairNotes).toEqual([
+      { code: "P1", note: "juga terdaftar di AC_Outdoor_1_PK_Gree (BARU) — barang pasangan" },
+    ]);
+  });
+
+  it("pasangan tapi kondisi beda → tetap ditolak; bukan pasangan → tetap ditolak", () => {
+    const existing = new Map([
+      [
+        "P1",
+        [{ item_id: "out-gree", item_name: "AC_Outdoor_1_PK_Gree", kondisi: "RETUR", status: "di_gudang" }],
+      ],
+      [
+        "P2",
+        [{ item_id: "i-lain", item_name: "Speaker PC", kondisi: "BARU", status: "di_gudang" }],
+      ],
+    ]);
+    const result = validateTambahBarcode({
+      codes: ["P1", "P2"],
+      existingByCode: existing,
+      itemId: "in-gree",
+      kondisi: "BARU",
+      pairs,
+      stokLive: 7,
+      diGudangSaatIni: 0,
+    });
+    expect(result.valid).toEqual([]);
+    expect(result.rejected).toEqual([
+      { code: "P1", reason: "sudah terdaftar di AC_Outdoor_1_PK_Gree (RETUR, di gudang)" },
+      { code: "P2", reason: "sudah terdaftar di Speaker PC (BARU, di gudang)" },
+    ]);
+    expect(result.pairNotes).toEqual([]);
+  });
+
+  it("pemilik pasangan + pemilik pemblokir → penolakan menang", () => {
+    const existing = new Map([
+      [
+        "P1",
+        [
+          { item_id: "out-gree", item_name: "AC_Outdoor_1_PK_Gree", kondisi: "BARU", status: "di_gudang" },
+          { item_id: "in-gree", item_name: "AC_Indoor_1_PK_Gree", kondisi: "BARU", status: "di_gudang" },
+        ],
+      ],
+    ]);
+    const result = validateTambahBarcode({
+      codes: ["P1"],
+      existingByCode: existing,
+      itemId: "in-gree",
+      kondisi: "BARU",
+      pairs,
+      stokLive: 7,
+      diGudangSaatIni: 1,
+    });
+    expect(result.valid).toEqual([]);
+    expect(result.rejected).toEqual([
+      { code: "P1", reason: "sudah terdaftar di AC_Indoor_1_PK_Gree (BARU, di gudang)" },
+    ]);
+    expect(result.pairNotes).toEqual([]);
   });
 });
 
@@ -464,6 +561,96 @@ describe("validateRegistrasiTemplateRows", () => {
     );
     expect(localLookupBarcodes).not.toHaveBeenCalled();
     expect(rows[0].errors).toContain("tidak ada barcode — tidak ada yang didaftarkan");
+  });
+
+  it("barcode dari pasangan (kondisi sama) DIIZINKAN + catatan info; bukan pasangan tetap ditolak", async () => {
+    const pairLookupItem = vi.fn(async (q: string) => {
+      if (q === "ACI-007") return { id: "in-gree", sku: "ACI-007", name: "AC_Indoor_1_PK_Gree" };
+      if (q === "SPK-001") return { id: "i1", sku: "SPK-001", name: "Speaker PC" };
+      return null;
+    });
+    const pairLookupBarcodes = vi.fn(async (_codes: string[]) => [
+      {
+        barcode: "P1",
+        status: "di_gudang",
+        item_id: "out-gree",
+        item_name: "AC_Outdoor_1_PK_Gree",
+        item_sku: "ACO-009",
+        kondisi: "BARU",
+        gerai_terakhir: null,
+      },
+      {
+        barcode: "P2",
+        status: "di_gudang",
+        item_id: "i1",
+        item_name: "Speaker PC",
+        item_sku: "SPK-001",
+        kondisi: "BARU",
+        gerai_terakhir: null,
+      },
+      {
+        barcode: "P3",
+        status: "terkirim",
+        item_id: "out-gree",
+        item_name: "AC_Outdoor_1_PK_Gree",
+        item_sku: "ACO-009",
+        kondisi: "BARU",
+        gerai_terakhir: "Bekasi",
+      },
+    ]);
+    const pairs = new Map([
+      ["in-gree", "out-gree"],
+      ["out-gree", "in-gree"],
+    ]);
+    const rows = await validateRegistrasiTemplateRows(
+      [
+        // 2: P1 sudah di_gudang di pasangan (BARU) → OK + catatan pasangan.
+        templateRow({ line: 2, namaSku: "ACI-007", barcode: "P1" }),
+        // 3: P2 sudah di_gudang di barang bukan pasangan → tetap ditolak.
+        templateRow({ line: 3, namaSku: "ACI-007", barcode: "P2" }),
+        // 4: P3 terkirim di pasangan (BARU) → OK + catatan pasangan.
+        templateRow({ line: 4, namaSku: "ACI-007", barcode: "P3" }),
+      ],
+      { lookupItem: pairLookupItem, lookupBarcodes: pairLookupBarcodes, pairs }
+    );
+    expect(rows[0].ok).toBe(true);
+    expect(rows[0].notes).toContain(
+      "juga terdaftar di AC_Outdoor_1_PK_Gree (BARU) — barang pasangan"
+    );
+    expect(rows[1].ok).toBe(false);
+    expect(rows[1].errors).toContain("barcode sudah di gudang (Speaker PC, BARU)");
+    expect(rows[2].ok).toBe(true);
+    expect(rows[2].notes).toContain(
+      "juga terdaftar di AC_Outdoor_1_PK_Gree (BARU) — barang pasangan"
+    );
+  });
+
+  it("pasangan tapi kondisi beda → tetap ditolak", async () => {
+    const pairLookupItem = vi.fn(async (q: string) => {
+      if (q === "ACI-007") return { id: "in-gree", sku: "ACI-007", name: "AC_Indoor_1_PK_Gree" };
+      return null;
+    });
+    const pairLookupBarcodes = vi.fn(async (_codes: string[]) => [
+      {
+        barcode: "P1",
+        status: "di_gudang",
+        item_id: "out-gree",
+        item_name: "AC_Outdoor_1_PK_Gree",
+        item_sku: "ACO-009",
+        kondisi: "RETUR",
+        gerai_terakhir: null,
+      },
+    ]);
+    const pairs = new Map([
+      ["in-gree", "out-gree"],
+      ["out-gree", "in-gree"],
+    ]);
+    const rows = await validateRegistrasiTemplateRows(
+      [templateRow({ line: 2, namaSku: "ACI-007", barcode: "P1" })],
+      { lookupItem: pairLookupItem, lookupBarcodes: pairLookupBarcodes, pairs }
+    );
+    expect(rows[0].ok).toBe(false);
+    expect(rows[0].errors).toContain("barcode sudah di gudang (AC_Outdoor_1_PK_Gree, RETUR)");
   });
 });
 

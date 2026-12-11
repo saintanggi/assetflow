@@ -1,5 +1,7 @@
 import { supabase } from "./supabase";
 import type { TransactionItemInput } from "../types/database";
+import { pairAllowedNote } from "./itemPairs";
+import type { ItemPairMap } from "./itemPairs";
 import type { KondisiUnit, TemplateRow } from "./unitBarcodes";
 
 /**
@@ -14,10 +16,11 @@ import type { KondisiUnit, TemplateRow } from "./unitBarcodes";
  *   gerai: string, keterangan: string, referensi?: string (nomor PO dari
  *   file HO; kosong untuk format template), tanggalDefault?: boolean
  *   (true bila tanggal kosong/tak terbaca sehingga dipakai tanggal hari ini) }.
- * - lookupBarcodes(db, codes) => Promise<Map<barcode,
- *   UnitBarcode & { item_name, item_sku }>>; barcode tak dikenal tidak ada
- *   di map. Hit membawa: status ("di_gudang" | "terkirim"), kondisi
- *   (KondisiUnit), item_name, gerai_terakhir.
+ * - lookupBarcodes(db, codes) => Promise<Map<barcode, UnitBarcode &
+ *   { item_name, item_sku }[]>>; satu barcode bisa punya >1 baris
+ *   (pasangan indoor/outdoor, migrasi 20261211000001). Barcode tak
+ *   dikenal tidak ada di map. Tiap baris membawa: status ("di_gudang" |
+ *   "terkirim"), kondisi (KondisiUnit), item_id, item_name, gerai_terakhir.
  * - lookupItemBySkuOrName(db, key) => { id, sku, name } | null; null =
  *   tidak dikenal ATAU ambigu.
  * - saveUnitBarcodes(db, rows: { barcode, item_id, kondisi,
@@ -58,7 +61,9 @@ export interface BarcodeLookupHit {
 /**
  * Normalisasi hasil lookupBarcodes yang bentuk wadahnya belum tentu array
  * (array / Map / Record semua diterima) dan nama field-nya ditoleransi
- * (camelCase vs snake_case).
+ * (camelCase vs snake_case). Satu nilai bisa berupa ARRAY baris
+ * (lookupBarcodes kini mengembalikan Map<barcode, Row[]> karena satu
+ * barcode bisa punya >1 baris pasangan) — array itu diratakan.
  */
 export function asLookupHits(raw: unknown): BarcodeLookupHit[] {
   const values: unknown[] = Array.isArray(raw)
@@ -68,8 +73,13 @@ export function asLookupHits(raw: unknown): BarcodeLookupHit[] {
       : raw !== null && typeof raw === "object"
         ? Object.values(raw as Record<string, unknown>)
         : [];
-  const hits: BarcodeLookupHit[] = [];
+  const flat: unknown[] = [];
   for (const v of values) {
+    if (Array.isArray(v)) flat.push(...v);
+    else flat.push(v);
+  }
+  const hits: BarcodeLookupHit[] = [];
+  for (const v of flat) {
     if (v === null || typeof v !== "object") continue;
     const r = v as Record<string, unknown>;
     const barcode = toText(r.barcode ?? r.code);
@@ -164,6 +174,8 @@ export interface TemplateGroupResult {
 export interface TemplateLookupDeps {
   lookupItem: (query: string) => Promise<TemplateItemRef | null>;
   lookupBarcodes: (codes: string[]) => Promise<unknown>;
+  /** Map pasangan barang (itemPairs.ts); kosong = tanpa pengecualian pasangan. */
+  pairs?: ItemPairMap;
 }
 
 function toText(v: unknown): string {
@@ -253,11 +265,17 @@ export async function validateTemplateRows(
   const inputs = rows.map(normalizeTemplateRow);
   // Satu panggilan lookup untuk semua barcode di file.
   const allBarcodes = [...new Set(inputs.map((r) => r.barcode).filter(Boolean))];
-  let hitsByCode = new Map<string, BarcodeLookupHit>();
+  // Satu barcode bisa punya >1 hit (pasangan indoor/outdoor) — kelompokkan.
+  let hitsByCode = new Map<string, BarcodeLookupHit[]>();
   if (allBarcodes.length > 0) {
     const hits = asLookupHits(await deps.lookupBarcodes(allBarcodes));
-    hitsByCode = new Map(hits.map((h) => [h.barcode, h]));
+    for (const hit of hits) {
+      const list = hitsByCode.get(hit.barcode);
+      if (list) list.push(hit);
+      else hitsByCode.set(hit.barcode, [hit]);
+    }
   }
+  const pairs: ItemPairMap = deps.pairs ?? new Map();
   const seenBarcode = new Map<string, number>();
   const out: TemplateValidatedRow[] = [];
   for (const row of inputs) {
@@ -309,19 +327,35 @@ export async function validateTemplateRows(
       } else {
         seenBarcode.set(barcode, row.rowNumber);
       }
-      const hit = hitsByCode.get(barcode);
-      if (hit?.status === "di_gudang") {
-        errors.push(
-          `barcode sudah di gudang (${hit.itemName ?? "barang tak dikenal"}${hit.kondisi ? `, ${hit.kondisi}` : ""})`
-        );
-      } else if (hit?.status === "terkirim") {
-        notes.push(
-          hit.gerai
-            ? `unit kembali (dulu terkirim ke ${hit.gerai})`
-            : "unit kembali (dulu terkirim)"
-        );
-      } else if (hit) {
-        errors.push(`barcode berstatus ${hit.status} — tidak bisa diterima`);
+      // Hit di_gudang dari barang PASANGAN (kondisi sama) diizinkan dengan
+      // catatan info — bukan error; hit lain tetap ditolak seperti dulu.
+      // Hit terkirim tetap "unit kembali" seperti dulu.
+      for (const hit of hitsByCode.get(barcode) ?? []) {
+        if (hit.status === "di_gudang") {
+          const note = pairAllowedNote(
+            pairs,
+            hit.itemId,
+            hit.itemName,
+            hit.kondisi,
+            item?.id ?? null,
+            jenisStok
+          );
+          if (note) {
+            if (!notes.includes(note)) notes.push(note);
+          } else {
+            errors.push(
+              `barcode sudah di gudang (${hit.itemName ?? "barang tak dikenal"}${hit.kondisi ? `, ${hit.kondisi}` : ""})`
+            );
+          }
+        } else if (hit.status === "terkirim") {
+          notes.push(
+            hit.gerai
+              ? `unit kembali (dulu terkirim ke ${hit.gerai})`
+              : "unit kembali (dulu terkirim)"
+          );
+        } else {
+          errors.push(`barcode berstatus ${hit.status} — tidak bisa diterima`);
+        }
       }
     }
     out.push({

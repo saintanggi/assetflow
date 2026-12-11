@@ -208,6 +208,7 @@ describe("DaftarBarcodePage", () => {
         return {
           valid,
           rejected,
+          pairNotes: [],
           overStockWarning: valid.length + diGudangSaatIni > stokLive,
         };
       }
@@ -407,6 +408,40 @@ describe("DaftarBarcodePage", () => {
     await waitFor(() => {
       expect(mocks.saveUnitBarcodes).toHaveBeenCalled();
     });
+  });
+
+  it("Tambah Barcode: semua kode ditolak → tombol Simpan mati + label 0 barcode", async () => {
+    // Semua 5 kode sudah terdaftar di tempat lain (bukan pasangan).
+    mocks.lookupBarcodes.mockResolvedValue(
+      new Map(
+        ["R-1", "R-2", "R-3", "R-4", "R-5"].map((c) => [
+          c,
+          [{ item_name: "Speaker PC", kondisi: "BARU", status: "di_gudang" }],
+        ])
+      )
+    );
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Speaker PC")).toBeInTheDocument();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Tambah barcode untuk Speaker PC/ })
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("Tempel banyak barcode")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText("Tempel banyak barcode"), {
+      target: { value: "R-1\nR-2\nR-3\nR-4\nR-5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tambah ke daftar" }));
+    await waitFor(
+      () => {
+        const btn = screen.getByRole("button", { name: /Simpan 0 barcode/ });
+        expect(btn).toBeDisabled();
+      },
+      { timeout: 3000 }
+    );
+    expect(mocks.saveUnitBarcodes).not.toHaveBeenCalled();
   });
 
   it("template preview menampilkan baris OK/error dan Simpan menyimpan baris OK", async () => {

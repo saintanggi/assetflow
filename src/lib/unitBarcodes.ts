@@ -347,16 +347,24 @@ interface ItemJoin {
   sku: string;
 }
 
+/** Satu baris barcode beserta barangnya (hasil lookupBarcodes). */
+export interface LookupBarcodeRow extends UnitBarcode {
+  item_name: string;
+  item_sku: string;
+}
+
 /**
- * Cari banyak barcode sekaligus (satu query .in). Barcode yang tidak ketemu
+ * Cari banyak barcode sekaligus (satu query .in). Satu barcode kini bisa
+ * punya >1 baris (pasangan indoor/outdoor, migrasi 20261211000001), jadi
+ * hasil adalah map barcode -> SEMUA barisnya. Barcode yang tidak ketemu
  * tidak ada di map hasil.
  */
 export async function lookupBarcodes(
   db: SupabaseClient,
   codes: string[]
-): Promise<Map<string, UnitBarcode & { item_name: string; item_sku: string }>> {
+): Promise<Map<string, LookupBarcodeRow[]>> {
   const normalized = dedupeBarcodes(codes);
-  const result = new Map<string, UnitBarcode & { item_name: string; item_sku: string }>();
+  const result = new Map<string, LookupBarcodeRow[]>();
   if (normalized.length === 0) return result;
   const { data, error } = await db
     .from("inventory_unit_barcodes")
@@ -365,11 +373,14 @@ export async function lookupBarcodes(
   if (error) throw new Error(error.message);
   for (const row of (data ?? []) as (UnitBarcode & { inventory_items: ItemJoin | ItemJoin[] | null })[]) {
     const item = firstOf(row.inventory_items);
-    result.set(row.barcode, {
+    const entry: LookupBarcodeRow = {
       ...row,
       item_name: item?.name ?? "",
       item_sku: item?.sku ?? "",
-    });
+    };
+    const list = result.get(row.barcode);
+    if (list) list.push(entry);
+    else result.set(row.barcode, [entry]);
   }
   return result;
 }
@@ -422,11 +433,15 @@ export interface SaveUnitBarcodesResult {
 }
 
 /**
- * Simpan barcode per unit (upsert onConflict barcode). Baris baru masuk
- * sebagai 'di_gudang'; baris yang sudah ada (terkirim maupun sudah di
- * gudang) ditimpa: status kembali 'di_gudang', kondisi + transaksi masuk
- * baru, keluar_transaction_id direset null. Satu baris gagal tidak
- * menggagalkan baris lain — barcode + alasannya masuk `skipped`.
+ * Simpan barcode per unit (upsert onConflict barcode+item_id+kondisi,
+ * sesuai constraint baru migrasi 20261211000001). Baris baru masuk sebagai
+ * 'di_gudang'; baris yang sudah ada (terkirim maupun sudah di gudang)
+ * ditimpa: status kembali 'di_gudang', kondisi + transaksi masuk baru,
+ * keluar_transaction_id direset null. Barcode yang sama BOLEH disimpan
+ * untuk dua item berpasangan (kondisi sama) — itu baris berbeda, jadi
+ * dedupe di sini per (barcode, item_id, kondisi), bukan per barcode.
+ * Satu baris gagal tidak menggagalkan baris lain — barcode + alasannya
+ * masuk `skipped`.
  */
 export async function saveUnitBarcodes(
   db: SupabaseClient,
@@ -441,39 +456,41 @@ export async function saveUnitBarcodes(
   const result: SaveUnitBarcodesResult = { inserted: 0, updated: 0, skipped: [] };
   if (rows.length === 0) return result;
 
-  // Dedupe per barcode, baris terakhir menang.
-  const byBarcode = new Map<string, (typeof rows)[number]>();
+  // Dedupe per (barcode, item_id, kondisi), baris terakhir menang.
+  const byKey = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     const barcode = normalizeBarcode(row.barcode);
     if (!barcode) {
       result.skipped.push("(kosong): barcode kosong");
       continue;
     }
-    byBarcode.set(barcode, { ...row, barcode });
+    const normalized = { ...row, barcode };
+    byKey.set(`${barcode}|${row.item_id}|${row.kondisi}`, normalized);
   }
-  const uniqueRows = [...byBarcode.values()];
+  const uniqueRows = [...byKey.values()];
   if (uniqueRows.length === 0) return result;
 
   const { data: existing, error: lookupError } = await db
     .from("inventory_unit_barcodes")
-    .select("barcode, status")
+    .select("barcode, item_id, kondisi, status")
     .in(
       "barcode",
       uniqueRows.map((r) => r.barcode)
     );
   if (lookupError) throw new Error(lookupError.message);
   const existingStatus = new Map(
-    ((existing ?? []) as { barcode: string; status: string }[]).map((r) => [
-      r.barcode,
-      r.status,
-    ])
+    ((existing ?? []) as { barcode: string; item_id: string; kondisi: string; status: string }[]).map(
+      (r) => [`${r.barcode}|${r.item_id}|${r.kondisi}`, r.status]
+    )
   );
 
   for (const row of uniqueRows) {
-    // Barcode yang sudah berstatus di_gudang TIDAK BOLEH ditimpa diam-diam:
-    // unit itu sudah tercatat di gudang; penerimaan ulang harus ditolak di
-    // lapisan validasi, dan di sini dijaga sebagai skipped bila lolos.
-    if (existingStatus.get(row.barcode) === "di_gudang") {
+    // Barcode yang sudah berstatus di_gudang pada item+kondisi YANG SAMA
+    // TIDAK BOLEH ditimpa diam-diam: unit itu sudah tercatat di gudang;
+    // penerimaan ulang harus ditolak di lapisan validasi, dan di sini
+    // dijaga sebagai skipped bila lolos. Baris pasangan (item lain,
+    // kondisi sama) tidak terpengaruh — kuncinya berbeda.
+    if (existingStatus.get(`${row.barcode}|${row.item_id}|${row.kondisi}`) === "di_gudang") {
       result.skipped.push(`${row.barcode}: sudah terdaftar di gudang`);
       continue;
     }
@@ -494,14 +511,14 @@ export async function saveUnitBarcodes(
           keluar_transaction_id: null,
           ...(referensi ? { referensi } : {}),
         },
-        { onConflict: "barcode" }
+        { onConflict: "barcode,item_id,kondisi" }
       )
       .select("barcode");
     if (error) {
       result.skipped.push(`${row.barcode}: ${error.message}`);
       continue;
     }
-    if (existingStatus.has(row.barcode)) result.updated += 1;
+    if (existingStatus.has(`${row.barcode}|${row.item_id}|${row.kondisi}`)) result.updated += 1;
     else result.inserted += 1;
   }
   return result;
@@ -588,55 +605,78 @@ async function fetchTransactionDoc(
 }
 
 /**
- * Detail satu barcode: barang (nama + SKU), dokumen + tanggal transaksi
- * masuk dan keluar. Tiket keluar diambil dari reference transaksi keluar
- * bila cocok pola REQ-KIRIM/REQ-... (→ requests.ticket_no); bila tidak
- * bisa dipetakan, keluar_tiket null. Null bila barcode tidak ada.
+ * Detail SEMUA unit yang memakai satu barcode: barang (nama + SKU),
+ * dokumen + tanggal transaksi masuk dan keluar. Tiket keluar diambil dari
+ * reference transaksi keluar bila cocok pola REQ-KIRIM/REQ-... (→
+ * requests.ticket_no); bila tidak bisa dipetakan, keluar_tiket null.
+ * Satu barcode bisa punya >1 baris (pasangan indoor/outdoor, migrasi
+ * 20261211000001) — urut dari yang paling dulu didaftarkan. Array kosong
+ * bila barcode tidak ada.
+ */
+export async function lookupBarcodeDetails(
+  db: SupabaseClient,
+  code: string
+): Promise<UnitBarcodeDetail[]> {
+  const barcode = normalizeBarcode(code);
+  if (!barcode) return [];
+  const { data, error } = await db
+    .from("inventory_unit_barcodes")
+    .select("*, inventory_items(name, sku)")
+    .eq("barcode", barcode)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  // Toleransi bentuk: Supabase mengembalikan array; mock lama bisa
+  // mengembalikan satu objek.
+  const rows = (
+    Array.isArray(data) ? data : data ? [data] : []
+  ) as (UnitBarcode & { inventory_items: ItemJoin | ItemJoin[] | null })[];
+  const out: UnitBarcodeDetail[] = [];
+  for (const row of rows) {
+    const item = firstOf(row.inventory_items);
+
+    let masukDoc: TransactionDoc | null = null;
+    if (row.masuk_transaction_id) {
+      masukDoc = await fetchTransactionDoc(db, row.masuk_transaction_id);
+    }
+    let keluarDoc: TransactionDoc | null = null;
+    let keluarTiket: string | null = null;
+    if (row.keluar_transaction_id) {
+      keluarDoc = await fetchTransactionDoc(db, row.keluar_transaction_id);
+      const match = keluarDoc?.reference?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
+      if (match) {
+        const { data: reqData, error: reqError } = await db
+          .from("requests")
+          .select("ticket_no")
+          .eq("request_number", match[1])
+          .maybeSingle();
+        if (reqError) throw new Error(reqError.message);
+        keluarTiket = (reqData as { ticket_no: string } | null)?.ticket_no ?? null;
+      }
+    }
+
+    out.push({
+      ...row,
+      item_name: item?.name ?? "",
+      item_sku: item?.sku ?? "",
+      masuk_doc: masukDoc?.doc_number ?? null,
+      masuk_tanggal: masukDoc?.transaction_date ?? null,
+      keluar_doc: keluarDoc?.doc_number ?? null,
+      keluar_tanggal: keluarDoc?.transaction_date ?? null,
+      keluar_tiket: keluarTiket,
+    });
+  }
+  return out;
+}
+
+/**
+ * Detail satu barcode (baris pertama dari lookupBarcodeDetails).
+ * Dipertahankan untuk pemanggil lama; halaman Lacak Barcode memakai
+ * lookupBarcodeDetails supaya pasangan indoor+outdoor tampil semua.
  */
 export async function lookupBarcodeDetail(
   db: SupabaseClient,
   code: string
 ): Promise<UnitBarcodeDetail | null> {
-  const barcode = normalizeBarcode(code);
-  if (!barcode) return null;
-  const { data, error } = await db
-    .from("inventory_unit_barcodes")
-    .select("*, inventory_items(name, sku)")
-    .eq("barcode", barcode)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) return null;
-  const row = data as UnitBarcode & { inventory_items: ItemJoin | ItemJoin[] | null };
-  const item = firstOf(row.inventory_items);
-
-  let masukDoc: TransactionDoc | null = null;
-  if (row.masuk_transaction_id) {
-    masukDoc = await fetchTransactionDoc(db, row.masuk_transaction_id);
-  }
-  let keluarDoc: TransactionDoc | null = null;
-  let keluarTiket: string | null = null;
-  if (row.keluar_transaction_id) {
-    keluarDoc = await fetchTransactionDoc(db, row.keluar_transaction_id);
-    const match = keluarDoc?.reference?.match(/REQ-KIRIM\/(REQ-[\w-]+)/);
-    if (match) {
-      const { data: reqData, error: reqError } = await db
-        .from("requests")
-        .select("ticket_no")
-        .eq("request_number", match[1])
-        .maybeSingle();
-      if (reqError) throw new Error(reqError.message);
-      keluarTiket = (reqData as { ticket_no: string } | null)?.ticket_no ?? null;
-    }
-  }
-
-  return {
-    ...row,
-    item_name: item?.name ?? "",
-    item_sku: item?.sku ?? "",
-    masuk_doc: masukDoc?.doc_number ?? null,
-    masuk_tanggal: masukDoc?.transaction_date ?? null,
-    keluar_doc: keluarDoc?.doc_number ?? null,
-    keluar_tanggal: keluarDoc?.transaction_date ?? null,
-    keluar_tiket: keluarTiket,
-  };
+  const details = await lookupBarcodeDetails(db, code);
+  return details[0] ?? null;
 }

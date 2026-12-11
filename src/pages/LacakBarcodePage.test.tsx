@@ -3,11 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 const mocks = vi.hoisted(() => ({
-  lookupBarcodeDetail: vi.fn(),
+  lookupBarcodeDetails: vi.fn(),
 }));
 
 vi.mock("../lib/unitBarcodes", () => ({
-  lookupBarcodeDetail: mocks.lookupBarcodeDetail,
+  lookupBarcodeDetails: mocks.lookupBarcodeDetails,
 }));
 
 vi.mock("../lib/supabase", () => ({
@@ -90,11 +90,11 @@ describe("LacakBarcodePage", () => {
   it("tombol Cari nonaktif saat input kosong", () => {
     renderPage();
     expect(screen.getByRole("button", { name: /^Cari$/ })).toBeDisabled();
-    expect(mocks.lookupBarcodeDetail).not.toHaveBeenCalled();
+    expect(mocks.lookupBarcodeDetails).not.toHaveBeenCalled();
   });
 
   it("pencarian tidak ditemukan menampilkan pesan polos + scope yang dicek", async () => {
-    mocks.lookupBarcodeDetail.mockResolvedValue(null);
+    mocks.lookupBarcodeDetails.mockResolvedValue([]);
     renderPage();
     search("TIDAK-ADA-123");
 
@@ -105,14 +105,14 @@ describe("LacakBarcodePage", () => {
       screen.getByText(/tidak ada di tabel barcode per unit/)
     ).toBeInTheDocument();
     expect(screen.getByText(/terdaftar 42 unit/)).toBeInTheDocument();
-    expect(mocks.lookupBarcodeDetail).toHaveBeenCalledWith(
+    expect(mocks.lookupBarcodeDetails).toHaveBeenCalledWith(
       expect.anything(),
       "TIDAK-ADA-123"
     );
   });
 
   it("pencarian ketemu menampilkan barang, kondisi, status, dan riwayat masuk–keluar", async () => {
-    mocks.lookupBarcodeDetail.mockResolvedValue(FOUND_DETAIL);
+    mocks.lookupBarcodeDetails.mockResolvedValue([FOUND_DETAIL]);
     renderPage();
     search("BC-12345");
 
@@ -133,13 +133,15 @@ describe("LacakBarcodePage", () => {
   });
 
   it("unit terkirim menampilkan status Terkirim dan tanpa riwayat masuk bila kosong", async () => {
-    mocks.lookupBarcodeDetail.mockResolvedValue({
+    mocks.lookupBarcodeDetails.mockResolvedValue([
+      {
       ...FOUND_DETAIL,
       kondisi: "RETUR",
       status: "terkirim",
       masuk_doc: null,
       masuk_tanggal: null,
-    });
+      },
+    ]);
     renderPage();
     search("BC-12345");
 
@@ -152,14 +154,39 @@ describe("LacakBarcodePage", () => {
     ).toBeInTheDocument();
   });
 
+  it("barcode pasangan menampilkan KEDUA unit (indoor + outdoor)", async () => {
+    const outdoor = {
+      ...FOUND_DETAIL,
+      item_id: "item-2",
+      item_name: "AC_Outdoor_1_PK_Gree",
+      item_sku: "ACO-009",
+      masuk_doc: null,
+      masuk_tanggal: null,
+      keluar_transaction_id: null,
+      keluar_doc: null,
+      keluar_tanggal: null,
+      keluar_tiket: null,
+    };
+    mocks.lookupBarcodeDetails.mockResolvedValue([FOUND_DETAIL, outdoor]);
+    renderPage();
+    search("BC-12345");
+
+    await waitFor(() => {
+      expect(screen.getByText(/terdaftar di 2 unit/)).toBeInTheDocument();
+    });
+    expect(screen.getByText('Kipas Angin Wall 18" Regency')).toBeInTheDocument();
+    expect(screen.getByText("AC_Outdoor_1_PK_Gree")).toBeInTheDocument();
+    expect(screen.getByText("ACO-009")).toBeInTheDocument();
+  });
+
   it("hasil scan kamera langsung dilacak", async () => {
-    mocks.lookupBarcodeDetail.mockResolvedValue(FOUND_DETAIL);
+    mocks.lookupBarcodeDetails.mockResolvedValue([FOUND_DETAIL]);
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /Scan/ }));
     fireEvent.click(screen.getByRole("button", { name: "Simulasikan scan" }));
 
     await waitFor(() => {
-      expect(mocks.lookupBarcodeDetail).toHaveBeenCalledWith(
+      expect(mocks.lookupBarcodeDetails).toHaveBeenCalledWith(
         expect.anything(),
         "SCAN-001"
       );

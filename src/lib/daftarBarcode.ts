@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { asLookupHits, normalizeTemplateRow } from "./barangMasukTemplate";
 import type { BarcodeLookupHit } from "./barangMasukTemplate";
 import { fetchAllPages } from "./supabasePagination";
+import { pairAllowedNote } from "./itemPairs";
+import type { ItemPairMap } from "./itemPairs";
 import { dedupeBarcodes } from "./unitBarcodes";
 import type { TemplateRow } from "./unitBarcodes";
 
@@ -213,30 +215,71 @@ export function slicePairUnits(
   return { shown, remaining: Math.max(0, units.length - shown.length) };
 }
 
+/** Satu pemilik barcode yang sudah terdaftar (satu baris lookup). */
+export interface TambahBarcodeOwner {
+  item_id: string;
+  item_name: string;
+  kondisi: string;
+  status: string;
+}
+
 export interface TambahBarcodeValidation {
   valid: string[];
   rejected: { code: string; reason: string }[];
+  /** Barcode yang lolos karena pengecualian pasangan — info, bukan error. */
+  pairNotes: { code: string; note: string }[];
   overStockWarning: boolean;
 }
 
+/**
+ * Validasi modal Tambah Barcode untuk satu pasangan (itemId, kondisi).
+ * Barcode yang sudah terdaftar di barang PASANGAN dengan kondisi yang sama
+ * DIIZINKAN (pairNotes menyebut barang pasangannya); pemilik lain tetap
+ * ditolak dengan pesan lama yang menyebut pemiliknya. Bila satu barcode
+ * punya >1 pemilik (pasangan + pemilik lain), penolakan menang.
+ */
 export function validateTambahBarcode(input: {
   codes: string[];
-  existingByCode: Map<string, { item_name: string; kondisi: string; status: string }>;
+  existingByCode: Map<string, TambahBarcodeOwner[]>;
+  itemId: string;
+  kondisi: string;
+  /** Map pasangan barang (itemPairs.ts); kosong = tanpa pengecualian. */
+  pairs?: ItemPairMap;
   stokLive: number;
   diGudangSaatIni: number;
 }): TambahBarcodeValidation {
   const codes = dedupeBarcodes(input.codes);
+  const pairs: ItemPairMap = input.pairs ?? new Map();
   const valid: string[] = [];
   const rejected: { code: string; reason: string }[] = [];
+  const pairNotes: { code: string; note: string }[] = [];
   for (const code of codes) {
-    const existing = input.existingByCode.get(code);
-    if (existing) {
+    const owners = input.existingByCode.get(code) ?? [];
+    // Pemilik yang memblokir = semua pemilik yang BUKAN pengecualian pasangan.
+    const blocking = owners.filter(
+      (o) =>
+        pairAllowedNote(pairs, o.item_id, o.item_name, o.kondisi, input.itemId, input.kondisi) ===
+        null
+    );
+    if (blocking.length > 0) {
+      const o = blocking[0];
       rejected.push({
         code,
-        reason: `sudah terdaftar di ${existing.item_name} (${existing.kondisi}, ${
-          existing.status === "di_gudang" ? "di gudang" : "terkirim"
+        reason: `sudah terdaftar di ${o.item_name} (${o.kondisi}, ${
+          o.status === "di_gudang" ? "di gudang" : "terkirim"
         })`,
       });
+    } else if (owners.length > 0) {
+      valid.push(code);
+      const note = pairAllowedNote(
+        pairs,
+        owners[0].item_id,
+        owners[0].item_name,
+        owners[0].kondisi,
+        input.itemId,
+        input.kondisi
+      );
+      if (note) pairNotes.push({ code, note });
     } else {
       valid.push(code);
     }
@@ -244,6 +287,7 @@ export function validateTambahBarcode(input: {
   return {
     valid,
     rejected,
+    pairNotes,
     overStockWarning: input.diGudangSaatIni + valid.length > input.stokLive,
   };
 }
@@ -274,16 +318,24 @@ export async function validateRegistrasiTemplateRows(
   deps: {
     lookupItem: (q: string) => Promise<{ id: string; sku: string; name: string } | null>;
     lookupBarcodes: (codes: string[]) => Promise<unknown>;
+    /** Map pasangan barang (itemPairs.ts); kosong = tanpa pengecualian. */
+    pairs?: ItemPairMap;
   }
 ): Promise<RegistrasiTemplateRow[]> {
   const inputs = rows.map(normalizeTemplateRow);
   // Satu panggilan lookup untuk semua barcode di file.
   const allBarcodes = [...new Set(inputs.map((r) => r.barcode).filter(Boolean))];
-  let hitsByCode = new Map<string, BarcodeLookupHit>();
+  // Satu barcode bisa punya >1 hit (pasangan indoor/outdoor) — kelompokkan.
+  let hitsByCode = new Map<string, BarcodeLookupHit[]>();
   if (allBarcodes.length > 0) {
     const hits = asLookupHits(await deps.lookupBarcodes(allBarcodes));
-    hitsByCode = new Map(hits.map((h) => [h.barcode, h]));
+    for (const hit of hits) {
+      const list = hitsByCode.get(hit.barcode);
+      if (list) list.push(hit);
+      else hitsByCode.set(hit.barcode, [hit]);
+    }
   }
+  const pairs: ItemPairMap = deps.pairs ?? new Map();
   const seenBarcode = new Map<string, number>();
   const out: RegistrasiTemplateRow[] = [];
   for (let i = 0; i < inputs.length; i++) {
@@ -338,21 +390,39 @@ export async function validateRegistrasiTemplateRows(
       } else {
         seenBarcode.set(barcode, row.rowNumber);
       }
-      const hit = hitsByCode.get(barcode);
-      if (hit?.status === "di_gudang") {
-        errors.push(
-          `barcode sudah di gudang (${hit.itemName ?? "barang tak dikenal"}${
-            hit.kondisi ? `, ${hit.kondisi}` : ""
-          })`
+      const hitList = hitsByCode.get(barcode) ?? [];
+      // Hit dari barang PASANGAN (kondisi sama) diizinkan dengan catatan
+      // info — bukan error; hit lain tetap ditolak seperti dulu (di_gudang
+      // maupun terkirim). Bila satu barcode punya hit pasangan DAN hit
+      // pemblokir, penolakan menang.
+      for (const hit of hitList) {
+        const note = pairAllowedNote(
+          pairs,
+          hit.itemId,
+          hit.itemName,
+          hit.kondisi,
+          item?.id ?? null,
+          kondisi
         );
-      } else if (hit?.status === "terkirim") {
-        errors.push(
-          hit.gerai
-            ? `barcode sudah terdaftar (terkirim ke ${hit.gerai})`
-            : "barcode sudah terdaftar (dulu terkirim)"
-        );
-      } else if (hit) {
-        errors.push(`barcode berstatus ${hit.status} — tidak bisa diterima`);
+        if (note) {
+          if (!notes.includes(note)) notes.push(note);
+          continue;
+        }
+        if (hit.status === "di_gudang") {
+          errors.push(
+            `barcode sudah di gudang (${hit.itemName ?? "barang tak dikenal"}${
+              hit.kondisi ? `, ${hit.kondisi}` : ""
+            })`
+          );
+        } else if (hit.status === "terkirim") {
+          errors.push(
+            hit.gerai
+              ? `barcode sudah terdaftar (terkirim ke ${hit.gerai})`
+              : "barcode sudah terdaftar (dulu terkirim)"
+          );
+        } else {
+          errors.push(`barcode berstatus ${hit.status} — tidak bisa diterima`);
+        }
       }
     }
     out.push({

@@ -8,6 +8,7 @@ import {
   dedupeBarcodes,
   downloadBarcodeTemplate,
   lookupBarcodeDetail,
+  lookupBarcodeDetails,
   lookupBarcodes,
   lookupItemBySkuOrName,
   markBarcodesShipped,
@@ -482,7 +483,7 @@ describe("parseTemplateFile", () => {
 });
 
 describe("lookupBarcodes", () => {
-  it("map barcode→baris + item, barcode tak ketemu tidak ada di map", async () => {
+  it("map barcode→daftar baris + item, barcode tak ketemu tidak ada di map", async () => {
     const db = mockDb((table) => {
       if (table !== "inventory_unit_barcodes") return { data: [], error: null };
       return {
@@ -504,8 +505,45 @@ describe("lookupBarcodes", () => {
     });
     const result = await lookupBarcodes(db, ["a1", "TIDAK-ADA"]);
     expect(result.size).toBe(1);
-    expect(result.get("A1")).toMatchObject({ item_name: "Speaker PC", item_sku: "SPK-001" });
+    expect(result.get("A1")).toHaveLength(1);
+    expect(result.get("A1")?.[0]).toMatchObject({ item_name: "Speaker PC", item_sku: "SPK-001" });
     expect(result.has("TIDAK-ADA")).toBe(false);
+  });
+
+  it("satu barcode pasangan → dua baris (indoor + outdoor)", async () => {
+    const db = mockDb((table) => {
+      if (table !== "inventory_unit_barcodes") return { data: [], error: null };
+      return {
+        data: [
+          {
+            barcode: "P1",
+            item_id: "in-gree",
+            kondisi: "BARU",
+            status: "di_gudang",
+            masuk_transaction_id: null,
+            keluar_transaction_id: null,
+            gerai_terakhir: null,
+            created_at: "2026-12-10T00:00:00Z",
+            inventory_items: { name: "AC_Indoor_1_PK_Gree", sku: "ACI-007" },
+          },
+          {
+            barcode: "P1",
+            item_id: "out-gree",
+            kondisi: "BARU",
+            status: "di_gudang",
+            masuk_transaction_id: null,
+            keluar_transaction_id: null,
+            gerai_terakhir: null,
+            created_at: "2026-12-10T00:01:00Z",
+            inventory_items: { name: "AC_Outdoor_1_PK_Gree", sku: "ACO-009" },
+          },
+        ],
+        error: null,
+      };
+    });
+    const result = await lookupBarcodes(db, ["P1"]);
+    expect(result.get("P1")).toHaveLength(2);
+    expect(result.get("P1")?.map((r) => r.item_sku).sort()).toEqual(["ACI-007", "ACO-009"]);
   });
 
   it("input kosong → map kosong tanpa query", async () => {
@@ -635,8 +673,8 @@ describe("saveUnitBarcodes", () => {
         }
         return { data: [{ barcode: payload.barcode }], error: null };
       }
-      // Pre-lookup: hanya A1 sudah ada (terkirim).
-      return { data: [{ barcode: "A1", status: "terkirim" }], error: null };
+      // Pre-lookup: hanya A1 sudah ada (terkirim, item i1 BARU).
+      return { data: [{ barcode: "A1", item_id: "i1", kondisi: "BARU", status: "terkirim" }], error: null };
     });
     const result = await saveUnitBarcodes(db, [
       { barcode: "a1", item_id: "i1", kondisi: "BARU", masuk_transaction_id: "tx1" },
@@ -658,11 +696,11 @@ describe("saveUnitBarcodes", () => {
         upserted.push((upsertCall.args[0] as { barcode: string }).barcode);
         return { data: [{ barcode: (upsertCall.args[0] as { barcode: string }).barcode }], error: null };
       }
-      // Pre-lookup: A1 sudah di_gudang, A2 terkirim.
+      // Pre-lookup: A1 sudah di_gudang (item i1 BARU), A2 terkirim (item i1 RETUR).
       return {
         data: [
-          { barcode: "A1", status: "di_gudang" },
-          { barcode: "A2", status: "terkirim" },
+          { barcode: "A1", item_id: "i1", kondisi: "BARU", status: "di_gudang" },
+          { barcode: "A2", item_id: "i1", kondisi: "RETUR", status: "terkirim" },
         ],
         error: null,
       };
@@ -684,6 +722,53 @@ describe("saveUnitBarcodes", () => {
       throw new Error("query tidak boleh jalan");
     });
     expect(await saveUnitBarcodes(db, [])).toEqual({ inserted: 0, updated: 0, skipped: [] });
+  });
+
+  it("barcode sama untuk dua item berpasangan → keduanya insert; onConflict komposit", async () => {
+    const conflicts: unknown[] = [];
+    const db = mockDb((_table, calls) => {
+      const upsertCall = calls.find((c) => c.method === "upsert");
+      if (upsertCall) {
+        conflicts.push(upsertCall.args[1]);
+        return { data: [{ barcode: (upsertCall.args[0] as { barcode: string }).barcode }], error: null };
+      }
+      return { data: [], error: null };
+    });
+    const result = await saveUnitBarcodes(db, [
+      { barcode: "P1", item_id: "in-gree", kondisi: "BARU", masuk_transaction_id: "tx1" },
+      { barcode: "P1", item_id: "out-gree", kondisi: "BARU", masuk_transaction_id: "tx1" },
+    ]);
+    expect(result).toEqual({ inserted: 2, updated: 0, skipped: [] });
+    expect(conflicts).toEqual([
+      { onConflict: "barcode,item_id,kondisi" },
+      { onConflict: "barcode,item_id,kondisi" },
+    ]);
+  });
+
+  it("barcode sama, item+kondisi sama, sudah di_gudang → skipped; pasangan lain tidak kena", async () => {
+    const upserted: string[] = [];
+    const db = mockDb((_table, calls) => {
+      const upsertCall = calls.find((c) => c.method === "upsert");
+      if (upsertCall) {
+        upserted.push(
+          `${(upsertCall.args[0] as { barcode: string }).barcode}|${(upsertCall.args[0] as { item_id: string }).item_id}`
+        );
+        return { data: [{ barcode: (upsertCall.args[0] as { barcode: string }).barcode }], error: null };
+      }
+      // Pre-lookup: P1 sudah di_gudang di indoor saja.
+      return {
+        data: [{ barcode: "P1", item_id: "in-gree", kondisi: "BARU", status: "di_gudang" }],
+        error: null,
+      };
+    });
+    const result = await saveUnitBarcodes(db, [
+      { barcode: "P1", item_id: "in-gree", kondisi: "BARU", masuk_transaction_id: "tx1" },
+      { barcode: "P1", item_id: "out-gree", kondisi: "BARU", masuk_transaction_id: "tx1" },
+    ]);
+    expect(result.inserted).toBe(1);
+    expect(result.updated).toBe(0);
+    expect(result.skipped).toHaveLength(1);
+    expect(upserted).toEqual(["P1|out-gree"]);
   });
 });
 
@@ -732,8 +817,8 @@ describe("saveUnitBarcodes referensi", () => {
           error: null,
         };
       }
-      // Pre-lookup: A1 sudah ada (terkirim).
-      return { data: [{ barcode: "A1", status: "terkirim" }], error: null };
+      // Pre-lookup: A1 sudah ada (terkirim, item i1 BARU).
+      return { data: [{ barcode: "A1", item_id: "i1", kondisi: "BARU", status: "terkirim" }], error: null };
     });
     const result = await saveUnitBarcodes(db, [
       { barcode: "A1", item_id: "i1", kondisi: "BARU", masuk_transaction_id: "tx1" },
@@ -788,6 +873,29 @@ describe("markBarcodesShipped", () => {
       unknown: [],
       alreadyShipped: [],
     });
+  });
+
+  it("pasangan indoor+outdoor, 1 barcode sama: KEDUA baris ikut terkirim", async () => {
+    const db = mockDb((_table, calls) => {
+      const isUpdate = calls.some((c) => c.method === "update");
+      if (!isUpdate) {
+        // Pre-lookup: dua baris (indoor + outdoor), keduanya di_gudang.
+        return {
+          data: [
+            { barcode: "P1", status: "di_gudang" },
+            { barcode: "P1", status: "di_gudang" },
+          ],
+          error: null,
+        };
+      }
+      // Update by barcode + status di_gudang mengenai kedua baris.
+      return { data: [{ barcode: "P1" }, { barcode: "P1" }], error: null };
+    });
+    const result = await markBarcodesShipped(db, ["P1"], "tx-out", "Bekasi");
+    expect(result.marked).toEqual(["P1", "P1"]);
+    expect(result.marked).toHaveLength(2);
+    expect(result.unknown).toEqual([]);
+    expect(result.alreadyShipped).toEqual([]);
   });
 });
 
@@ -854,5 +962,55 @@ describe("lookupBarcodeDetail", () => {
     });
     expect(await lookupBarcodeDetail(db, "TIDAK-ADA")).toBeNull();
     expect(await lookupBarcodeDetail(db, "   ")).toBeNull();
+  });
+});
+
+describe("lookupBarcodeDetails", () => {
+  it("satu barcode pasangan → dua detail (indoor + outdoor)", async () => {
+    const db = mockDb((table) => {
+      if (table === "inventory_unit_barcodes") {
+        return {
+          data: [
+            {
+              barcode: "P1",
+              item_id: "in-gree",
+              kondisi: "BARU",
+              status: "di_gudang",
+              masuk_transaction_id: null,
+              keluar_transaction_id: null,
+              gerai_terakhir: null,
+              created_at: "2026-12-10T00:00:00Z",
+              inventory_items: { name: "AC_Indoor_1_PK_Gree", sku: "ACI-007" },
+            },
+            {
+              barcode: "P1",
+              item_id: "out-gree",
+              kondisi: "BARU",
+              status: "di_gudang",
+              masuk_transaction_id: null,
+              keluar_transaction_id: null,
+              gerai_terakhir: null,
+              created_at: "2026-12-10T00:01:00Z",
+              inventory_items: { name: "AC_Outdoor_1_PK_Gree", sku: "ACO-009" },
+            },
+          ],
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    });
+    const details = await lookupBarcodeDetails(db, " p1 ");
+    expect(details).toHaveLength(2);
+    expect(details.map((d) => d.item_sku)).toEqual(["ACI-007", "ACO-009"]);
+    expect(details[0].barcode).toBe("P1");
+  });
+
+  it("barcode tidak ada → array kosong", async () => {
+    const db = mockDb((table) => {
+      if (table === "inventory_unit_barcodes") return { data: [], error: null };
+      return { data: null, error: null };
+    });
+    expect(await lookupBarcodeDetails(db, "TIDAK-ADA")).toEqual([]);
+    expect(await lookupBarcodeDetails(db, "   ")).toEqual([]);
   });
 });

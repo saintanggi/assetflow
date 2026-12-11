@@ -19,6 +19,8 @@ import {
   parsePastedBarcodes,
   saveUnitBarcodes,
 } from "../../lib/unitBarcodes";
+import { loadItemPairs, pairAllowedNote } from "../../lib/itemPairs";
+import type { ItemPairMap } from "../../lib/itemPairs";
 import { BarcodeScanner } from "../../components/BarcodeScanner";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -152,6 +154,10 @@ export function TransactionForm({
   const [locationOptions, setLocationOptions] = useState<LocationOption[]>([]);
   const [sourceBalances, setSourceBalances] = useState<Map<string, number>>(new Map());
   const [loadingBalances, setLoadingBalances] = useState(false);
+  // Pasangan barang yang berbagi barcode (AC Indoor ↔ Outdoor): dimuat
+  // SEKALI saat form dibuka, dipakai addBarcodes — jangan fetch per barcode.
+  // Gagal muat = tanpa pengecualian (perilaku lama yang ketat).
+  const [itemPairs, setItemPairs] = useState<ItemPairMap>(new Map());
   const [submitting, setSubmitting] = useState(false);
   const searchTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   // Kunci idempotensi dipertahankan selama form belum berhasil di-posting
@@ -220,7 +226,23 @@ export function TransactionForm({
     };
   }, []);
 
-  // Lokasi Gudang Utama per jenis stok — kode STOK-* itu KHUSUS Gudang Utama.
+  // Pasangan barcode (hanya Barang Masuk yang memakai barcode).
+  useEffect(() => {
+    if (!isMasuk) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const map = await loadItemPairs(supabase);
+        if (cancelled) return;
+        setItemPairs(map);
+      } catch {
+        // Tanpa pengecualian pasangan — validasi tetap jalan (ketat).
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isMasuk]);
   // Dipakai sebagai tujuan (Barang Masuk) dan sebagai asal (Barang Keluar).
   // Sengaja TIDAK ada fallback ke gudang lain: kalau kodenya tidak ketemu,
   // validasi gagal daripada stok nyasar ke gudang lain (kasus IN-2026-000037
@@ -341,8 +363,10 @@ export function TransactionForm({
   /**
    * Tambah barcode ke satu baris Barang Masuk. Aturan: 1 barcode = 1 unit,
    * dobel di dalam form ditolak, barcode yang sudah di_gudang ditolak
-   * (menyebut nama barang + kondisi), terkirim boleh dengan catatan kembali.
-   * Lookup gagal (jaringan) -> tidak ada barcode yang ditambahkan.
+   * (menyebut nama barang + kondisi) — KECUALI bila pemiliknya barang
+   * PASANGAN dengan kondisi yang sama (aturan pasangan di itemPairs.ts),
+   * yang diizinkan dengan catatan info; terkirim boleh dengan catatan
+   * kembali. Lookup gagal (jaringan) -> tidak ada barcode yang ditambahkan.
    */
   const addBarcodes = async (key: string, rawCodes: string[]) => {
     const unique = [...new Set(rawCodes.map((c) => normalizeBarcode(c)).filter(Boolean))];
@@ -369,24 +393,57 @@ export function TransactionForm({
       );
       return;
     }
-    const byCode = new Map(hits.map((h) => [h.barcode, h]));
+    // Satu barcode bisa punya >1 hit (pasangan indoor/outdoor) — kelompokkan.
+    const byCode = new Map<string, BarcodeLookupHit[]>();
+    for (const hit of hits) {
+      const list = byCode.get(hit.barcode);
+      if (list) list.push(hit);
+      else byCode.set(hit.barcode, [hit]);
+    }
+    const targetKondisi =
+      JENIS_SUFFIX[jenisStok as keyof typeof JENIS_SUFFIX] ?? "";
     const added: string[] = [];
     const notes: Record<string, string> = {};
     const rejected: string[] = [];
     for (const code of fresh) {
-      const hit = byCode.get(code);
-      if (hit?.status === "di_gudang") {
+      const codeHits = byCode.get(code) ?? [];
+      let blocked: BarcodeLookupHit | null = null;
+      let pairNote: string | null = null;
+      let returnedNote: string | null = null;
+      for (const hit of codeHits) {
+        if (hit.status === "di_gudang") {
+          const note = pairAllowedNote(
+            itemPairs,
+            hit.itemId,
+            hit.itemName,
+            hit.kondisi,
+            row.item.id,
+            targetKondisi
+          );
+          if (note) {
+            if (!pairNote) pairNote = note;
+          } else if (!blocked) {
+            blocked = hit;
+          }
+        } else if (hit.status === "terkirim") {
+          if (!returnedNote) {
+            returnedNote = hit.gerai
+              ? `unit kembali (dulu terkirim ke ${hit.gerai})`
+              : "unit kembali (dulu terkirim)";
+          }
+        } else if (!blocked) {
+          blocked = hit;
+        }
+      }
+      if (blocked) {
         rejected.push(
-          `${code} sudah di gudang (${hit.itemName ?? "barang tak dikenal"}${hit.kondisi ? `, ${hit.kondisi}` : ""})`
+          blocked.status === "di_gudang"
+            ? `${code} sudah di gudang (${blocked.itemName ?? "barang tak dikenal"}${blocked.kondisi ? `, ${blocked.kondisi}` : ""})`
+            : `${code} berstatus ${blocked.status} — tidak bisa diterima`
         );
-      } else if (hit?.status === "terkirim") {
-        notes[code] = hit.gerai
-          ? `unit kembali (dulu terkirim ke ${hit.gerai})`
-          : "unit kembali (dulu terkirim)";
-        added.push(code);
-      } else if (hit) {
-        rejected.push(`${code} berstatus ${hit.status} — tidak bisa diterima`);
       } else {
+        if (pairNote) notes[code] = pairNote;
+        else if (returnedNote) notes[code] = returnedNote;
         added.push(code);
       }
     }

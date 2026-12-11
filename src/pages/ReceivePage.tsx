@@ -25,6 +25,8 @@ import {
 } from "../lib/unitBarcodes";
 import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/button";
+import { loadItemPairs } from "../lib/itemPairs";
+import type { ItemPairMap } from "../lib/itemPairs";
 import {
   CardContent,
   CardDescription,
@@ -87,6 +89,24 @@ export function ReceivePage() {
    */
   const idempotencyKeysRef = useRef(new Map<string, string>());
   const [postedGroupKeys, setPostedGroupKeys] = useState<Set<string>>(new Set());
+  // Pasangan barang yang berbagi barcode (AC Indoor ↔ Outdoor): dimuat
+  // SEKALI saat halaman dibuka, dipakai validasi template — jangan fetch
+  // per barcode. Gagal muat = tanpa pengecualian (perilaku lama yang ketat).
+  const [itemPairs, setItemPairs] = useState<ItemPairMap>(new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+    loadItemPairs(supabase)
+      .then((map) => {
+        if (!cancelled) setItemPairs(map);
+      })
+      .catch(() => {
+        // Tanpa pengecualian pasangan — validasi tetap jalan (ketat).
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Lokasi Gudang Utama per jenis stok (tujuan Barang Masuk) — sama seperti
   // TransactionForm: kode STOK-* KHUSUS Gudang Utama, tanpa fallback.
@@ -153,6 +173,7 @@ export function ReceivePage() {
       const validated = await validateTemplateRows(parsed, {
         lookupItem: (query) => lookupItemBySkuOrName(supabase, query),
         lookupBarcodes: (codes) => lookupBarcodes(supabase, codes),
+        pairs: itemPairs,
       });
       setPreview(validated);
       setFileName(file.name);
