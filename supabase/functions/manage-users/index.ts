@@ -2,33 +2,65 @@
 // Superadmin kelola akun operasional (username + password).
 // Auth: hanya user dengan permission users.manage (dicek via JWT + RPC).
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// Versi terpin sama seperti sync-sheets (npm: specifier didukung runtime
+// Supabase Edge Functions) — jangan pakai esm.sh @2 tanpa pin: resolusi
+// versi saat boot bisa berubah/gagal dan memicu BOOT_ERROR.
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.117.3";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-
-const admin = createClient(SUPABASE_URL, SERVICE_KEY);
-
-// R-11 (audit 10 Des 2026): JANGAN ada fallback "*" — bila env kosong,
-// gagal keras saat startup supaya kesalahan konfigurasi ketahuan sebelum
-// endpoint melayani request apa pun. Nilai produksi:
-// ALLOWED_ORIGIN=https://assetflow-opal.vercel.app (sudah di-set sebagai
-// Supabase Secret; bila edge function di-deploy ulang, pastikan secret ini
-// tetap ada di dashboard Supabase → Edge Functions → Secrets).
-const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN");
-if (!ALLOWED_ORIGIN) {
-  throw new Error(
-    "ALLOWED_ORIGIN belum di-set di env Edge Function (contoh: https://assetflow-opal.vercel.app).",
-  );
+// R-11 (audit 10 Des 2026): JANGAN ada fallback "*" untuk CORS.
+// S-4 (14 Des 2026): validasi env TIDAK lagi throw di top-level — throw saat
+// modul dimuat membuat SEMUA request sah gagal BOOT_ERROR dan penyebabnya
+// tidak terlihat dari respons. Sekarang env divalidasi lazy di handler:
+// konfigurasi kurang/salah → 500 JSON terkendali (fail-closed: tanpa header
+// CORS sama sekali, operasi tidak dijalankan) + log nama env yang bermasalah
+// (tanpa nilai). ALLOWED_ORIGIN wajib di-set sebagai Supabase Secret,
+// contoh: https://assetflow-opal.vercel.app
+// (Dashboard → Edge Functions → Secrets).
+interface EnvConfig {
+  supabaseUrl: string;
+  serviceKey: string;
+  anonKey: string;
+  allowedOrigin: string;
 }
 
-const cors = {
-  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+function loadEnv(): { env: EnvConfig } | { missing: string[] } {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim();
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")?.trim();
+  const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN")?.trim();
+
+  const missing: string[] = [];
+  if (!supabaseUrl) missing.push("SUPABASE_URL");
+  if (!serviceKey) missing.push("SUPABASE_SERVICE_ROLE_KEY");
+  if (!anonKey) missing.push("SUPABASE_ANON_KEY");
+  // Origin harus URL http(s) eksplisit satu origin — "*" atau nilai ngawur
+  // diperlakukan sama seperti belum di-set (fail-closed).
+  let originOk = false;
+  if (allowedOrigin && allowedOrigin !== "*") {
+    try {
+      const u = new URL(allowedOrigin);
+      originOk =
+        (u.protocol === "https:" || u.hostname === "localhost") &&
+        u.origin === allowedOrigin.replace(/\/$/, "");
+    } catch {
+      originOk = false;
+    }
+  }
+  if (!originOk) missing.push("ALLOWED_ORIGIN");
+
+  if (missing.length > 0) return { missing };
+  return {
+    env: {
+      supabaseUrl: supabaseUrl!,
+      serviceKey: serviceKey!,
+      anonKey: anonKey!,
+      allowedOrigin: allowedOrigin!.replace(/\/$/, ""),
+    },
+  };
+}
 
 async function writeAudit(
+  admin: SupabaseClient,
   actorId: string | null,
   action: string,
   entityId: string,
@@ -47,14 +79,40 @@ async function writeAudit(
   }
 }
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...cors, "Content-Type": "application/json" },
-  });
-}
-
 Deno.serve(async (req) => {
+  // Validasi env lazy (S-4): modul selalu berhasil dimuat; konfigurasi yang
+  // kurang menghasilkan 500 JSON terkendali, bukan BOOT_ERROR. Fail-closed:
+  // tanpa ALLOWED_ORIGIN yang valid tidak ada header CORS dan tidak ada
+  // operasi yang dijalankan.
+  const loaded = loadEnv();
+  if ("missing" in loaded) {
+    console.error(
+      `manage-users: konfigurasi env belum lengkap/salah: ${loaded.missing.join(", ")} ` +
+        "(set di Supabase Dashboard → Edge Functions → Secrets)",
+    );
+    return new Response(
+      JSON.stringify({
+        error:
+          "Konfigurasi server belum lengkap (env Edge Function). " +
+          "Hubungi Super Admin untuk memeriksa Secrets di Supabase Dashboard.",
+      }),
+      { status: 500, headers: { "Content-Type": "application/json" } },
+    );
+  }
+  const env = loaded.env;
+  const cors = {
+    "Access-Control-Allow-Origin": env.allowedOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  };
+  const json = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { ...cors, "Content-Type": "application/json" },
+    });
+  const admin = createClient(env.supabaseUrl, env.serviceKey, {
+    auth: { persistSession: false },
+  });
+
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
@@ -63,7 +121,7 @@ Deno.serve(async (req) => {
     const jwt = authHeader.replace(/^Bearer\s+/i, "");
     if (!jwt) return json({ error: "Unauthorized" }, 401);
 
-    const caller = createClient(SUPABASE_URL, ANON_KEY, {
+    const caller = createClient(env.supabaseUrl, env.anonKey, {
       global: { headers: { Authorization: `Bearer ${jwt}` } },
     });
     const { data: perm } = await caller.rpc("has_permission", { p_code: "users.manage" });
@@ -142,7 +200,7 @@ Deno.serve(async (req) => {
         return json({ error: `Gagal sinkron profil: ${pErr.message}` }, 500);
       }
 
-      await writeAudit(callerUser?.id ?? null, "USER_CREATE", created.user.id, {
+      await writeAudit(admin, callerUser?.id ?? null, "USER_CREATE", created.user.id, {
         username,
         role,
         display_name,
@@ -174,7 +232,7 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(acc.auth_user_id, { password });
       if (error) return json({ error: error.message }, 500);
 
-      await writeAudit(callerUser?.id ?? null, "USER_RESET_PASSWORD", acc.auth_user_id, {
+      await writeAudit(admin, callerUser?.id ?? null, "USER_RESET_PASSWORD", acc.auth_user_id, {
         username,
         role: acc.role,
       });
@@ -212,6 +270,7 @@ Deno.serve(async (req) => {
       if (bErr) return json({ error: `Gagal update status auth: ${bErr.message}` }, 500);
 
       await writeAudit(
+        admin,
         callerUser?.id ?? null,
         is_active ? "USER_ACTIVATE" : "USER_DEACTIVATE",
         acc.auth_user_id,

@@ -138,7 +138,7 @@ describe("smoke render semua halaman", () => {
         </MemoryRouter>
       );
       const bad = findLegacyClasses(container as unknown as HTMLElement);
-      const calls = errorSpy.mock.calls.map((c) => String(c[0])).join(" | ");
+      const calls = errorSpy.mock.calls.map((c: unknown[]) => String(c[0])).join(" | ");
       unmount();
       expect(calls).not.toContain("Uncaught");
       expect(bad).toEqual([]);

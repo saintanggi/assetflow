@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 
 // jsdom tidak menyediakan IntersectionObserver; Hairline menggunakannya
 // untuk tahu kapan figure terlihat di layar. Mock no-op cukup untuk tes:

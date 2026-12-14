@@ -11,7 +11,7 @@
 | Blok | Dipakai di langkah | Ditempel di | Ukuran |
 |---|---|---|---|
 | **BLOK A** — tabel & fungsi database | Langkah 1 | Supabase → **SQL Editor** → New query → Run | 307 baris |
-| **BLOK B** — mesin sinkron (Edge Function) | Langkah 2 | Supabase → **Edge Functions** → Create function `sync-sheets` → Deploy | 1721 baris |
+| **BLOK B** — mesin sinkron (Edge Function) | Langkah 2 | Supabase → **Edge Functions** → Create function `sync-sheets` → Deploy | 1726 baris |
 | **BLOK C** — jadwal otomatis tiap 15 menit | Langkah 4 | Supabase → **SQL Editor** → New query → Run (ganti 2 tulisan dulu) | 46 baris |
 
 **Alur singkat:** A dulu → B → (buka aplikasi: Tes koneksi, Simpan, Pratinjau, Sinkron sekarang) → C → Merge PR #4 → cek di `CEK-SINKRON.md`.
@@ -1885,9 +1885,29 @@ Deno.serve(async (req: Request) => {
 
     const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
+    // R-6 (audit 10 Des 2026): cek permission SEBELUM membaca konfigurasi
+    // sumber. Sebelumnya source_id yang tidak ada membalas 404 sedangkan
+    // yang ada membalas 403 untuk pemanggil tak berizin — oracle untuk
+    // menebak keberadaan sumber. Sekarang anon/user tak berizin selalu
+    // menerima 403 yang sama, apa pun isi body-nya. Service role (cron)
+    // melewati cek ini seperti sebelumnya.
+    let actorId: string | null = null;
+    if (!isService) {
+      const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+        auth: { persistSession: false },
+      });
+      const { data: userData } = await userClient.auth.getUser();
+      actorId = userData?.user?.id ?? null;
+      const { data: boleh } = await userClient.rpc("has_permission", { p_code: "settings.manage" });
+      const { data: superAdmin } = await userClient.rpc("is_super_admin");
+      if (!boleh && !superAdmin) {
+        return json({ error: "Hanya Super Admin (settings.manage) yang bisa menjalankan sinkronisasi." }, 403);
+      }
+    }
+
     // Sumber konfigurasi: dari tabel (source_id) atau parameter langsung.
     let cfg: SourceConfig | null = null;
-    let actorId: string | null = null;
 
     if (typeof body.source_id === "string" && body.source_id) {
       const { data, error } = await db
@@ -1962,21 +1982,6 @@ Deno.serve(async (req: Request) => {
         }
       }
       return json({ ok: true, sources: (sources ?? []).length, hasil });
-    }
-
-    // Aksi oleh pengguna: wajib punya settings.manage / super admin.
-    if (!isService) {
-      const userClient = createClient(SUPABASE_URL, ANON_KEY, {
-        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-        auth: { persistSession: false },
-      });
-      const { data: userData } = await userClient.auth.getUser();
-      actorId = userData?.user?.id ?? null;
-      const { data: boleh } = await userClient.rpc("has_permission", { p_code: "settings.manage" });
-      const { data: superAdmin } = await userClient.rpc("is_super_admin");
-      if (!boleh && !superAdmin) {
-        return json({ error: "Hanya Super Admin (settings.manage) yang bisa menjalankan sinkronisasi." }, 403);
-      }
     }
 
     if (action === "test") {
