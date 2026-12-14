@@ -1,9 +1,11 @@
 -- Perbaikan keamanan lanjutan 14 Des 2026 (temuan S-1, S-2, R-1, R-4
 -- dari Uji_Keamanan_AssetFlow_20261214.md + filter kategori katalog publik).
 --
--- STATUS: file ini BELUM diterapkan ke database produksi. Terapkan hanya
--- setelah ditinjau; pengujian dilakukan di transaksi ROLLBACK (simulasi
--- peran admin_ho/helper/admin_gudang/anon), tanpa mengubah data produksi.
+-- STATUS: SUDAH diterapkan ke database produksi 14 Des 2026 sore
+-- (atas Gas Anggi) dan terverifikasi probe anon: kategori aktif terbaca,
+-- kolom description ditolak, app_settings anon kosong. Pengujian sebelum
+-- penerapan dilakukan di transaksi ROLLBACK (simulasi peran
+-- admin_ho/helper/admin_gudang/anon), tanpa mengubah data produksi.
 --
 -- Isi:
 -- 1. S-1 app_settings: SELECT tidak lagi untuk semua authenticated,
