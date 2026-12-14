@@ -14,7 +14,6 @@ import { formatShipError } from "../features/requests/shipStock";
 import { generateSkus } from "../lib/sku";
 import { cn } from "../lib/utils";
 import { formatDate } from "../lib/format";
-import { SheetSyncPanel } from "../features/sync/SheetSyncPanel";
 import { formatUploadPreviewSummary, groupSkippedRows } from "../lib/uploadPreview";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader } from "../components/PageHeader";
@@ -1701,7 +1700,6 @@ export function RequestUploadPage() {
             </div>
           </CardContent>
         </GlassCard>
-        <SheetSyncPanel />
         </div>
       </div>
     </div>
