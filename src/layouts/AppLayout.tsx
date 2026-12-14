@@ -184,7 +184,7 @@ function NavEntry({
           type="button"
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-300 transition-colors hover:bg-white/10 hover:text-white",
+            "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
             collapsed && "justify-center px-2"
           )}
           title={collapsed ? item.label : undefined}
@@ -192,7 +192,7 @@ function NavEntry({
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {!collapsed && <span className="flex-1 text-left">{item.label}</span>}
           {!collapsed && (
-            <ChevronDown className={cn("h-4 w-4 text-ink-300 transition-transform", open && "rotate-180")} />
+            <ChevronDown className={cn("h-4 w-4 text-white/70 transition-transform", open && "rotate-180")} />
           )}
         </button>
         {open && !collapsed && (
@@ -204,8 +204,8 @@ function NavEntry({
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-ink-300 transition-colors hover:bg-white/10 hover:text-white",
-                    isActive && "bg-brand-600/25 font-medium text-white hover:bg-brand-600/25 hover:text-white"
+                    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
+                    isActive && "bg-info-600 font-extrabold text-[#ffffff] hover:bg-info-600 hover:text-[#ffffff]"
                   )
                 }
               >
@@ -224,18 +224,15 @@ function NavEntry({
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-300 transition-colors hover:bg-white/10 hover:text-white",
-          isActive && "bg-brand-600/25 text-white hover:bg-brand-600/25 hover:text-white",
+          "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
+          isActive && "bg-info-600 font-extrabold text-[#ffffff] hover:bg-info-600 hover:text-[#ffffff]",
           collapsed && "justify-center px-2"
         )
       }
       title={collapsed ? item.label : undefined}
     >
-      {({ isActive }) => (
+      {() => (
         <>
-          {isActive && (
-            <span className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-brand-600" />
-          )}
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
           {!collapsed && badgeCount !== undefined && badgeCount > 0 && (
@@ -361,7 +358,7 @@ function SidebarContent({
               <span className="relative inline-flex h-2 w-2 rounded-full bg-ok-500" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-white">
+              <p className="truncate text-sm font-bold text-white">
                 {displayName}
               </p>
               <p className="truncate text-xs text-ink-300">
@@ -373,7 +370,7 @@ function SidebarContent({
         <Button
           variant="ghost"
           size="sm"
-          className="w-full justify-start text-ink-300 hover:bg-white/10 hover:text-white"
+          className="w-full justify-start font-bold text-ink-300 hover:bg-white/10 hover:text-white"
           onClick={async () => {
             await signOut();
             navigate("/login");
@@ -526,8 +523,8 @@ function BottomNav({
               to={item.to}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium",
-                isActive ? "text-white" : "text-ink-300"
+                "relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-bold",
+                isActive ? "text-white" : "text-white/70"
               )}
             >
               <span className="relative">
@@ -540,7 +537,7 @@ function BottomNav({
               </span>
               {item.label}
               {isActive && (
-                <span className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-brand-600" />
+                <span className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-info-600" />
               )}
             </Link>
           );
@@ -723,7 +720,7 @@ export function AppLayout(): ReactNode {
                 <span
                   className={cn(
                     "truncate",
-                    i === crumbs.length - 1 ? "font-medium text-white" : "text-ink-300"
+                    i === crumbs.length - 1 ? "font-bold text-white" : "font-semibold text-ink-300"
                   )}
                 >
                   {c}
@@ -736,7 +733,7 @@ export function AppLayout(): ReactNode {
             <Link
               to="/publik"
               target="_blank"
-              className="hidden rounded-lg px-3 py-2 text-sm text-ink-300 transition-colors hover:bg-white/10 hover:text-white sm:block"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-ink-300 transition-colors hover:bg-white/10 hover:text-white sm:block"
             >
               Lihat situs publik
             </Link>
@@ -865,7 +862,7 @@ export function AppLayout(): ReactNode {
                     <Link
                       to="/pengaturan"
                       onClick={() => setAccountOpen(false)}
-                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-300 transition-colors hover:bg-white/10"
+                      className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ink-300 transition-colors hover:bg-white/10"
                     >
                       <Settings className="h-4 w-4 text-ink-300" /> Pengaturan
                     </Link>
@@ -877,7 +874,7 @@ export function AppLayout(): ReactNode {
                       await signOut();
                       navigate("/login");
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-brand-200 transition-colors hover:bg-brand-600/20"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-brand-200 transition-colors hover:bg-brand-600/20"
                   >
                     <LogOut className="h-4 w-4" /> Keluar
                   </button>

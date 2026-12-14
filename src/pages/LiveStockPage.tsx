@@ -27,6 +27,7 @@ import { Label } from "../components/ui/label";
 import { Select } from "../components/ui/select";
 import { CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { cn } from "../lib/utils";
+import { stockCellAccent, stockHeadAccent } from "../lib/stockColumnAccent";
 import { DataTable } from "../components/DataTable";
 import { exportToCsv } from "../lib/csv";
 
@@ -254,23 +255,35 @@ const liveStockColumns: ColumnDef<LiveStockRow, unknown>[] = [
   {
     header: "Stok Awal",
     accessorKey: "stokAwal",
-    cell: ({ row }) => <span className={right}>{fmt(row.original.stokAwal)}</span>,
+    meta: { headClassName: stockHeadAccent.awal },
+    cell: ({ row }) => <span className={`${right} tnum font-bold`}>{fmt(row.original.stokAwal)}</span>,
   },
   {
     header: "IN",
     accessorKey: "inQty",
-    cell: ({ row }) => <span className={right}>{fmt(row.original.inQty)}</span>,
+    meta: { headClassName: stockHeadAccent.masuk },
+    cell: ({ row }) => (
+      <span className={cn(right, "tnum font-extrabold", stockCellAccent.masuk)}>
+        {row.original.inQty >= 0 ? `+${fmt(row.original.inQty)}` : fmt(row.original.inQty)}
+      </span>
+    ),
   },
   {
     header: "OUT",
     accessorKey: "outQty",
-    cell: ({ row }) => <span className={right}>{fmt(row.original.outQty)}</span>,
+    meta: { headClassName: stockHeadAccent.keluar },
+    cell: ({ row }) => (
+      <span className={cn(right, "tnum font-extrabold", stockCellAccent.keluar)}>
+        {row.original.outQty >= 0 ? `-${fmt(row.original.outQty)}` : fmt(row.original.outQty)}
+      </span>
+    ),
   },
   {
     header: "Stok Akhir",
     accessorKey: "stokAkhir",
+    meta: { headClassName: stockHeadAccent.akhir, cellClassName: stockCellAccent.akhir },
     cell: ({ row }) => (
-      <span className={`${right} inline-flex items-center gap-1 font-medium`}>
+      <span className={`${right} tnum inline-flex items-center gap-1 text-[15px] font-black`}>
         {!row.original.reconciled && (
           <AlertTriangle
             className="h-3.5 w-3.5 text-warn-500"

@@ -30,6 +30,10 @@ import { EmptyState } from "./EmptyState";
 declare module "@tanstack/react-table" {
   interface ColumnMeta<TData, TValue> {
     stickyRight?: boolean;
+    /** Kelas tambahan kepala kolom (mis. aksen warna kolom stok). */
+    headClassName?: string;
+    /** Kelas tambahan sel kolom (mis. latar aksen STOK AKHIR). */
+    cellClassName?: string;
   }
 }
 
@@ -311,6 +315,7 @@ export function DataTable<TData>({
                       dark={dark}
                       className={cn(
                         compact && "h-9 px-2.5",
+                        h.column.columnDef.meta?.headClassName,
                         sticky && "sticky right-0 z-10",
                         sticky && (dark ? "bg-ink-800" : "bg-[#ffffff]")
                       )}
@@ -346,6 +351,7 @@ export function DataTable<TData>({
                         key={cell.id}
                         className={cn(
                           compact && "px-2.5 py-2",
+                          cell.column.columnDef.meta?.cellClassName,
                           sticky && "sticky right-0 z-10",
                           sticky && (dark ? "bg-ink-800" : "bg-[#ffffff]")
                         )}

@@ -20,6 +20,18 @@
   --c-brand-100: 254 226 226;
   --c-brand-200: 254 202 202;
   --c-shell: 31 41 55;
+  /* Aksen kolom stok (14 Des 2026): pasangan latar+teks per makna kolom,
+   * dipilih agar kontrasnya tinggi di permukaan tabel mode ini — hijau IN,
+   * merah OUT, biru STOK AKHIR, amber URGENT. Mengikuti tema aplikasi,
+   * bukan prop dark tabel (permukaan tabel ikut tema). */
+  --acc-in-bg: 5 46 22;
+  --acc-in-text: 74 222 128;
+  --acc-out-bg: 69 10 10;
+  --acc-out-text: 252 165 165;
+  --acc-akhir-cell-bg: 23 37 84;
+  --acc-akhir-cell-text: 191 219 254;
+  --acc-urgent-bg: 69 26 3;
+  --acc-urgent-text: 251 191 36;
 }
 
 [data-theme="light"] {
@@ -33,6 +45,16 @@
   --c-brand-100: 183 28 28;
   --c-brand-200: 153 27 27;
   --c-shell: 255 255 255;
+  /* Aksen kolom stok mode terang: latar pastel + teks tua sewarna,
+   * kontras tinggi di atas permukaan tabel terang. */
+  --acc-in-bg: 220 252 231;
+  --acc-in-text: 22 101 52;
+  --acc-out-bg: 254 226 226;
+  --acc-out-text: 153 27 27;
+  --acc-akhir-cell-bg: 239 246 255;
+  --acc-akhir-cell-text: 30 58 138;
+  --acc-urgent-bg: 254 243 199;
+  --acc-urgent-text: 146 64 14;
 }
 
 body {

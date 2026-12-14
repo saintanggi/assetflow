@@ -9,6 +9,7 @@ import { fetchStockAlerts, type StockAlertRow } from "../lib/paginationRpc";
 import { isReadyConditionLocation } from "../lib/stockLocations";
 import { alertLevelVariant, badgeDarkClass } from "../lib/statusColors";
 import { cn } from "../lib/utils";
+import { stockCellAccent, stockHeadAccent } from "../lib/stockColumnAccent";
 import { PageHeader } from "../components/PageHeader";
 import { CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
@@ -61,9 +62,9 @@ const alertColumns: ColumnDef<AlertRow, unknown>[] = [
     accessorKey: "name",
     cell: ({ row }) => (
       <div>
-        <div className="font-medium">{row.original.name}</div>
+        <div className="font-bold">{row.original.name}</div>
         {row.original.brand && (
-          <div className="text-xs text-ink-300">{row.original.brand}</div>
+          <div className="text-xs font-semibold text-ink-300">{row.original.brand}</div>
         )}
       </div>
     ),
@@ -73,23 +74,29 @@ const alertColumns: ColumnDef<AlertRow, unknown>[] = [
     header: "Stok Siap (Baru)",
     accessorKey: "readyStock",
     cell: ({ row }) => (
-      <span className="tnum text-right font-semibold">{fmt(row.original.readyStock)}</span>
+      <span className="tnum text-right font-extrabold">{fmt(row.original.readyStock)}</span>
     ),
   },
   {
     header: "Total Semua",
     accessorKey: "totalStock",
-    cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.totalStock)}</span>,
+    meta: { headClassName: stockHeadAccent.akhir, cellClassName: stockCellAccent.akhir },
+    cell: ({ row }) => (
+      <span className="tnum text-right text-[15px] font-black">{fmt(row.original.totalStock)}</span>
+    ),
   },
   {
     header: "Stok Aman Urgent",
     accessorKey: "safetyStock",
-    cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.safetyStock)}</span>,
+    meta: { headClassName: stockHeadAccent.urgent },
+    cell: ({ row }) => (
+      <span className={cn("tnum text-right font-bold", stockCellAccent.urgent)}>{fmt(row.original.safetyStock)}</span>
+    ),
   },
   {
     header: "Batas PO",
     accessorKey: "reorderPoint",
-    cell: ({ row }) => <span className="tnum text-right">{fmt(row.original.reorderPoint)}</span>,
+    cell: ({ row }) => <span className="tnum text-right font-bold">{fmt(row.original.reorderPoint)}</span>,
   },
   {
     header: "Status",

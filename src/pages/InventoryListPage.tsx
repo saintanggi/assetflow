@@ -18,6 +18,7 @@ import {
 } from "../lib/duplicateItemName";
 import { badgeDarkClass, stockStatusVariant } from "../lib/statusColors";
 import { cn } from "../lib/utils";
+import { stockHeadAccent } from "../lib/stockColumnAccent";
 import { useAuth } from "../context/AuthContext";
 import { formatQty } from "../lib/format";
 import { DataTable } from "../components/DataTable";
@@ -555,7 +556,7 @@ export function InventoryListPage() {
         cell: ({ row }) => (
           <Link
             to={`/persediaan/${row.original.id}`}
-            className="font-medium text-brand-200 hover:underline"
+            className="font-bold text-brand-200 hover:underline"
           >
             {row.original.name}
           </Link>
@@ -577,21 +578,24 @@ export function InventoryListPage() {
       {
         header: "Stok Baru",
         id: "stock_baru",
+        meta: { headClassName: stockHeadAccent.masuk },
         cell: ({ row }) => (
-          <span className="tnum font-semibold text-ok-100">{formatQty(row.original.stock_baru)}</span>
+          <span className="tnum font-extrabold text-ok-100">{formatQty(row.original.stock_baru)}</span>
         ),
       },
       {
         header: "Stok Retur",
         id: "stock_retur",
+        meta: { headClassName: stockHeadAccent.urgent },
         cell: ({ row }) => (
-          <span className="tnum font-semibold text-warn-100">{formatQty(row.original.stock_retur)}</span>
+          <span className="tnum font-extrabold text-warn-100">{formatQty(row.original.stock_retur)}</span>
         ),
       },
       {
         header: "Stok Min",
         accessorKey: "min_stock",
-        cell: ({ row }) => formatQty(row.original.min_stock),
+        meta: { headClassName: stockHeadAccent.urgent },
+        cell: ({ row }) => <span className="tnum font-bold">{formatQty(row.original.min_stock)}</span>,
       },
       {
         header: "Status Stok",
@@ -701,7 +705,7 @@ export function InventoryListPage() {
             <div className="flex items-start justify-between gap-2">
               <Link
                 to={`/persediaan/${row.id}`}
-                className="font-medium text-brand-200 hover:underline"
+                className="font-bold text-brand-200 hover:underline"
               >
                 {row.name}
               </Link>

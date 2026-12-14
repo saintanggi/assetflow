@@ -209,18 +209,18 @@ function StatTile({
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-ink-300">
+            <p className={cn("text-xs font-extrabold uppercase tracking-widest", toneClass)}>
               {label}
               {to && (
                 <ArrowUpRight className="ml-1 inline-block h-3.5 w-3.5 -translate-x-0.5 align-[-2px] text-ink-300 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
               )}
             </p>
-            <p className="tnum mt-2 text-4xl font-bold tracking-tight text-white">
+            <p className="tnum mt-2 text-4xl font-extrabold tracking-tight text-white">
               {numeric !== undefined
                 ? (format ? format(animated) : animated.toLocaleString("id-ID"))
                 : value}
             </p>
-            <p className="mt-1.5 text-xs text-ink-300">{sub}</p>
+            <p className="mt-1.5 text-xs font-semibold text-ink-300">{sub}</p>
           </div>
           <div
             className={cn(
@@ -294,7 +294,7 @@ function ActionCard({
             <DisplayIcon className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-white">{label}</span>
+            <span className="block truncate text-sm font-bold text-white">{label}</span>
             <span className="block truncate text-xs text-ink-300">
               {count > 0 ? sub : "Tidak ada antrean"}
             </span>
@@ -592,7 +592,7 @@ export function DashboardPage() {
             <h1 className="font-display text-2xl font-bold tracking-tight text-white">
               Command Center
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-500/30 bg-ok-500/10 px-2.5 py-1 text-xs font-semibold uppercase tracking-widest text-ok-100">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-500/30 bg-ok-500/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-ok-100">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok-500 opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-ok-500" />
@@ -710,7 +710,7 @@ export function DashboardPage() {
         <GlassCard className="animate-glass-in lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="font-display text-base text-white">
+              <CardTitle className="font-display text-base font-bold text-white">
                 Aktivitas Transaksi
               </CardTitle>
               <p className="mt-0.5 text-xs text-ink-300">14 hari terakhir</p>
@@ -764,7 +764,7 @@ export function DashboardPage() {
         {/* Live feed */}
         <GlassCard className="animate-glass-in" style={{ animationDelay: "90ms" }}>
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">Aktivitas Terakhir</CardTitle>
+            <CardTitle className="font-display text-base font-bold text-white">Aktivitas Terakhir</CardTitle>
             <p className="mt-0.5 text-xs text-ink-300">Dokumen terbaru tercatat</p>
           </CardHeader>
           <CardContent className="space-y-1">
@@ -811,7 +811,7 @@ export function DashboardPage() {
         {/* Stock per location */}
         <GlassCard className="animate-glass-in lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-display text-base text-white">
+            <CardTitle className="flex items-center gap-2 font-display text-base font-bold text-white">
               <Warehouse className="h-4 w-4 text-warn-500" />
               Distribusi Stok per Lokasi
             </CardTitle>
@@ -846,7 +846,7 @@ export function DashboardPage() {
         {/* Asset status donut */}
         <GlassCard className="animate-glass-in" style={{ animationDelay: "90ms" }}>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-display text-base text-white">
+            <CardTitle className="flex items-center gap-2 font-display text-base font-bold text-white">
               <Package className="h-4 w-4 text-warn-500" />
               Aset per Status
             </CardTitle>

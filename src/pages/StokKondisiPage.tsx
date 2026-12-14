@@ -11,6 +11,7 @@ import { formatQty, todayLocalDate } from "../lib/format";
 import { exportToCsv } from "../lib/csv";
 import { loadStockReport } from "../lib/stockPeriod";
 import { cn } from "../lib/utils";
+import { stockCellAccent, stockHeadAccent } from "../lib/stockColumnAccent";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader } from "../components/PageHeader";
 import { DataTable } from "../components/DataTable";
@@ -365,7 +366,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       header: "ITEM",
       accessorKey: "itemName",
       cell: ({ row }) => (
-        <span className="inline-flex items-center gap-1 font-medium">
+        <span className="inline-flex items-center gap-1 font-bold">
           {row.original.itemName}
           {!row.original.reconciled && (
             <span title="Saldo tidak sama dengan Stok Awal dasar + seluruh mutasi. Laporan tetap seimbang; selaraskan stok awal dasar di menu Live Stok.">
@@ -382,38 +383,45 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
     {
       header: "STOK AWAL",
       accessorKey: "stokAwal",
-      cell: ({ row }) => <span className="tnum">{formatQty(row.original.stokAwal)}</span>,
+      meta: { headClassName: stockHeadAccent.awal },
+      cell: ({ row }) => <span className="tnum font-bold">{formatQty(row.original.stokAwal)}</span>,
     },
     {
       header: "TOTAL IN",
       accessorKey: "totalIn",
+      meta: { headClassName: stockHeadAccent.masuk },
       cell: ({ row }) => (
-        <span className="tnum font-semibold text-ok-500">+{formatQty(row.original.totalIn)}</span>
+        <span className={cn("tnum font-extrabold", stockCellAccent.masuk)}>+{formatQty(row.original.totalIn)}</span>
       ),
     },
     {
       header: "TOTAL OUT",
       accessorKey: "totalOut",
+      meta: { headClassName: stockHeadAccent.keluar },
       cell: ({ row }) => (
-        <span className="tnum font-semibold text-brand-200">-{formatQty(row.original.totalOut)}</span>
+        <span className={cn("tnum font-extrabold", stockCellAccent.keluar)}>-{formatQty(row.original.totalOut)}</span>
       ),
     },
     {
       header: "STOK AKHIR",
       accessorKey: "stokAkhir",
+      meta: { headClassName: stockHeadAccent.akhir, cellClassName: stockCellAccent.akhir },
       cell: ({ row }) => (
-        <span className="tnum font-bold">{formatQty(row.original.stokAkhir)}</span>
+        <span className="tnum text-[15px] font-black">{formatQty(row.original.stokAkhir)}</span>
       ),
     },
     {
       header: "STOK AMAN URGENT",
       accessorKey: "safetyStock",
-      cell: ({ row }) => <span className="tnum">{formatQty(row.original.safetyStock)}</span>,
+      meta: { headClassName: stockHeadAccent.urgent },
+      cell: ({ row }) => (
+        <span className={cn("tnum font-bold", stockCellAccent.urgent)}>{formatQty(row.original.safetyStock)}</span>
+      ),
     },
     {
       header: "BATAS PO",
       accessorKey: "reorderPoint",
-      cell: ({ row }) => <span className="tnum">{formatQty(row.original.reorderPoint)}</span>,
+      cell: ({ row }) => <span className="tnum font-bold">{formatQty(row.original.reorderPoint)}</span>,
     },
     {
       header: "STATUS",
@@ -556,26 +564,26 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">TOTAL STOK AWAL</p>
-            <p className="tnum font-display text-xl font-bold text-white">{formatQty(totals.awal)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-white">TOTAL STOK AWAL</p>
+            <p className="tnum font-display text-xl font-extrabold text-white">{formatQty(totals.awal)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">TOTAL IN</p>
-            <p className="tnum font-display text-xl font-bold text-ok-500">+{formatQty(totals.in)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-ok-100">TOTAL IN</p>
+            <p className="tnum font-display text-xl font-extrabold text-ok-100">+{formatQty(totals.in)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">TOTAL OUT</p>
-            <p className="tnum font-display text-xl font-bold text-brand-200">-{formatQty(totals.out)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-brand-100">TOTAL OUT</p>
+            <p className="tnum font-display text-xl font-extrabold text-brand-100">-{formatQty(totals.out)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">TOTAL STOK AKHIR</p>
-            <p className="tnum font-display text-xl font-bold text-warn-500">{formatQty(totals.akhir)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-info-100">TOTAL STOK AKHIR</p>
+            <p className="tnum font-display text-xl font-extrabold text-info-100">{formatQty(totals.akhir)}</p>
           </CardContent>
         </GlassCard>
       </div>
@@ -583,14 +591,14 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       <GlassCard>
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm text-ink-300">Filter:</span>
+            <span className="text-sm font-semibold text-ink-300">Filter:</span>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
             />
-            <span className="text-sm text-ink-300">s/d</span>
+            <span className="text-sm font-semibold text-ink-300">s/d</span>
             <input
               type="date"
               value={dateTo}

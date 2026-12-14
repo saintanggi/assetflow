@@ -44,7 +44,7 @@ export function TableHeader({
 }: HTMLAttributes<HTMLTableSectionElement> & TableDarkProps) {
   const dark = useDarkProp(darkProp);
   return (
-    <thead className={cn(dark ? "bg-white/5" : "bg-ink-50", className)} {...props} />
+    <thead className={cn(dark ? "bg-white/10" : "bg-[#EEF2F7]", className)} {...props} />
   );
 }
 
@@ -54,7 +54,7 @@ export function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSecti
 
 export function TableFooter({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <tfoot className={cn("border-t border-ink-200 bg-ink-50 font-medium", className)} {...props} />
+    <tfoot className={cn("border-t border-ink-200 bg-ink-50 font-bold", className)} {...props} />
   );
 }
 
@@ -87,8 +87,11 @@ export function TableHead({
   return (
     <th
       className={cn(
-        "h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wide",
-        dark ? "text-ink-300" : "text-ink-500",
+        "h-11 px-4 text-left align-middle text-xs font-extrabold uppercase tracking-wider",
+        // dark = permukaan ikut tema (gelap di mode gelap, abu muda di mode
+        // terang) -> teks token white yang ikut tema; terang literal
+        // (kartu/dialog putih di kedua mode) -> teks gelap literal.
+        dark ? "text-white" : "text-[#111827]",
         "whitespace-nowrap",
         className
       )}
