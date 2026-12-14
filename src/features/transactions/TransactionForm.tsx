@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import { fetchAllPages } from "../../lib/supabasePagination";
 import { findLocationByCondition } from "../../lib/stockLocations";
 import { serializeProofUrls } from "../../lib/proofUrls";
+import { isEditablePasteTarget } from "../../lib/pasteTarget";
 import { buildSearchPattern, formatQty, todayLocalDate } from "../../lib/format";
 import {
   asLookupHits,
@@ -563,9 +564,13 @@ export function TransactionForm({
   // Tempel (paste) gambar dari clipboard — mis. hasil screenshot/snip dari WA
   // yang sudah di-copy. Bisa ditempel berkali-kali untuk melampirkan banyak SJ.
   // Hanya bereaksi kalau clipboard berisi GAMBAR; paste teks tidak diganggu.
+  // Paste yang targetnya kolom teks TIDAK dicegat: copy sel Excel membawa
+  // format bitmap gambar selain teks, jadi paste barcode ke textarea harus
+  // tetap menempel sebagai teks, bukan terlampir sebagai foto SJ.
   useEffect(() => {
     if (!usesJenisStok) return;
     const onPaste = (e: ClipboardEvent) => {
+      if (isEditablePasteTarget(e.target)) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       const imageFiles: File[] = [];

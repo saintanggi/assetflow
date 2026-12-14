@@ -101,6 +101,22 @@ async function pickBarangAndJenis(jenis = "baru") {
   fireEvent.change(screen.getByLabelText("Qty baris 1"), { target: { value: "5" } });
 }
 
+function dispatchPaste(
+  target: Element | Document,
+  items: { type: string; getAsFile: () => File | null }[]
+) {
+  const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+  Object.defineProperty(event, "clipboardData", { value: { items } });
+  fireEvent(target, event);
+  return event;
+}
+
+async function openBarcodeTextarea() {
+  await pickBarangAndJenis("baru");
+  fireEvent.click(screen.getByRole("button", { name: /Tempel banyak/ }));
+  return screen.getByLabelText("Tempel barcode baris 1");
+}
+
 describe("TransactionForm — multi foto surat jalan", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -311,5 +327,81 @@ describe("TransactionForm — multi foto surat jalan", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       "Foto dari clipboard ditambahkan (total 2 foto)."
     );
+  });
+
+  it("paste gambar+teks (copy sel Excel) ke textarea barcode TIDAK dicegat jadi foto SJ", async () => {
+    render(
+      <TransactionForm
+        typeLabel="Barang Masuk"
+        type="in"
+        needSource={false}
+        needDest={true}
+        submitLabel="Simpan Barang Masuk"
+      />
+    );
+    const textarea = await openBarcodeTextarea();
+
+    // Copy sel Excel membawa teks barcode DAN format bitmap gambar.
+    const bitmap = new File(["bitmap"], "image.png", { type: "image/png" });
+    const event = dispatchPaste(textarea, [
+      { type: "text/plain", getAsFile: () => null },
+      { type: "image/png", getAsFile: () => bitmap },
+    ]);
+
+    // Tidak dicegat: teks barcode menempel seperti biasa (jsdom tidak
+    // menjalankan aksi paste bawaan, jadi yang dibuktikan adalah
+    // tidak adanya preventDefault), dan tidak ada foto yang terlampir.
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByText(/foto terlampir/)).toBeNull();
+    expect(mocks.toastSuccess).not.toHaveBeenCalledWith(
+      expect.stringContaining("Foto dari clipboard")
+    );
+  });
+
+  it("paste gambar di luar kolom teks tetap dicegat dan terlampir sebagai foto SJ", async () => {
+    render(
+      <TransactionForm
+        typeLabel="Barang Masuk"
+        type="in"
+        needSource={false}
+        needDest={true}
+        submitLabel="Simpan Barang Masuk"
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("Jenis Stok")).toBeInTheDocument();
+    });
+
+    for (const name of ["sj-1.png", "sj-2.png"]) {
+      const file = new File([name], name, { type: "image/png" });
+      const event = dispatchPaste(document.body, [
+        { type: "image/png", getAsFile: () => file },
+      ]);
+      expect(event.defaultPrevented).toBe(true);
+    }
+
+    await waitFor(() => {
+      expect(screen.getByText("2/10 foto terlampir")).toBeInTheDocument();
+    });
+  });
+
+  it("paste teks murni ke textarea barcode tidak diganggu", async () => {
+    render(
+      <TransactionForm
+        typeLabel="Barang Masuk"
+        type="in"
+        needSource={false}
+        needDest={true}
+        submitLabel="Simpan Barang Masuk"
+      />
+    );
+    const textarea = await openBarcodeTextarea();
+
+    const event = dispatchPaste(textarea, [
+      { type: "text/plain", getAsFile: () => null },
+    ]);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByText(/foto terlampir/)).toBeNull();
   });
 });
