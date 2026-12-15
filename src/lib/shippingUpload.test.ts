@@ -3,6 +3,10 @@ import * as XLSX from "xlsx";
 import {
   SHIPPING_HEADERS,
   aggregateGroup,
+  splitText,
+  planPreviewFulfillment,
+  escapeIlikePattern,
+  aggregateByGroup,
   appendAutoApproveNote,
   buildDupIndex,
   decideUploadRollback,
@@ -10,6 +14,10 @@ import {
   findDuplicateRowsInFile,
   groupKeyOf,
   isPendingStatus,
+  isPendingTerkirim,
+  collectStatusWarnings,
+  shouldCallShipRpc,
+  summarizeImportGroups,
   joinResiText,
   kondisiOf,
   matchPendingForLine,
@@ -927,5 +935,352 @@ describe("catatan persetujuan otomatis menunggu_stok (S-8)", () => {
   it("tidak mendobel bila alasan sudah ada", () => {
     const once = appendAutoApproveNote("Disetujui otomatis oleh upload dokumen — barang sudah terkirim.");
     expect(appendAutoApproveNote(once)).toBe(once);
+  });
+});
+
+describe("audit upload 15 Des 2026 — Batch 1", () => {
+  const row = (over: Partial<ParsedShippingRow> = {}): ParsedShippingRow => ({
+    ...({} as ParsedShippingRow), rowNo: 1, ticket: "T1", date: "2026-12-15",
+    itemName: "KURSI TRAINING", qty: 0, qtyExplicit: false, qtyUnreadable: false,
+    hasBarcode: false, barcode: "", resi: "", branch: "G", branchCode: "", ket: "",
+    typeBarang: "", statusRequest: "", statusAset: "ASSET RETUR", terkirim: "TERKIRIM",
+    ...over,
+  });
+
+  it("upload ulang blok QTY-merge anonim 23 tidak menggandakan qty", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: null, qty_requested: 23 },
+    ]);
+    const rows = [
+      row({ rowNo: 1, qty: 23, qtyExplicit: true }),
+      ...Array.from({ length: 22 }, (_, i) => row({ rowNo: i + 2 })),
+    ];
+    const { kept, skipped } = filterDuplicateRows(rows, () => "I1", index);
+    expect(kept).toHaveLength(0);
+    expect(skipped).toHaveLength(23);
+  });
+
+  it("tumpang tindih sebagian anonim dipangkas: tersimpan 5, file 23 → masuk 18", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: null, qty_requested: 5 },
+    ]);
+    const rows = [row({ rowNo: 1, qty: 23, qtyExplicit: true })];
+    const { kept, skipped } = filterDuplicateRows(rows, () => "I1", index);
+    expect(skipped).toHaveLength(0);
+    expect(kept).toHaveLength(1);
+    const lines = aggregateGroup(kept, () => "I1");
+    expect(lines.reduce((s, l) => s + l.qty, 0)).toBe(18);
+  });
+
+  it("tumpang tindih sebagian blok merge: tersimpan 5 dari blok 23 → sisa 18", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: null, qty_requested: 5 },
+    ]);
+    const rows = [
+      row({ rowNo: 1, qty: 23, qtyExplicit: true }),
+      ...Array.from({ length: 22 }, (_, i) => row({ rowNo: i + 2 })),
+    ];
+    const { kept } = filterDuplicateRows(rows, () => "I1", index);
+    const lines = aggregateGroup(kept, () => "I1");
+    expect(lines.reduce((s, l) => s + l.qty, 0)).toBe(18);
+  });
+
+  it("satu resi untuk 2 unit: upload ulang tidak lolos sebagian", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: "R-SAMA", qty_requested: 2 },
+    ]);
+    const rows = [
+      row({ rowNo: 1, qty: 2, qtyExplicit: true, resi: "R-SAMA" }),
+      row({ rowNo: 2, resi: "R-SAMA" }),
+    ];
+    const { kept, skipped } = filterDuplicateRows(rows, () => "I1", index);
+    expect(kept).toHaveLength(0);
+    expect(skipped).toHaveLength(2);
+  });
+
+  it("status terkirim varian pending dikenali, bukan dianggap terkirim", () => {
+    for (const v of ["PENDING", "PENDING SEBAGIAN", "BELUM TERKIRIM", "BELUM KIRIM", "MENUNGGU", "MENUNGGU STOK", "PROSES", "DALAM PROSES", "TERTUNDA"]) {
+      expect(isPendingTerkirim(v), v).toBe(true);
+    }
+    for (const v of ["TERKIRIM", "SUDAH TERKIRIM", "DIKIRIM", "DONE", "SELESAI", ""]) {
+      expect(isPendingTerkirim(v), v).toBe(false);
+    }
+    // Nilai tak dikenal: aman = pending (stok tidak terpotong), diperingatkan terpisah.
+    expect(isPendingTerkirim("ENTAH APA")).toBe(true);
+  });
+
+  it("agregasi memakai status pending varian", () => {
+    const lines = aggregateGroup(
+      [row({ qty: 2, qtyExplicit: true, terkirim: "BELUM TERKIRIM" })],
+      () => "I1",
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0].isPending).toBe(true);
+    expect(lines[0].qty).toBe(2);
+  });
+
+  it("status aset RUSAK/REPAIR dipetakan UNREADY, bukan BARU", () => {
+    expect(kondisiOf("ASSET RUSAK")).toBe("STOK-UNREADY");
+    expect(kondisiOf("REPAIR")).toBe("STOK-UNREADY");
+    expect(kondisiOf("ASSET BARU")).toBe("STOK-BARU");
+  });
+
+  it("peringatan status menyebut nilai tak dikenal + barisnya", () => {
+    const w = collectStatusWarnings([
+      row({ rowNo: 3, terkirim: "ENTAH APA", statusAset: "ASSET ANEH" }),
+      row({ rowNo: 4, terkirim: "", statusAset: "" }),
+      row({ rowNo: 5, terkirim: "TERKIRIM", statusAset: "ASSET RETUR" }),
+    ]);
+    expect(w.unknownTerkirim).toEqual([{ value: "ENTAH APA", rowNos: [3] }]);
+    expect(w.unknownStatusAset).toEqual([{ value: "ASSET ANEH", rowNos: [3] }]);
+    expect(w.emptyTerkirimRowNos).toEqual([4]);
+  });
+
+  it("grup semua pending tidak memanggil RPC kirim", () => {
+    expect(shouldCallShipRpc(true, 0)).toBe(false);
+    expect(shouldCallShipRpc(true, 2)).toBe(true);
+    expect(shouldCallShipRpc(false, 2)).toBe(false);
+  });
+
+  it("angka hasil impor tidak menghitung grup gagal", () => {
+    const totals = summarizeImportGroups([
+      { success: true, shippedBeforeFail: false, merged: false, itemCount: 2, totalQty: 10, fulfilledRows: 0, fulfilledQty: 0, autoApprovedRows: 0 },
+      { success: false, shippedBeforeFail: false, merged: true, itemCount: 3, totalQty: 7, fulfilledRows: 1, fulfilledQty: 2, autoApprovedRows: 1 },
+      { success: false, shippedBeforeFail: true, merged: true, itemCount: 1, totalQty: 4, fulfilledRows: 1, fulfilledQty: 4, autoApprovedRows: 0 },
+    ]);
+    expect(totals.reqCount).toBe(1);
+    expect(totals.mergedCount).toBe(0);
+    expect(totals.itemCount).toBe(2);
+    expect(totals.totalQty).toBe(10);
+    // Pelunasan yang benar-benar terkirim sebelum gagal tetap dihitung jujur.
+    expect(totals.fulfilledRows).toBe(1);
+    expect(totals.fulfilledQty).toBe(4);
+    expect(totals.autoApprovedRows).toBe(0);
+  });
+});
+
+describe("audit upload 15 Des 2026 — Batch 2", () => {
+  const row = (over: Partial<ParsedShippingRow> = {}): ParsedShippingRow => ({
+    ...({} as ParsedShippingRow), rowNo: 1, ticket: "T1", date: "2026-12-15",
+    itemName: "TIMBANGAN", qty: 1, qtyExplicit: true, qtyUnreadable: false,
+    hasBarcode: false, barcode: "", resi: "", branch: "Gerai A", branchCode: "", ket: "",
+    typeBarang: "", statusRequest: "", statusAset: "ASSET RETUR", terkirim: "TERKIRIM",
+    ...over,
+  });
+
+  it("nama barang merge vertikal: baris lanjutan beresi mewarisi nama + tiket + gerai", () => {
+    const { rows, droppedRows } = readSheet([
+      ["2026-12-15", "T1", "Gerai A", "", "TIMBANGAN", 2, "", "R-1", "", "", "", "ASSET RETUR", "TERKIRIM"],
+      ["", "", "", "", "", "", "", "R-2", "", "", "", "", ""],
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[1].itemName).toBe("TIMBANGAN");
+    expect(rows[1].ticket).toBe("T1");
+    expect(rows[1].branch).toBe("Gerai A");
+    expect(rows[1].resi).toBe("R-2");
+    expect(rows[1].inheritedItemName).toBe(true);
+    expect(droppedRows).toHaveLength(0);
+    const lines = aggregateGroup(rows, NAME_KEY);
+    expect(lines[0].qty).toBe(2);
+  });
+
+  it("baris nama kosong tanpa identitas dihitung terbuang beserta alasannya", () => {
+    const { rows, droppedRows } = readSheet([
+      ["2026-12-15", "T1", "Gerai A", "", "", 5, "catatan", "", "", "", "", "", ""],
+      ["2026-12-15", "T1", "Gerai A", "", "TIMBANGAN", 1, "", "R-1", "", "", "", "ASSET RETUR", "TERKIRIM"],
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(droppedRows).toHaveLength(1);
+    expect(droppedRows[0].rowNo).toBe(2);
+    expect(droppedRows[0].reason).toContain("NAMA BARANG kosong");
+  });
+
+  it("dedup sadar gerai: tiket+barang+resi sama beda gerai bukan duplikat", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: "R-1", qty_requested: 1, branch_name: "Gerai A", status_aset: "ASSET RETUR" },
+    ]);
+    const bedaGerai = filterDuplicateRows([row({ branch: "Gerai B", resi: "R-1" })], () => "I1", index);
+    expect(bedaGerai.kept).toHaveLength(1);
+    const samaGerai = filterDuplicateRows([row({ branch: " gerai  a ", resi: "R-1" })], () => "I1", index);
+    expect(samaGerai.skipped).toHaveLength(1);
+  });
+
+  it("dedup sadar kondisi: BARU vs RETUR bukan duplikat", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: "R-1", qty_requested: 1, branch_name: "Gerai A", status_aset: "ASSET RETUR" },
+    ]);
+    const baru = filterDuplicateRows([row({ statusAset: "ASSET BARU", resi: "R-1" })], () => "I1", index);
+    expect(baru.kept).toHaveLength(1);
+    const retur = filterDuplicateRows([row({ statusAset: "ASSET RETUR", resi: "R-1" })], () => "I1", index);
+    expect(retur.skipped).toHaveLength(1);
+  });
+
+  it("data lama tanpa gerai/kondisi tetap terdeteksi duplikat (wildcard)", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T1", request_date: "2026-12-15", item_id: "I1", barcode: null, resi: "R-1", qty_requested: 1 },
+    ]);
+    const { skipped } = filterDuplicateRows(
+      [row({ branch: "Gerai Mana Pun", statusAset: "ASSET BARU", resi: "R-1" })],
+      () => "I1",
+      index,
+    );
+    expect(skipped).toHaveLength(1);
+  });
+
+  it("baris tanpa tiket: barcode yang sudah terkirim terdeteksi duplikat", () => {
+    const index = buildDupIndex([
+      { ticket_no: "T-LAMA", request_date: "2026-12-15", item_id: "I1", barcode: "BC-1", resi: null, qty_requested: 1, branch_name: "Gerai A", status_aset: "ASSET RETUR" },
+    ]);
+    const dup = filterDuplicateRows(
+      [row({ ticket: "", barcode: "BC-1", hasBarcode: true })],
+      () => "I1",
+      index,
+    );
+    expect(dup.skipped).toHaveLength(1);
+    const baru = filterDuplicateRows(
+      [row({ ticket: "", barcode: "BC-2", hasBarcode: true })],
+      () => "I1",
+      index,
+    );
+    expect(baru.kept).toHaveLength(1);
+  });
+
+  it("blok campuran TERKIRIM + PENDING: qty terkirim tidak menyusut, pending tidak dikarang", () => {
+    const lines = aggregateGroup(
+      [
+        row({ rowNo: 1, qty: 2, qtyExplicit: true, terkirim: "TERKIRIM" }),
+        row({ rowNo: 2, qty: 0, qtyExplicit: false, terkirim: "PENDING" }),
+      ],
+      () => "I1",
+    );
+    const terkirim = lines.find((l) => !l.isPending);
+    const pending = lines.find((l) => l.isPending);
+    expect(terkirim?.qty).toBe(2);
+    expect(pending?.qty ?? 0).toBe(0);
+  });
+});
+
+describe("audit upload 15 Des 2026 — Batch 3", () => {
+  const row = (over: Partial<ParsedShippingRow> = {}): ParsedShippingRow => ({
+    ...({} as ParsedShippingRow), rowNo: 1, ticket: "T1", date: "2026-12-15",
+    itemName: "KABEL", qty: 1, qtyExplicit: true, qtyUnreadable: false,
+    hasBarcode: false, barcode: "", resi: "", branch: "Gerai A", branchCode: "", ket: "",
+    typeBarang: "", statusRequest: "", statusAset: "ASSET BARU", terkirim: "TERKIRIM",
+    ...over,
+  });
+
+  it("header varian dikenali: STATUS ASET, NO. TIKET, STATUS KIRIM, JUMLAH, NO RESI", () => {
+    const aoa = [
+      ["TANGGAL", "NO. TIKET", "GERAI", "NAMA BARANG", "JUMLAH", "NO RESI", "STATUS ASET", "STATUS KIRIM"],
+      ["2026-12-15", "T9", "Gerai B", "KABEL", 3, "R-9", "ASSET RETUR", "PENDING"],
+    ];
+    const { rows, missingColumns } = parseShippingSheet(aoa, XLSX);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].ticket).toBe("T9");
+    expect(rows[0].qty).toBe(3);
+    expect(rows[0].resi).toBe("R-9");
+    expect(rows[0].statusAset).toBe("ASSET RETUR");
+    expect(rows[0].terkirim).toBe("PENDING");
+    expect(missingColumns).toEqual([]);
+  });
+
+  it("kolom penting tidak ditemukan dilaporkan namanya", () => {
+    const aoa = [
+      ["NAMA BARANG", "QTY"],
+      ["KABEL", 2],
+    ];
+    const { rows, missingColumns } = parseShippingSheet(aoa, XLSX);
+    expect(rows).toHaveLength(1);
+    expect(missingColumns).toContain("STATUS TERKIRIM");
+    expect(missingColumns).toContain("STATUS ASSET");
+    expect(missingColumns).toContain("NO TICKET");
+  });
+
+  it("qty desimal 0,5 dan 2,5 tidak membengkak", () => {
+    const lines = aggregateGroup(
+      [row({ rowNo: 1, qty: 0.5 }), row({ rowNo: 2, itemName: "PIPA", qty: 2.5 })],
+      (r) => r.itemName,
+    );
+    expect(lines.find((l) => l.itemName === "KABEL")?.qty).toBe(0.5);
+    expect(lines.find((l) => l.itemName === "PIPA")?.qty).toBe(2.5);
+  });
+
+  it("STATUS ASSET campuran dalam blok dibagi per kondisi", () => {
+    const rows = [
+      row({ rowNo: 1, qty: 3, statusAset: "ASSET BARU" }),
+      row({ rowNo: 2, qty: 0, qtyExplicit: false, statusAset: "ASSET RETUR", resi: "R-2" }),
+      row({ rowNo: 3, qty: 0, qtyExplicit: false, statusAset: "ASSET RETUR", resi: "R-3" }),
+    ];
+    const lines = aggregateGroup(rows, () => "I1");
+    expect(lines.find((l) => l.kodeKondisi === "STOK-BARU")?.qty).toBe(1);
+    expect(lines.find((l) => l.kodeKondisi === "STOK-RETUR")?.qty).toBe(2);
+  });
+
+  it("kontinuitas blok toleran underscore vs spasi", () => {
+    const lines = aggregateGroup(
+      [
+        row({ rowNo: 1, itemName: "KABEL_OTG", qty: 2 }),
+        row({ rowNo: 2, itemName: "KABEL OTG", qty: 0, qtyExplicit: false, resi: "R-2" }),
+      ],
+      () => "I1",
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0].qty).toBe(2);
+  });
+
+  it("agregasi per grup: pratinjau sama dengan import untuk tiket terpisah gerai", () => {
+    const rows = [
+      row({ rowNo: 1, branch: "Gerai A", qty: 2 }),
+      row({ rowNo: 2, branch: "Gerai B", qty: 3 }),
+    ];
+    const perGroup = aggregateByGroup(rows, () => "I1");
+    expect(perGroup).toHaveLength(2);
+    expect(perGroup.map((g) => g.lines[0].qty).sort()).toEqual([2, 3]);
+  });
+
+  it("rencana pelunasan pratinjau mengonsumsi pending antar-grup", () => {
+    const line = (qty: number): AggLine => ({
+      itemKey: "I1", itemName: "KABEL", kodeKondisi: "STOK-BARU", qty,
+      isPending: false, qtySource: "qty-kolom", qtyFile: qty, qtyBarcode: 0,
+      rowCount: 1, blankQtyRows: 0, rows: [],
+    });
+    const plan = planPreviewFulfillment(
+      [
+        { ticket: "T1", lines: [line(4)] },
+        { ticket: "T1", lines: [line(4)] },
+      ],
+      [{ id: "P1", ticket: "T1", itemId: "I1", kodeKondisi: "STOK-BARU", sisa: 5 }],
+    );
+    // Pending sisa 5: grup pertama melunasi 4, grup kedua hanya 1.
+    expect(plan.fulfilledQty).toBe(5);
+    expect(plan.fulfilledRows).toBe(2);
+  });
+
+  it("tanggal mustahil 31/02 ditolak dan ditandai di baris", () => {
+    expect(parseSheetDateOrNull("31/02/2026", XLSX)).toBeNull();
+    expect(parseSheetDateOrNull("29/02/2028", XLSX)).toBe("2028-02-29");
+    expect(parseSheetLabel("31 FEB", new Date(2026, 1, 1)).date).toBeNull();
+    const { rows } = readSheet([
+      ["31/02/2026", "T1", "Gerai A", "", "KABEL", 1, "", "R-1", "", "", "", "ASSET BARU", "TERKIRIM"],
+    ]);
+    expect(rows[0].dateInvalid).toBe("31/02/2026");
+  });
+
+  it("barcode/resi multi-nilai dipisah koma dan titik koma", () => {
+    expect(splitText("BC-1, BC-2;BC-3\nBC-4")).toEqual(["BC-1", "BC-2", "BC-3", "BC-4"]);
+    expect(joinResiText(["R-1, R-2", "R-3;R-1"])).toBe("R-1\nR-2\nR-3");
+  });
+
+  it("merge gerai toleran spasi ganda", () => {
+    const target = pickMergeTarget(
+      [{ id: "1", ticket_no: "T1", branch_name: "SiCepat  Ekspres  Bekasi", request_date: "2026-12-15", created_at: "2026-12-15" }],
+      "T1",
+      "SiCepat Ekspres Bekasi",
+    );
+    expect(target?.id).toBe("1");
+  });
+
+  it("pola ilike tiket di-escape", () => {
+    expect(escapeIlikePattern("a2612_0162%")).toBe("a2612\\_0162\\%");
   });
 });

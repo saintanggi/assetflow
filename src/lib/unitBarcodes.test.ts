@@ -848,7 +848,7 @@ describe("markBarcodesShipped", () => {
     });
     expect(
       await markBarcodesShipped(db, ["a1", "A2", "TIDAK-ADA", "A9"], "tx-out", "Bekasi")
-    ).toEqual({ marked: ["A1", "A2"], unknown: ["TIDAK-ADA"], alreadyShipped: ["A9"] });
+    ).toEqual({ marked: ["A1", "A2"], unknown: ["TIDAK-ADA"], alreadyShipped: ["A9"], failed: [] });
   });
 
   it("input kosong → hasil kosong tanpa query", async () => {
@@ -859,6 +859,7 @@ describe("markBarcodesShipped", () => {
       marked: [],
       unknown: [],
       alreadyShipped: [],
+      failed: [],
     });
   });
 
@@ -872,6 +873,7 @@ describe("markBarcodesShipped", () => {
       marked: ["A1"],
       unknown: [],
       alreadyShipped: [],
+      failed: [],
     });
   });
 
@@ -1012,5 +1014,45 @@ describe("lookupBarcodeDetails", () => {
     });
     expect(await lookupBarcodeDetails(db, "TIDAK-ADA")).toEqual([]);
     expect(await lookupBarcodeDetails(db, "   ")).toEqual([]);
+  });
+});
+
+describe("markBarcodesShipped chunking + scope (audit upload 15 Des 2026)", () => {
+  it("lookup/update di-chunk per 100 kode", async () => {
+    let lookupChunks = 0;
+    let updateChunks = 0;
+    const db = mockDb((_table, calls) => {
+      const inCall = calls.find((c) => c.method === "in" && c.args[0] === "barcode");
+      const codes = (inCall?.args[1] ?? []) as string[];
+      if (calls.some((c) => c.method === "update")) {
+        updateChunks++;
+        return { data: codes.map((barcode) => ({ barcode })), error: null };
+      }
+      lookupChunks++;
+      return { data: codes.map((barcode) => ({ barcode, status: "di_gudang" })), error: null };
+    });
+    const codes = Array.from({ length: 250 }, (_, i) => `BC-${i}`);
+    const result = await markBarcodesShipped(db, codes, "tx-out", "Bekasi");
+    expect(result.marked).toHaveLength(250);
+    expect(lookupChunks).toBe(3);
+    expect(updateChunks).toBe(3);
+  });
+
+  it("pasangan AC: satu baris terkirim satu di_gudang tidak dilaporkan sudah terkirim", async () => {
+    const db = mockDb((_table, calls) => {
+      if (calls.some((c) => c.method === "update")) {
+        return { data: [{ barcode: "P1" }], error: null };
+      }
+      return {
+        data: [
+          { barcode: "P1", status: "terkirim", item_id: "IN", kondisi: "BARU" },
+          { barcode: "P1", status: "di_gudang", item_id: "OUT", kondisi: "BARU" },
+        ],
+        error: null,
+      };
+    });
+    const result = await markBarcodesShipped(db, ["P1"], "tx-out", "Bekasi");
+    expect(result.alreadyShipped).toEqual([]);
+    expect(result.marked).toEqual(["P1"]);
   });
 });

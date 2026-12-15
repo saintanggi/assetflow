@@ -35,6 +35,9 @@ export function formatUnmarkedBarcodeWarning(
   if (result.alreadyShipped.length > 0) {
     parts.push(`sudah terkirim sebelumnya: ${result.alreadyShipped.join(", ")}`);
   }
+  if ((result.failed ?? []).length > 0) {
+    parts.push(`gagal ditandai (error sistem): ${(result.failed ?? []).join(", ")}`);
+  }
   if (parts.length === 0) return null;
   return (
     `Barcode tidak ditandai terkirim (${parts.join("; ")}). ` +
@@ -53,14 +56,17 @@ export async function markShippedBarcodesBestEffort(
   db: SupabaseClient,
   codes: string[],
   keluarTransactionId: string | null,
-  gerai: string | null
+  gerai: string | null,
+  scope?: { itemIds?: string[]; kondisi?: ("BARU" | "RETUR" | "UNREADY")[] }
 ): Promise<MarkBarcodesShippedResult | null> {
   if (codes.length === 0) return null;
   try {
-    return await markBarcodesShipped(db, codes, keluarTransactionId, gerai);
+    return await markBarcodesShipped(db, codes, keluarTransactionId, gerai, scope);
   } catch (err) {
+    // Kegagalan dilaporkan sebagai failed (bukan null diam-diam) supaya
+    // operator tahu unit mana yang statusnya belum berubah.
     console.warn("[penerimaan-barcode] gagal menandai barcode terkirim:", err);
-    return null;
+    return { marked: [], unknown: [], alreadyShipped: [], failed: [...codes] };
   }
 }
 
@@ -73,7 +79,7 @@ export function collectBarcodes(values: (string | null | undefined)[]): string[]
   const out: string[] = [];
   const seen = new Set<string>();
   for (const v of values) {
-    for (const part of (v ?? "").split("\n")) {
+    for (const part of (v ?? "").split(/[\n,;]+/)) {
       const code = part.trim();
       if (code && !seen.has(code)) {
         seen.add(code);
@@ -98,7 +104,7 @@ export function collectBarcodesWithQty(
   for (const { barcode, qty } of pairs) {
     if (!qty || qty <= 0) continue;
     const codes = (barcode ?? "")
-      .split("\n")
+      .split(/[\n,;]+/)
       .map((c) => c.trim())
       .filter(Boolean);
     for (const code of codes.slice(0, qty)) {
@@ -106,6 +112,38 @@ export function collectBarcodesWithQty(
         seen.add(code);
         out.push(code);
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * Seperti collectBarcodesWithQty, tetapi konsumsi kode BERURUTAN antar
+ * pasangan: pasangan berikutnya mengambil kode BERIKUTNYA yang belum
+ * diambil, bukan mengiris ulang dari awal. Dipakai jalur Upload Dokumen
+ * untuk pelunasan pending + kelebihan qty — pasangan pending qty 6 dan
+ * pasangan excess qty 4 atas daftar 10 kode yang sama harus menandai
+ * 10 kode, bukan 6 (audit 15 Des 2026). Fungsi lama tidak diubah supaya
+ * perilaku halaman Kirim yang sudah berjalan tidak berubah.
+ */
+export function collectBarcodesWithQtySequential(
+  pairs: { barcode: string | null | undefined; qty: number }[]
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const { barcode, qty } of pairs) {
+    if (!qty || qty <= 0) continue;
+    const codes = (barcode ?? "")
+      .split(/[\n,;]+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    let taken = 0;
+    for (const code of codes) {
+      if (taken >= qty) break;
+      if (seen.has(code)) continue;
+      seen.add(code);
+      out.push(code);
+      taken++;
     }
   }
   return out;

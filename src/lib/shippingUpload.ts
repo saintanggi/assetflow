@@ -80,6 +80,19 @@ export interface ParsedShippingRow {
   statusRequest: string;
   statusAset: string;
   terkirim: string;
+  /** true bila NAMA BARANG kosong di file dan diwarisi dari baris atas
+   * (merge vertikal Excel) karena baris ini membawa resi/barcode. */
+  inheritedItemName?: boolean;
+  /** Isi sel tanggal yang tidak bisa dibaca / tanggal mustahil (pratinjau). */
+  dateInvalid?: string;
+}
+
+/** Baris file yang tidak bisa diproses, beserta alasannya (pratinjau). */
+export interface DroppedShippingRow {
+  rowNo: number;
+  reason: string;
+  resi: string;
+  barcode: string;
 }
 
 export interface AggLine {
@@ -106,13 +119,21 @@ export interface AggLine {
 export interface ParsedSheet {
   headerIndex: number;
   rows: ParsedShippingRow[];
+  /** Baris berisi data tapi tidak bisa diproses (nama barang kosong dsb). */
+  droppedRows: DroppedShippingRow[];
+  /** Kolom penting yang tidak ditemukan di header sheet. */
+  missingColumns: string[];
 }
 
 // ---------------------------------------------------------------- util dasar
 
-/** Pecah sel yang menyimpan beberapa nilai per baris (hasil agregasi upload). */
-const splitText = (v: string | null | undefined): string[] =>
-  (v ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
+/**
+ * Pecah sel yang menyimpan beberapa nilai (hasil agregasi upload, atau
+ * file lapangan yang menulis banyak resi/barcode dalam satu sel dipisah
+ * koma/titik koma — kode resi/barcode lapangan tidak mengandung koma).
+ */
+export const splitText = (v: string | null | undefined): string[] =>
+  (v ?? "").split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
 
 /**
  * Gabungkan SEMUA resi unik dari beberapa baris file menjadi satu teks
@@ -167,7 +188,12 @@ const MONTHS: Record<string, number> = {
 };
 
 const isoOf = (y: number, m: number, d: number): string | null => {
-  if (!(y > 1900 && y < 2200) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+  if (!(y > 1900 && y < 2200) || !(m >= 1 && m <= 12) || !(d >= 1)) return null;
+  // Tanggal mustahil (31/02, 29/02 tahun non-kabisat) ditolak di sini —
+  // dulu lolos jadi "2026-02-31" dan menggagalkan satu grup penuh di
+  // database (audit 15 Des 2026).
+  const daysInMonth = new Date(y, m, 0).getDate();
+  if (d > daysInMonth) return null;
   return `${y}-${pad2(m)}-${pad2(d)}`;
 };
 
@@ -272,6 +298,8 @@ export function hasShippingHeader(aoa: unknown[][]): boolean {
 export interface SheetCandidate {
   name: string;
   rows: ParsedShippingRow[];
+  droppedRows: DroppedShippingRow[];
+  missingColumns: string[];
 }
 
 export interface WorkbookParse {
@@ -309,42 +337,55 @@ export function parseWorkbook(wb: {
       skipped.push({ name, reason: "bukan tabel pengiriman" });
       continue;
     }
-    const rows = parseShippingSheet(aoa, xlsx).rows;
-    if (rows.length === 0) {
+    const parsedSheet = parseShippingSheet(aoa, xlsx);
+    if (parsedSheet.rows.length === 0) {
       skipped.push({ name, reason: "tidak ada baris data" });
       continue;
     }
-    sheets.push({ name, rows });
+    sheets.push({ name, rows: parsedSheet.rows, droppedRows: parsedSheet.droppedRows, missingColumns: parsedSheet.missingColumns });
   }
   return { sheets, skipped };
 }
 
 export function parseShippingSheet(aoa: unknown[][], xlsx: XlsxLike): ParsedSheet {
   const headerIndex = findHeaderRow(aoa);
-  const headers = (aoa[headerIndex] ?? []).map((c) => toText(c).toUpperCase());
+  // Header dinormalisasi (huruf besar, tanda baca dibuang, spasi dirapikan)
+  // supaya varian lapangan dikenali: "STATUS ASET", "NO. TIKET", "TIKET",
+  // "STATUS KIRIM", "JUMLAH", "NO RESI", dst. Dulu varian seperti itu
+  // membuat kolomnya diam-diam tidak terbaca (audit 15 Des 2026).
+  const normHeader = (h: string): string =>
+    h.toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  const headers = (aoa[headerIndex] ?? []).map((c) => normHeader(toText(c)));
   const col = (...names: string[]): number => {
     for (const n of names) {
-      const i = headers.indexOf(n);
+      const i = headers.indexOf(normHeader(n));
       if (i >= 0) return i;
     }
     return -1;
   };
   const cDate =
-    col("IN PROGRESS DATE", "IN PROGRESS", "IN PROGRES", "TANGGAL", "TANGGAL KIRIM", "TANGGAL PENGIRIMAN") >= 0
-      ? col("IN PROGRESS DATE", "IN PROGRESS", "IN PROGRES", "TANGGAL", "TANGGAL KIRIM", "TANGGAL PENGIRIMAN")
+    col("IN PROGRESS DATE", "IN PROGRESS", "IN PROGRES", "TANGGAL", "TANGGAL KIRIM", "TANGGAL PENGIRIMAN", "TGL KIRIM", "TGL PENGIRIMAN") >= 0
+      ? col("IN PROGRESS DATE", "IN PROGRESS", "IN PROGRES", "TANGGAL", "TANGGAL KIRIM", "TANGGAL PENGIRIMAN", "TGL KIRIM", "TGL PENGIRIMAN")
       : headers.findIndex((h) => h.startsWith("IN PROGRES"));
-  const cTicket = col("NO TICKET");
-  const cBranch = col("CABANG/GERAI", "GERAI");
-  const cBranchCode = col("KODE GERAI");
-  const cItem = col("NAMA BARANG");
-  const cQty = col("QTY");
-  const cKet = col("KETERANGAN");
-  const cResi = col("RESI");
-  const cBarcode = col("BARCODE");
-  const cType = col("TYPE BARANG");
-  const cStatusReq = col("STATUS REQUEST");
-  const cStatusAset = col("STATUS ASSET");
-  const cTerkirim = col("STATUS TERKIRIM");
+  const cTicket = col("NO TICKET", "NO TIKET", "TIKET", "TICKET", "NO TICKET REQUEST");
+  const cBranch = col("CABANG/GERAI", "GERAI", "CABANG", "TUJUAN GERAI");
+  const cBranchCode = col("KODE GERAI", "KODE CABANG");
+  const cItem = col("NAMA BARANG", "BARANG", "ITEM");
+  const cQty = col("QTY", "JUMLAH", "QTY KIRIM", "JUMLAH KIRIM");
+  const cKet = col("KETERANGAN", "KET", "CATATAN", "SERIAL NUMBER", "SN");
+  const cResi = col("RESI", "NO RESI", "NOMOR RESI");
+  const cBarcode = col("BARCODE", "KODE BARCODE");
+  const cType = col("TYPE BARANG", "TIPE BARANG", "JENIS BARANG", "TYPE REQUEST");
+  const cStatusReq = col("STATUS REQUEST", "STATUS REQ");
+  const cStatusAset = col("STATUS ASSET", "STATUS ASET", "KONDISI ASSET", "KONDISI ASET");
+  const cTerkirim = col("STATUS TERKIRIM", "STATUS KIRIM", "STATUS PENGIRIMAN", "TERKIRIM");
+  const missingColumns: string[] = [];
+  if (cTicket < 0) missingColumns.push("NO TICKET");
+  if (cBranch < 0) missingColumns.push("CABANG/GERAI");
+  if (cQty < 0) missingColumns.push("QTY");
+  if (cStatusAset < 0) missingColumns.push("STATUS ASSET");
+  if (cTerkirim < 0) missingColumns.push("STATUS TERKIRIM");
+  if (cDate < 0) missingColumns.push("TANGGAL");
 
   if (cItem < 0) {
     throw new Error("Kolom NAMA BARANG tidak ditemukan. Pakai template yang disediakan.");
@@ -352,45 +393,237 @@ export function parseShippingSheet(aoa: unknown[][], xlsx: XlsxLike): ParsedShee
 
   const cell = (r: unknown[], c: number): unknown => (c >= 0 ? r[c] : "");
   const rows: ParsedShippingRow[] = [];
+  const droppedRows: DroppedShippingRow[] = [];
   for (let i = headerIndex + 1; i < aoa.length; i++) {
     const r = aoa[i];
     if (!Array.isArray(r)) continue;
-    const itemName = toText(cell(r, cItem));
-    if (!itemName || itemName.toUpperCase() === "NAMA BARANG") continue;
+    let itemName = toText(cell(r, cItem));
+    if (itemName.toUpperCase() === "NAMA BARANG") continue;
     const barcode = toCode(cell(r, cBarcode));
+    const resi = toCode(cell(r, cResi));
+    const prev = rows[rows.length - 1];
+    let inheritedItemName = false;
+    if (!itemName) {
+      // Nama barang hasil merge vertikal Excel: hanya baris pertama blok
+      // yang berisi, baris lanjutan kosong tapi membawa resi/barcode
+      // sendiri. Dulu baris seperti ini dibuang diam-diam beserta
+      // resi/barcode-nya (audit 15 Des 2026) — sekarang mewarisi nama
+      // (dan tiket/gerai/status yang kosong) dari baris di atasnya.
+      if (prev && (barcode || resi)) {
+        itemName = prev.itemName;
+        inheritedItemName = true;
+      } else {
+        const hasData = [cDate, cTicket, cBranch, cQty, cKet, cResi, cBarcode, cStatusReq, cStatusAset, cTerkirim]
+          .some((c) => toText(cell(r, c)) !== "");
+        if (hasData) {
+          droppedRows.push({
+            rowNo: i + 1,
+            reason: "NAMA BARANG kosong dan baris tidak membawa resi/barcode untuk diwarisi dari baris atas",
+            resi,
+            barcode,
+          });
+        }
+        continue;
+      }
+    }
     const qtyParsed = parseQtyCell(cell(r, cQty), Boolean(barcode));
     const tanggal = cDate >= 0 ? parseSheetDateOrNull(cell(r, cDate), xlsx) : null;
+    const dateRaw = cDate >= 0 ? toText(cell(r, cDate)) : "";
+    const ticket = toText(cell(r, cTicket)) || (inheritedItemName ? prev!.ticket : "");
+    const branchRaw = toText(cell(r, cBranch));
     rows.push({
       rowNo: i + 1,
-      date: tanggal ?? todayIso(),
-      dateExplicit: tanggal !== null,
-      ticket: toText(cell(r, cTicket)),
-      branch: toText(cell(r, cBranch)) || "TANPA GERAI",
-      branchCode: toCode(cell(r, cBranchCode)),
+      date: tanggal ?? (inheritedItemName && prev!.dateExplicit ? prev!.date : todayIso()),
+      dateExplicit: tanggal !== null || (inheritedItemName && prev!.dateExplicit),
+      ticket,
+      branch: branchRaw || (inheritedItemName ? prev!.branch : "TANPA GERAI"),
+      branchCode: toCode(cell(r, cBranchCode)) || (inheritedItemName ? prev!.branchCode : ""),
       itemName,
       qty: qtyParsed.qty,
       qtyExplicit: qtyParsed.explicit,
       qtyUnreadable: qtyParsed.unreadable,
       hasBarcode: Boolean(barcode),
       ket: toText(cell(r, cKet)),
-      resi: toCode(cell(r, cResi)),
+      resi,
       barcode,
-      typeBarang: toText(cell(r, cType)),
-      statusRequest: toText(cell(r, cStatusReq)),
-      statusAset: toText(cell(r, cStatusAset)),
-      terkirim: toText(cell(r, cTerkirim)).toUpperCase(),
+      typeBarang: toText(cell(r, cType)) || (inheritedItemName ? prev!.typeBarang : ""),
+      statusRequest: toText(cell(r, cStatusReq)) || (inheritedItemName ? prev!.statusRequest : ""),
+      statusAset: toText(cell(r, cStatusAset)) || (inheritedItemName ? prev!.statusAset : ""),
+      terkirim: toText(cell(r, cTerkirim)).toUpperCase() || (inheritedItemName ? prev!.terkirim : ""),
+      ...(inheritedItemName ? { inheritedItemName: true } : {}),
+      ...(dateRaw && tanggal === null ? { dateInvalid: dateRaw } : {}),
     });
   }
-  return { headerIndex, rows };
+  return { headerIndex, rows, droppedRows, missingColumns };
 }
 
 // ---------------------------------------------------------------- agregasi
 
 export function kondisiOf(statusAset: string | null | undefined): KodeKondisi {
   const s = toText(statusAset).toUpperCase();
+  // Urutan sama dengan RPC kirim (UNREADY menang atas RETUR) supaya lokasi
+  // yang dipilih klien tidak beda dengan lokasi yang dipotong RPC.
+  // RUSAK/REPAIR = barang tidak siap pakai → UNREADY (dulu diam-diam BARU).
+  if (s.includes("UNREADY") || s.includes("RUSAK") || s.includes("REPAIR")) return "STOK-UNREADY";
   if (s.includes("RETUR") || s.includes("RETURN")) return "STOK-RETUR";
-  if (s.includes("UNREADY")) return "STOK-UNREADY";
   return "STOK-BARU";
+}
+
+/** Nilai STATUS ASSET yang dikenali sistem (kosong = dianggap ASSET BARU). */
+export function isKnownStatusAset(statusAset: string | null | undefined): boolean {
+  const s = toText(statusAset).toUpperCase();
+  if (!s) return true;
+  return ["BARU", "NEW", "RETUR", "RETURN", "UNREADY", "RUSAK", "REPAIR"].some((k) =>
+    s.includes(k),
+  );
+}
+
+const PENDING_TERKIRIM_MARKERS = [
+  "PENDING",
+  "BELUM",
+  "MENUNGGU",
+  "TUNDA",
+  "PROSES",
+  "ANTRE",
+  "ANTRI",
+  "WAITING",
+  "HOLD",
+];
+
+const SHIPPED_TERKIRIM_MARKERS = [
+  "TERKIRIM",
+  "DIKIRIM",
+  "SUDAH",
+  "DONE",
+  "SELESAI",
+  "DELIVERED",
+  "SHIPPED",
+  "KIRIM",
+];
+
+/**
+ * Apakah baris file berstatus belum terkirim (PENDING)?
+ *
+ * Dulu hanya nilai persis "PENDING" yang dianggap pending — "PENDING
+ * SEBAGIAN" / "BELUM TERKIRIM" / "MENUNGGU" dianggap TERKIRIM sehingga
+ * stok langsung terpotong (audit 15 Des 2026). Sekarang varian pending
+ * dikenali, dan nilai tak dikenal yang tidak kosong diperlakukan PENDING
+ * (aman: stok tidak terpotong) sambil diperingatkan di pratinjau lewat
+ * collectStatusWarnings. Kosong tetap dianggap TERKIRIM (perilaku lama
+ * file lapangan) tetapi juga diperingatkan.
+ */
+export function isPendingTerkirim(terkirim: string | null | undefined): boolean {
+  const s = toText(terkirim).toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!s) return false;
+  if (PENDING_TERKIRIM_MARKERS.some((k) => s.includes(k))) return true;
+  if (SHIPPED_TERKIRIM_MARKERS.some((k) => s.includes(k))) return false;
+  return true;
+}
+
+/** Nilai STATUS TERKIRIM yang dikenali sistem (kosong dikenali = TERKIRIM). */
+export function isKnownTerkirimStatus(terkirim: string | null | undefined): boolean {
+  const s = toText(terkirim).toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!s) return true;
+  return (
+    PENDING_TERKIRIM_MARKERS.some((k) => s.includes(k)) ||
+    SHIPPED_TERKIRIM_MARKERS.some((k) => s.includes(k))
+  );
+}
+
+export interface StatusWarnings {
+  /** Nilai STATUS TERKIRIM tak dikenal (diperlakukan PENDING) + barisnya. */
+  unknownTerkirim: { value: string; rowNos: number[] }[];
+  /** Nilai STATUS ASSET tak dikenal (diperlakukan ASSET BARU) + barisnya. */
+  unknownStatusAset: { value: string; rowNos: number[] }[];
+  /** Baris STATUS TERKIRIM kosong (dianggap TERKIRIM). */
+  emptyTerkirimRowNos: number[];
+}
+
+/** Kumpulkan nilai status file yang tidak dikenal supaya pratinjau bisa
+ * menyebut nilai + barisnya — tidak ada lagi status yang diam-diam berubah. */
+export function collectStatusWarnings(rows: ParsedShippingRow[]): StatusWarnings {
+  const unknownTerkirim = new Map<string, number[]>();
+  const unknownStatusAset = new Map<string, number[]>();
+  const emptyTerkirimRowNos: number[] = [];
+  for (const r of rows) {
+    const t = toText(r.terkirim).toUpperCase();
+    if (!t) emptyTerkirimRowNos.push(r.rowNo);
+    else if (!isKnownTerkirimStatus(t)) {
+      if (!unknownTerkirim.has(t)) unknownTerkirim.set(t, []);
+      unknownTerkirim.get(t)!.push(r.rowNo);
+    }
+    const a = toText(r.statusAset).toUpperCase();
+    if (a && !isKnownStatusAset(a)) {
+      if (!unknownStatusAset.has(a)) unknownStatusAset.set(a, []);
+      unknownStatusAset.get(a)!.push(r.rowNo);
+    }
+  }
+  return {
+    unknownTerkirim: [...unknownTerkirim.entries()].map(([value, rowNos]) => ({ value, rowNos })),
+    unknownStatusAset: [...unknownStatusAset.entries()].map(([value, rowNos]) => ({ value, rowNos })),
+    emptyTerkirimRowNos,
+  };
+}
+
+/**
+ * RPC ship_upload_groups menolak daftar grup kosong. Grup yang isinya
+ * PENDING semua tidak punya grup kirim — RPC tidak boleh dipanggil,
+ * baris pending-nya tetap harus masuk Sisa Belum Terkirim (audit 15 Des:
+ * dulu grup seperti ini gagal total dan baris pending ikut ter-rollback).
+ */
+export function shouldCallShipRpc(deductStock: boolean, shipGroupCount: number): boolean {
+  return deductStock && shipGroupCount > 0;
+}
+
+export interface ImportGroupOutcome {
+  success: boolean;
+  /** Ada baris yang benar-benar terkirim sebelum grup gagal. */
+  shippedBeforeFail: boolean;
+  merged: boolean;
+  itemCount: number;
+  totalQty: number;
+  fulfilledRows: number;
+  fulfilledQty: number;
+  autoApprovedRows: number;
+}
+
+export interface ImportTotals {
+  reqCount: number;
+  mergedCount: number;
+  itemCount: number;
+  totalQty: number;
+  fulfilledRows: number;
+  fulfilledQty: number;
+  autoApprovedRows: number;
+}
+
+/**
+ * Total hasil impor yang jujur: grup gagal TIDAK dihitung sebagai berhasil
+ * (dulu counter dinaikkan sebelum pengiriman dan tidak dikurangi saat
+ * grup gagal/rollback). Pengecualian: pelunasan pending yang benar-benar
+ * terkirim sebelum kegagalan tetap dihitung, karena barangnya memang
+ * sudah dikirim dan tidak dibatalkan.
+ */
+export function summarizeImportGroups(groups: ImportGroupOutcome[]): ImportTotals {
+  const totals: ImportTotals = {
+    reqCount: 0, mergedCount: 0, itemCount: 0, totalQty: 0,
+    fulfilledRows: 0, fulfilledQty: 0, autoApprovedRows: 0,
+  };
+  for (const g of groups) {
+    if (g.success) {
+      if (g.merged) totals.mergedCount++;
+      else totals.reqCount++;
+      totals.itemCount += g.itemCount;
+      totals.totalQty = round3(totals.totalQty + g.totalQty);
+      totals.fulfilledRows += g.fulfilledRows;
+      totals.fulfilledQty = round3(totals.fulfilledQty + g.fulfilledQty);
+      totals.autoApprovedRows += g.autoApprovedRows;
+    } else if (g.shippedBeforeFail) {
+      totals.fulfilledRows += g.fulfilledRows;
+      totals.fulfilledQty = round3(totals.fulfilledQty + g.fulfilledQty);
+    }
+  }
+  return totals;
 }
 
 export const asetLabelOf = (kode: KodeKondisi): string =>
@@ -421,13 +654,12 @@ export function pickMergeTarget(
   ticket: string,
   branch: string,
 ): ExistingRequestRef | null {
-  const t = ticket.trim().toUpperCase();
-  const b = branch.trim().toUpperCase();
+  const norm = (v: string): string => v.toUpperCase().replace(/\s+/g, " ").trim();
+  const t = norm(ticket);
+  const b = norm(branch);
   if (!t) return null;
   const matches = existing.filter(
-    (r) =>
-      r.ticket_no.trim().toUpperCase() === t &&
-      r.branch_name.trim().toUpperCase() === b,
+    (r) => norm(r.ticket_no) === t && norm(r.branch_name) === b,
   );
   if (matches.length === 0) return null;
   matches.sort((a, b2) =>
@@ -467,13 +699,16 @@ export interface RowAllocation {
 export function allocateBlockUnits(
   rows: ParsedShippingRow[],
 ): Map<ParsedShippingRow, RowAllocation> {
+  // Kondisi baris lanjutan harus sudah terpropagasi sebelum alokasi
+  // (idempoten — aman dipanggil berulang).
+  propagateBlockStatusAset(rows);
   const blocks: ParsedShippingRow[][] = [];
   for (const r of rows) {
     const last = blocks[blocks.length - 1];
     const continues =
       Boolean(last) &&
       !r.qtyExplicit &&
-      last[0].itemName.trim().toUpperCase() === r.itemName.trim().toUpperCase();
+      normalizeItemName(last[0].itemName) === normalizeItemName(r.itemName);
     if (continues) last.push(r);
     else blocks.push([r]);
   }
@@ -484,16 +719,79 @@ export function allocateBlockUnits(
     const barcodes = new Set<string>();
     for (const r of block) for (const b of splitText(r.barcode)) barcodes.add(b);
     const n = block.length;
-    // Total unit blok = angka QTY yang tertulis, jumlah barcode unik, dan jumlah
-    // baris (tiap baris = satu unit fisik dengan resi/SN sendiri).
-    const total = round3(Math.max(explicit, barcodes.size, n));
-    const base = Math.floor(total / n);
-    const remainder = Math.round(total - base * n);
-    block.forEach((r, i) => {
-      alloc.set(r, {
-        qty: round3(base + (i < remainder ? 1 : 0)),
-        fileShare: explicit > 0 ? explicit / n : 0,
+    // Total blok: angka QTY tertulis vs jumlah barcode vs jumlah baris
+    // (tiap baris = 1 unit fisik, konvensi file lapangan). Pengecualian
+    // qty desimal: angka tertulis dipercaya apa adanya — 2,5 dalam 2
+    // baris tetap 2,5, bukan membengkak jadi 3 (audit 15 Des 2026).
+    const explicitIsFractional = explicit > 0 && Math.abs(explicit - Math.round(explicit)) > 1e-9;
+    const total = explicitIsFractional
+      ? round3(Math.max(explicit, barcodes.size))
+      : round3(Math.max(explicit, barcodes.size, n));
+
+    // Basis per baris: 1 unit untuk baris yang membawa identitas fisik
+    // (barcode/resi/keterangan SN) atau angka QTY. Baris lanjutan polos
+    // tanpa identitas basisnya 0 — di blok campuran TERKIRIM/PENDING,
+    // baris PENDING polos seperti itu tidak lagi mengarang qty pending
+    // dan menyusutkan qty terkirim (audit 15 Des 2026).
+    const hasIdentity = (r: ParsedShippingRow): boolean =>
+      r.qtyExplicit || Boolean(r.barcode) || Boolean(r.resi) || Boolean(r.ket);
+    const qtyOf = new Map<ParsedShippingRow, number>(
+      block.map((r) => [r, hasIdentity(r) ? 1 : 0]),
+    );
+    let assigned = round3([...qtyOf.values()].reduce((s, q) => s + q, 0));
+    if (assigned > total) {
+      // Basis melebihi total (mis. qty desimal dengan banyak baris
+      // beridentitas): kecilkan proporsional supaya jumlah = total.
+      let acc = 0;
+      block.forEach((r, i) => {
+        const base = qtyOf.get(r) ?? 0;
+        const q = i === n - 1 ? round3(total - acc) : round3((base / assigned) * total);
+        qtyOf.set(r, q);
+        acc = round3(acc + q);
       });
+      assigned = total;
+    }
+    // Sisa total blok dibagikan ke baris ber-QTY eksplisit dulu (angka
+    // QTY tertulis adalah total blok dan melekat pada status/kondisi
+    // baris itu — blok campuran TERKIRIM/PENDING tidak menyusutkan qty
+    // terkirim), lalu baris polos maks 1 per baris, terakhir rata.
+    let remaining = round3(total - assigned);
+    const give = (r: ParsedShippingRow, amount: number) => {
+      const take = round3(Math.min(amount, remaining));
+      if (take <= 0) return;
+      qtyOf.set(r, round3((qtyOf.get(r) ?? 0) + take));
+      remaining = round3(remaining - take);
+    };
+    for (const r of block) {
+      if (remaining <= 0) break;
+      if (r.qtyExplicit) give(r, remaining);
+    }
+    for (const r of block) {
+      if (remaining <= 0) break;
+      if (!hasIdentity(r)) give(r, 1);
+    }
+    if (remaining > 0) {
+      let acc = 0;
+      block.forEach((r, i) => {
+        const share = i === n - 1 ? round3(remaining - acc) : round3(remaining / n);
+        qtyOf.set(r, round3((qtyOf.get(r) ?? 0) + share));
+        acc = round3(acc + share);
+      });
+    }
+
+    // Bagian angka QTY file melekat pada baris yang membawanya.
+    let assignedFile = 0;
+    block.forEach((r, i) => {
+      const fileShare =
+        explicit <= 0
+          ? 0
+          : r.qtyExplicit
+            ? round3(r.qty)
+            : i === n - 1
+              ? round3(explicit - assignedFile)
+              : 0;
+      if (r.qtyExplicit) assignedFile = round3(assignedFile + fileShare);
+      alloc.set(r, { qty: qtyOf.get(r) ?? 0, fileShare });
     });
   }
   return alloc;
@@ -514,7 +812,7 @@ export function allocateBlockUnits(
  */
 export function propagateBlockStatusAset(rows: ParsedShippingRow[]): void {
   const sameItem = (a: ParsedShippingRow, b: ParsedShippingRow) =>
-    a.itemName.trim().toUpperCase() === b.itemName.trim().toUpperCase();
+    normalizeItemName(a.itemName) === normalizeItemName(b.itemName);
 
   let start = 0;
   const flush = (end: number) => {
@@ -554,7 +852,7 @@ export function aggregateGroup(
   for (const r of rows) {
     const itemKey = itemKeyOf(r);
     const kodeKondisi = kondisiOf(r.statusAset);
-    const isPending = r.terkirim === "PENDING";
+    const isPending = isPendingTerkirim(r.terkirim);
     const key = `${itemKey}|${kodeKondisi}|${isPending ? "PENDING" : "TERKIRIM"}`;
     let line = byKey.get(key);
     if (!line) {
@@ -620,6 +918,18 @@ export interface StoredItemRow {
    * terkirim (perilaku lama, aman).
    */
   item_status?: string | null;
+  /**
+   * Gerai pemilik baris tersimpan (requests.branch_name). Bila diisi,
+   * sidik jari dedup sadar gerai: tiket+barang+resi sama di gerai lain
+   * BUKAN duplikat. Pemanggil lama yang tidak mengisinya menghasilkan
+   * kunci wildcard yang cocok dengan gerai apa pun (perilaku lama).
+   */
+  branch_name?: string | null;
+  /**
+   * Kondisi aset baris tersimpan. Bila diisi, dedup sadar kondisi
+   * (BARU vs RETUR bukan duplikat). Kosong/null = wildcard.
+   */
+  status_aset?: string | null;
 }
 
 /** Status yang berarti baris masih menunggu kirim (belum terkirim). */
@@ -645,37 +955,95 @@ export interface DupIndex {
  * baris lama (tersimpan 7 Des, dicari 5 Des) → impor ganda, stok terpotong
  * 2x. Tiket + barang + barcode/resi sudah cukup spesifik: satu nomor tiket
  * = satu pengiriman, dan barcode/resi unik per unit.
+ *
+ * Audit 15 Des 2026: kunci kini juga sadar GERAI dan KONDISI aset bila
+ * data tersimpan menyediakannya (tiket+barang+resi sama di gerai lain
+ * atau kondisi BARU vs RETUR bukan duplikat). Segmen "*" = wildcard untuk
+ * data lama/pemanggil lama yang tidak menyediakan gerai/kondisi, supaya
+ * upload ulang file lama tetap terdeteksi duplikat (kompatibilitas).
  */
-const dupKey = (ticket: string, itemKey: string, tag: string): string =>
-  `${ticket.toUpperCase()}|${itemKey}|${tag}`;
+const normalizeBranch = (branch: string | null | undefined): string =>
+  toText(branch).toUpperCase().replace(/\s+/g, " ").trim();
+
+const dupKey = (
+  ticket: string,
+  itemKey: string,
+  branchSeg: string,
+  kondisiSeg: string,
+  tag: string,
+): string =>
+  `${ticket.toUpperCase()}|${itemKey}|${branchSeg}|${kondisiSeg}|${tag}`;
 
 const ANON = "ANON";
+const WILDCARD = "*";
+
+/** Kunci kandidat untuk baris file: persis dulu, lalu wildcard gerai/kondisi. */
+function dupKeyCandidates(
+  ticket: string,
+  itemKey: string,
+  branch: string,
+  kondisi: KodeKondisi,
+  tag: string,
+): string[] {
+  const b = normalizeBranch(branch) || WILDCARD;
+  return [
+    dupKey(ticket, itemKey, b, kondisi, tag),
+    dupKey(ticket, itemKey, WILDCARD, kondisi, tag),
+    dupKey(ticket, itemKey, b, WILDCARD, tag),
+    dupKey(ticket, itemKey, WILDCARD, WILDCARD, tag),
+  ];
+}
 
 /**
  * Kumpulkan "sidik jari" baris yang sudah pernah diimpor:
- * - BARCODE / RESI  -> 1 slot per nilai (baris lama bisa menyimpan banyak nilai
- *   yang dipisah baris baru karena hasil agregasi),
- * - tanpa keduanya  -> slot qty (baris anonim dibandingkan berdasarkan total qty).
+ * - BARCODE / RESI  -> slot per nilai sebesar qty baris dibagi jumlah
+ *   nilai (satu resi untuk 2 unit = slot 2, bukan 1 — audit 15 Des:
+ *   dulu upload ulang lolos sebagian). Baris lama bisa menyimpan banyak
+ *   nilai dipisah baris baru karena hasil agregasi.
+ * - tanpa keduanya  -> slot qty (baris anonim dibandingkan total qty).
+ * - identitas tidak lengkap (qty lebih besar dari jumlah nilai barcode/
+ *   resi, mis. data lama sebelum perbaikan resi 15 Des yang hanya
+ *   menyimpan resi pertama dari 23 unit) -> slot ANON sisa qty sebagai
+ *   cadangan, supaya upload ulang file yang sama tidak menggandakan
+ *   unit yang resinya dulu hilang. Konsekuensi yang disadari: kiriman
+ *   susulan sah pada tiket+barang+gerai+kondisi yang sama dengan resi
+ *   baru bisa ikut terbuang sebesar sisa slot itu — barisnya tetap
+ *   tampil di pratinjau sebagai dilewati beserta nama barangnya.
+ * - barcode juga diindeks tanpa tiket (kunci tiket ""): barcode unit
+ *   unik, jadi baris file tanpa NO TICKET yang barcode-nya sudah
+ *   terkirim tetap terdeteksi duplikat.
  */
 export function buildDupIndex(stored: StoredItemRow[]): DupIndex {
   const counts = new Map<string, number>();
   const pendingCounts = new Map<string, number>();
   const add = (map: Map<string, number>, key: string, amount: number) =>
-    map.set(key, (map.get(key) ?? 0) + amount);
+    map.set(key, round3((map.get(key) ?? 0) + amount));
   for (const s of stored) {
     // Baris pending dipisah: baris TERKIRIM yang melunasi pending BUKAN
     // duplikat (lihat filterDuplicateRows), sementara upload ulang file
     // PENDING yang sama tetap terbuang.
     const map = isPendingStatus(s.item_status) ? pendingCounts : counts;
+    const ticket = toText(s.ticket_no);
+    const branchSeg = normalizeBranch(s.branch_name) || WILDCARD;
+    const kondisiSeg = toText(s.status_aset) ? kondisiOf(s.status_aset) : WILDCARD;
+    const qtyRaw = parseNumberLike(s.qty_requested) ?? 1;
+    const qty = qtyRaw > 0 ? qtyRaw : 1;
     const barcodes = splitText(s.barcode);
     const resis = splitText(s.resi);
     if (barcodes.length === 0 && resis.length === 0) {
-      const qty = parseNumberLike(s.qty_requested) ?? 1;
-      add(map, dupKey(s.ticket_no, s.item_id, ANON), qty > 0 ? qty : 1);
+      add(map, dupKey(ticket, s.item_id, branchSeg, kondisiSeg, ANON), qty);
       continue;
     }
-    for (const b of barcodes) add(map, dupKey(s.ticket_no, s.item_id, `BC:${b}`), 1);
-    for (const r of resis) add(map, dupKey(s.ticket_no, s.item_id, `RS:${r}`), 1);
+    const bcSlot = barcodes.length > 0 ? Math.max(1, qty / barcodes.length) : 0;
+    for (const b of barcodes) {
+      add(map, dupKey(ticket, s.item_id, branchSeg, kondisiSeg, `BC:${b}`), bcSlot);
+      // Indeks tanpa tiket khusus barcode (unit unik).
+      if (ticket) add(map, dupKey("", s.item_id, branchSeg, kondisiSeg, `BC:${b}`), bcSlot);
+    }
+    const rsSlot = resis.length > 0 ? Math.max(1, qty / resis.length) : 0;
+    for (const r of resis) add(map, dupKey(ticket, s.item_id, branchSeg, kondisiSeg, `RS:${r}`), rsSlot);
+    const anonSisa = round3(qty - Math.max(barcodes.length, resis.length));
+    if (anonSisa > 0) add(map, dupKey(ticket, s.item_id, branchSeg, kondisiSeg, ANON), anonSisa);
   }
   return { counts, pendingCounts };
 }
@@ -693,58 +1061,151 @@ export interface DupFilterResult {
  *   dipertahankan supaya import melunasi pending-nya (bukan dilewati).
  * - Baris PENDING duplikat bila cocok dengan baris terkirim ATAU pending
  *   (upload ulang file PENDING yang sama tetap terbuang).
+ *
+ * Amount tiap baris = alokasi bloknya (allocateBlockUnits), bukan qty
+ * mentah: baris lanjutan blok QTY-merge anonim dulu dihitung 1 per baris
+ * sehingga upload ulang blok 23 meloloskan 22 baris (audit 15 Des).
+ * Tumpang tindih sebagian dipangkas: tersimpan 5, file 23 → yang masuk
+ * hanya 18 (qty baris yang dipertahankan dikurangi sebesar slot yang
+ * sudah ada; baris hasil pangkas ditandai qtyExplicit supaya agregasi
+ * memakai angka pangkas itu).
  */
 export function filterDuplicateRows(
   rows: ParsedShippingRow[],
   itemKeyOf: (row: ParsedShippingRow) => string,
   index: DupIndex,
 ): DupFilterResult {
+  // Alokasi per grup permintaan (tiket+gerai+tanggal) — blok tidak boleh
+  // menyeberang batas grup, sama seperti import.
+  const alloc = new Map<ParsedShippingRow, RowAllocation>();
+  const byGroup = new Map<string, ParsedShippingRow[]>();
+  for (const r of rows) {
+    const k = groupKeyOf(r);
+    if (!byGroup.has(k)) byGroup.set(k, []);
+    byGroup.get(k)!.push(r);
+  }
+  for (const rs of byGroup.values()) {
+    for (const [r, a] of allocateBlockUnits(rs)) alloc.set(r, a);
+  }
+
   // Pemakaian slot dibedakan per status supaya baris TERKIRIM yang melunasi
   // pending tidak tertelan sebagai duplikat.
   const usedShipped = new Map<string, number>();
   const usedPending = new Map<string, number>();
-  const takeFrom = (
-    map: Map<string, number>,
-    used: Map<string, number>,
-    key: string,
+  const EPS = 1e-9;
+  /**
+   * Coba konsumsi slot untuk kandidat kunci. Mengembalikan sisa amount
+   * yang TIDAK tertutup slot (0 = duplikat penuh). Slot yang tersedia
+   * selalu dikonsumsi sebesar yang ada (pangkas sebagian).
+   */
+  const consume = (
+    candidates: string[],
     amount: number,
-  ): boolean => {
-    const have = map.get(key) ?? 0;
-    const taken = used.get(key) ?? 0;
-    if (have - taken < amount) return false;
-    used.set(key, taken + amount);
-    return true;
+    newIsPending: boolean,
+  ): number => {
+    let remaining = amount;
+    const pools: [Map<string, number>, Map<string, number>][] = newIsPending
+      ? [[index.counts, usedShipped], [index.pendingCounts, usedPending]]
+      : [[index.counts, usedShipped]];
+    for (const [map, used] of pools) {
+      for (const key of candidates) {
+        if (remaining <= EPS) return 0;
+        const have = map.get(key) ?? 0;
+        const taken = used.get(key) ?? 0;
+        const available = round3(have - taken);
+        if (available <= EPS) continue;
+        const take = Math.min(available, remaining);
+        used.set(key, round3(taken + take));
+        remaining = round3(remaining - take);
+      }
+    }
+    return remaining;
   };
-  const isDuplicate = (key: string, amount: number, newIsPending: boolean): boolean => {
-    if (takeFrom(index.counts, usedShipped, key, amount)) return true;
-    if (!newIsPending) return false;
-    return takeFrom(index.pendingCounts, usedPending, key, amount);
-  };
+
   const kept: ParsedShippingRow[] = [];
   const skipped: ParsedShippingRow[] = [];
   for (const r of rows) {
     const itemKey = itemKeyOf(r);
-    if (!r.ticket || !itemKey) {
+    if (!itemKey) {
       kept.push(r);
       continue;
     }
-    const newIsPending = r.terkirim === "PENDING";
+    const newIsPending = isPendingTerkirim(r.terkirim);
+    const kondisi = kondisiOf(r.statusAset);
+    const allocQty = alloc.get(r)?.qty ?? (r.qty > 0 ? r.qty : 0);
     const barcodes = splitText(r.barcode);
     const resis = splitText(r.resi);
-    let duplicate = false;
-    if (barcodes.length === 0 && resis.length === 0) {
-      duplicate = isDuplicate(dupKey(r.ticket, itemKey, ANON), r.qty > 0 ? r.qty : 1, newIsPending);
-    } else {
+
+    if (!r.ticket) {
+      // Tanpa nomor tiket hanya barcode yang jadi identitas aman (unit
+      // unik). Resi/anonim tanpa tiket tidak didedup — pratinjau
+      // memperingatkan risiko dobelnya secara eksplisit.
+      let duplicate = false;
       for (const b of barcodes) {
-        if (isDuplicate(dupKey(r.ticket, itemKey, `BC:${b}`), 1, newIsPending)) { duplicate = true; break; }
-      }
-      if (!duplicate) {
-        for (const s of resis) {
-          if (isDuplicate(dupKey(r.ticket, itemKey, `RS:${s}`), 1, newIsPending)) { duplicate = true; break; }
+        const amount = allocQty > 0 ? Math.min(allocQty, 1) : 1;
+        if (consume(dupKeyCandidates("", itemKey, r.branch, kondisi, `BC:${b}`), amount, newIsPending) <= EPS) {
+          duplicate = true;
+          break;
         }
       }
+      (duplicate ? skipped : kept).push(r);
+      continue;
     }
-    (duplicate ? skipped : kept).push(r);
+
+    // Amount identitas: baris lanjutan berqty alokasi 0 yang membawa
+    // resi/barcode tetap mewakili 1 unit untuk pencocokan identitas.
+    const identityAmount = allocQty > 0 ? allocQty : 1;
+    let remaining: number | null = null;
+    for (const b of barcodes) {
+      remaining = consume(
+        dupKeyCandidates(r.ticket, itemKey, r.branch, kondisi, `BC:${b}`),
+        identityAmount,
+        newIsPending,
+      );
+      if (remaining <= EPS) break;
+    }
+    if (remaining === null || remaining > EPS) {
+      for (const s of resis) {
+        remaining = consume(
+          dupKeyCandidates(r.ticket, itemKey, r.branch, kondisi, `RS:${s}`),
+          remaining ?? identityAmount,
+          newIsPending,
+        );
+        if (remaining <= EPS) break;
+      }
+    }
+    if (remaining === null) {
+      // Baris anonim murni: amount = alokasi blok (bisa 0 untuk baris
+      // lanjutan sub-blok yang qty-nya sudah diwakili baris lain).
+      remaining = consume(
+        dupKeyCandidates(r.ticket, itemKey, r.branch, kondisi, ANON),
+        allocQty,
+        newIsPending,
+      );
+    } else if (remaining > EPS && identityAmount - remaining <= EPS) {
+      // Identitas sama sekali tidak dikenal: coba slot ANON cadangan
+      // (identitas tersimpan tidak lengkap, mis. resi lama yang hilang)
+      // sebelum menyatakan baris ini baru. Bila identitas sudah
+      // mengonsumsi sebagian slot, ANON tidak ikut dipakai — slot
+      // identitas itu sudah mewakili qty tersimpan, memakai ANON juga
+      // akan memangkas qty baru secara dobel.
+      remaining = consume(
+        dupKeyCandidates(r.ticket, itemKey, r.branch, kondisi, ANON),
+        remaining,
+        newIsPending,
+      );
+    }
+
+    if (remaining <= EPS) {
+      skipped.push(r);
+    } else {
+      // Pangkas sebagian: qty yang masuk hanya sisa yang belum ada.
+      if (remaining < allocQty - EPS) {
+        r.qty = round3(remaining);
+        r.qtyExplicit = true;
+      }
+      kept.push(r);
+    }
   }
   return { kept, skipped };
 }
@@ -1041,4 +1502,83 @@ export function pickNewestSheet<T extends { name: string; rows: unknown[] }>(
   }
   if (pool.length === 0) return null;
   return [...pool].sort((a, b) => b.rows.length - a.rows.length)[0];
+}
+
+
+/** Escape pola ilike PostgREST (%, _, \) untuk query tiket persis. */
+export function escapeIlikePattern(v: string): string {
+  return v.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+/**
+ * Agregasi per grup (tanggal+gerai+tiket) persis seperti jalur import.
+ * Pratinjau dulu mengagregasi semua baris sekaligus sehingga tiket yang
+ * sama untuk dua gerai tampil tergabung padahal import memisahkannya
+ * (audit 15 Des 2026).
+ */
+export function aggregateByGroup(
+  rows: ParsedShippingRow[],
+  itemKeyOf: (r: ParsedShippingRow) => string,
+): { key: string; rows: ParsedShippingRow[]; lines: AggLine[] }[] {
+  const groups = new Map<string, ParsedShippingRow[]>();
+  for (const r of rows) {
+    const k = groupKeyOf(r);
+    const arr = groups.get(k);
+    if (arr) arr.push(r);
+    else groups.set(k, [r]);
+  }
+  return [...groups.entries()].map(([key, groupRows]) => ({
+    key,
+    rows: groupRows,
+    lines: aggregateGroup(groupRows, itemKeyOf),
+  }));
+}
+
+export interface PreviewPendingRow {
+  id: string;
+  ticket: string;
+  itemId: string;
+  kodeKondisi: KodeKondisi;
+  sisa: number;
+}
+
+/**
+ * Rencana pelunasan pending untuk pratinjau: pending dikonsumsi antar-grup
+ * (grup berikutnya hanya melihat sisa setelah grup sebelumnya), sama
+ * seperti import yang memuat ulang pending per grup. Dulu pratinjau
+ * menghitung tiap grup terhadap pending penuh sehingga pelunasan tampil
+ * dobel (audit 15 Des 2026).
+ */
+export function planPreviewFulfillment(
+  groups: { ticket: string; lines: AggLine[] }[],
+  pending: PreviewPendingRow[],
+): { fulfilledRows: number; fulfilledQty: number } {
+  const sisaById = new Map(pending.map((p) => [p.id, p.sisa]));
+  let fulfilledRows = 0;
+  let fulfilledQty = 0;
+  for (const group of groups) {
+    if (!group.ticket) continue;
+    for (const line of group.lines) {
+      if (line.isPending || line.qty <= 0) continue;
+      let remaining = line.qty;
+      for (const p of pending) {
+        if (remaining <= 0) break;
+        if (
+          p.ticket.trim().toUpperCase() !== group.ticket.trim().toUpperCase() ||
+          p.itemId !== line.itemKey ||
+          p.kodeKondisi !== line.kodeKondisi
+        ) {
+          continue;
+        }
+        const sisa = sisaById.get(p.id) ?? 0;
+        if (sisa <= 0) continue;
+        const take = Math.min(sisa, remaining);
+        sisaById.set(p.id, round3(sisa - take));
+        remaining = round3(remaining - take);
+        fulfilledRows++;
+        fulfilledQty = round3(fulfilledQty + take);
+      }
+    }
+  }
+  return { fulfilledRows, fulfilledQty };
 }

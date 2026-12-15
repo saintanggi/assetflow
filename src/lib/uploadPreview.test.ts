@@ -2,7 +2,8 @@
 // pengelompokan baris yang sudah ada di sistem (dilewati).
 import { describe, expect, it } from "vitest";
 import type { ParsedShippingRow } from "./shippingUpload";
-import { formatUploadPreviewSummary, groupSkippedRows } from "./uploadPreview";
+import { classifyUnmatchedItems,
+  formatImportSheetNote, formatSkippedSheetsNote, formatUploadPreviewSummary, groupSkippedRows } from "./uploadPreview";
 
 let rowNo = 1;
 /** Baris file hasil parse, dengan nilai bawaan yang bisa ditimpa per tes. */
@@ -174,5 +175,39 @@ describe("groupSkippedRows", () => {
       "KIPAS SEKAI",
       "TIMBANGAN TOLEDO",
     ]);
+  });
+});
+
+describe("formatImportSheetNote (audit upload 15 Des 2026)", () => {
+  it("menyebut sheet diproses dan sheet lain yang belum diimpor", () => {
+    expect(formatImportSheetNote("15 DES", ["14 DES", "13 DES"])).toBe(
+      ' Sheet yang diproses: "15 DES". Sheet lain belum diimpor: "14 DES", "13 DES" — pilih sheet itu lalu impor lagi bila datanya juga harus masuk.',
+    );
+    expect(formatImportSheetNote("PENGIRIMAN", [])).toBe(' Sheet yang diproses: "PENGIRIMAN".');
+    expect(formatImportSheetNote("", [])).toBe("");
+  });
+});
+
+describe("formatSkippedSheetsNote (audit upload 15 Des 2026)", () => {
+  it("menyebut sheet terlewat beserta alasannya", () => {
+    expect(
+      formatSkippedSheetsNote([
+        { name: "Sheet1", reason: "bukan tabel pengiriman" },
+        { name: "ARSIP", reason: "tidak ada baris data" },
+      ]),
+    ).toBe('Sheet tidak diproses: "Sheet1" (bukan tabel pengiriman), "ARSIP" (tidak ada baris data).');
+    expect(formatSkippedSheetsNote([])).toBe("");
+  });
+});
+
+describe("classifyUnmatchedItems (audit upload 15 Des 2026)", () => {
+  it("barang nonaktif dibedakan dari tidak ada di master", () => {
+    const got = classifyUnmatchedItems(
+      ["KABEL LAMA", "BARANG ANEH", "KABEL"],
+      new Set(["kabel"]),
+      new Set(["kabel lama"]),
+    );
+    expect(got.inactive).toEqual(["KABEL LAMA"]);
+    expect(got.missing).toEqual(["BARANG ANEH"]);
   });
 });

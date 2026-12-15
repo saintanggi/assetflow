@@ -4,6 +4,7 @@ import { markBarcodesShipped } from "../../lib/unitBarcodes";
 import {
   collectBarcodes,
   collectBarcodesWithQty,
+  collectBarcodesWithQtySequential,
   formatUnmarkedBarcodeWarning,
   markShippedBarcodesBestEffort,
 } from "./markShippedBarcodes";
@@ -66,7 +67,7 @@ describe("markShippedBarcodesBestEffort", () => {
     markMock.mockResolvedValue(allMarked);
     const result = await markShippedBarcodesBestEffort(db, ["BC-1", "BC-2"], TXN, "Bekasi");
     expect(markMock).toHaveBeenCalledTimes(1);
-    expect(markMock).toHaveBeenCalledWith(db, ["BC-1", "BC-2"], TXN, "Bekasi");
+    expect(markMock).toHaveBeenCalledWith(db, ["BC-1", "BC-2"], TXN, "Bekasi", undefined);
     expect(result).toEqual(allMarked);
   });
 
@@ -75,12 +76,12 @@ describe("markShippedBarcodesBestEffort", () => {
     expect(markMock).not.toHaveBeenCalled();
   });
 
-  it("menelan error markBarcodesShipped (pengiriman tetap sukses) dan hanya warn", async () => {
+  it("error markBarcodesShipped dilaporkan sebagai failed (pengiriman tetap sukses)", async () => {
     markMock.mockRejectedValue(new Error("db down"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(
       markShippedBarcodesBestEffort(db, ["BC-1"], TXN, "Bekasi")
-    ).resolves.toBeNull();
+    ).resolves.toEqual({ marked: [], unknown: [], alreadyShipped: [], failed: ["BC-1"] });
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
@@ -88,7 +89,7 @@ describe("markShippedBarcodesBestEffort", () => {
   it("meneruskan null bila id transaksi OUT tidak tersedia", async () => {
     markMock.mockResolvedValue({ marked: ["BC-1"], unknown: [], alreadyShipped: [] });
     const result = await markShippedBarcodesBestEffort(db, ["BC-1"], null, null);
-    expect(markMock).toHaveBeenCalledWith(db, ["BC-1"], null, null);
+    expect(markMock).toHaveBeenCalledWith(db, ["BC-1"], null, null, undefined);
     expect(result?.marked).toEqual(["BC-1"]);
   });
 
@@ -120,5 +121,40 @@ describe("formatUnmarkedBarcodeWarning", () => {
     expect(msg).toContain("BC-9");
     expect(msg).toContain("tidak dikenal");
     expect(msg).toContain("sudah terkirim sebelumnya");
+  });
+});
+
+describe("collectBarcodesWithQtySequential (audit upload 15 Des 2026)", () => {
+  it("barcode excess pelunasan tertandai semua, tidak tumpang tindih pasangan pending", () => {
+    // Line qty 10, pending sisa 6, excess 4, 10 barcode: pasangan pending
+    // mengambil 6 kode pertama, pasangan excess harus mengambil 4 berikutnya.
+    const codes = Array.from({ length: 10 }, (_, i) => `BC-${i + 1}`).join("\n");
+    const got = collectBarcodesWithQtySequential([
+      { barcode: codes, qty: 6 },
+      { barcode: codes, qty: 4 },
+    ]);
+    expect(got).toHaveLength(10);
+    expect(new Set(got).size).toBe(10);
+  });
+});
+
+describe("kegagalan penandaan dilaporkan (audit upload 15 Des 2026)", () => {
+  it("error markBarcodesShipped mengembalikan failed, bukan null diam-diam", async () => {
+    markMock.mockRejectedValue(new Error("db down"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = await markShippedBarcodesBestEffort(db, ["BC-1", "BC-2"], TXN, "Bekasi");
+    expect(result?.failed).toEqual(["BC-1", "BC-2"]);
+    warn.mockRestore();
+  });
+
+  it("peringatan menyebut kode yang gagal ditandai", () => {
+    const msg = formatUnmarkedBarcodeWarning({
+      marked: [],
+      unknown: [],
+      alreadyShipped: [],
+      failed: ["BC-7"],
+    });
+    expect(msg).toContain("BC-7");
+    expect(msg).toContain("gagal ditandai");
   });
 });

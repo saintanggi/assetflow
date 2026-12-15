@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
 import {
   collectBarcodesWithQty,
+  collectBarcodesWithQtySequential,
   formatUnmarkedBarcodeWarning,
   markShippedBarcodesBestEffort,
 } from "../features/requests/markShippedBarcodes";
@@ -14,7 +15,7 @@ import { formatShipError } from "../features/requests/shipStock";
 import { generateSkus } from "../lib/sku";
 import { cn } from "../lib/utils";
 import { formatDate } from "../lib/format";
-import { formatUploadPreviewSummary, groupSkippedRows } from "../lib/uploadPreview";
+import { classifyUnmatchedItems, formatImportSheetNote, formatSkippedSheetsNote, formatUploadPreviewSummary, groupSkippedRows } from "../lib/uploadPreview";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader } from "../components/PageHeader";
 import { CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -27,15 +28,21 @@ import {
 } from "../lib/minusProjection";
 import {
   SHIPPING_HEADERS,
+  aggregateByGroup,
   aggregateGroup,
+  escapeIlikePattern,
   appendAutoApproveNote,
   asetLabelOf,
   buildDupIndex,
   decideUploadRollback,
   filterDuplicateRows,
   findDuplicateRowsInFile,
+  collectStatusWarnings,
   groupKeyOf,
   joinResiText,
+  shouldCallShipRpc,
+  summarizeImportGroups,
+  type ImportGroupOutcome,
   parseSheetLabel,
   parseWorkbook,
   pickNewestSheet,
@@ -51,6 +58,7 @@ import {
   type LineFulfillmentPlan,
   type ParsedShippingRow,
   type PendingItem,
+  type DroppedShippingRow,
   type SheetCandidate,
   type StoredItemRow,
 } from "../lib/shippingUpload";
@@ -99,6 +107,16 @@ interface Preview {
   dateRange: { min: string; max: string } | null;
   unmatched: string[];
   existingTickets: string[];
+  /** Nilai status file yang tidak dikenal / kosong — ditampilkan apa adanya. */
+  statusWarnings: ReturnType<typeof collectStatusWarnings>;
+  /** Baris berisi data yang tidak bisa diproses + alasannya. */
+  droppedRows: DroppedShippingRow[];
+  /** Sheet file yang tidak diproses + alasannya. */
+  skippedSheets: { name: string; reason: string }[];
+  /** Kolom penting yang tidak ditemukan di header sheet. */
+  missingColumns: string[];
+  /** Nama barang yang ada di master tapi nonaktif (bukan tidak ada). */
+  inactiveUnmatched: string[];
 }
 
 /** Barang yang stoknya akan minus kalau file ini diimpor — lihat src/lib/minusProjection.ts. */
@@ -121,7 +139,26 @@ function batches<T>(arr: T[], size: number): T[][] {
 
 /** Pecah sel barcode/resi yang menyimpan beberapa nilai (dipisah baris baru). */
 const splitStoredCodes = (v: string | null | undefined): string[] =>
-  (v ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
+  (v ?? "").split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+
+/**
+ * Filter tiket case-insensitive: tiket tersimpan huruf kecil tetap ketemu
+ * untuk dedup/merge/pending (audit 15 Des 2026). Pola ilike di-escape;
+ * tiket mengandung koma/kurung (merusak sintaks or()) jatuh ke .in biasa.
+ */
+const kondisiUnitOf = (kode: KodeKondisi): "BARU" | "RETUR" | "UNREADY" =>
+  kode === "STOK-RETUR" ? "RETUR" : kode === "STOK-UNREADY" ? "UNREADY" : "BARU";
+
+function ticketFilter<T>(query: T, tickets: string[]): T {
+  const q = query as unknown as {
+    or: (f: string) => T;
+    in: (c: string, v: string[]) => T;
+  };
+  if (tickets.every((t) => !/[,()]/.test(t))) {
+    return q.or(tickets.map((t) => `ticket_no.ilike.${escapeIlikePattern(t)}`).join(","));
+  }
+  return q.in("ticket_no", tickets);
+}
 
 /**
  * Ambil baris pending (Sisa Belum Terkirim) untuk tiket-tiket di file —
@@ -138,10 +175,10 @@ async function loadPendingForTickets(tickets: string[]): Promise<PendingItem[]> 
       branch_name: string;
       request_date: string;
     }>((from, to) =>
-      supabase
-        .from("requests")
-        .select("id, ticket_no, branch_name, request_date")
-        .in("ticket_no", tBatch)
+      ticketFilter(
+        supabase.from("requests").select("id, ticket_no, branch_name, request_date"),
+        tBatch,
+      )
         .order("id", { ascending: true })
         .range(from, to)
     );
@@ -204,6 +241,12 @@ function planGroupFulfillments(
   for (const line of lines) {
     if (line.isPending || line.itemKey.startsWith("NAME:")) continue;
     const plan = matchPendingForLine(line, pendingForTicket);
+    // Konsumsi pending: grup berikutnya hanya melihat sisa setelah grup
+    // ini (pratinjau = import; import memuat ulang pending per grup).
+    for (const u of plan.used) {
+      const pend = pendingForTicket.find((p) => p.id === u.pendingId);
+      if (pend) pend.qty_shipped = (Number(pend.qty_shipped ?? 0) || 0) + u.fulfillQty;
+    }
     const fulfillQty = plan.used.reduce((s, u) => s + u.fulfillQty, 0);
     if (fulfillQty <= 0) continue;
     plans.push({
@@ -238,6 +281,7 @@ export function RequestUploadPage() {
   const minusAtConfirmRef = useRef<MinusWarning[]>([]);
   const [sheetOptions, setSheetOptions] = useState<{ name: string; count: number }[]>([]);
   const sheetCache = useRef<Map<string, SheetCandidate>>(new Map());
+  const skippedSheetsRef = useRef<{ name: string; reason: string }[]>([]);
 
   const canShip = hasPermission("requests.review");
 
@@ -407,11 +451,12 @@ export function RequestUploadPage() {
         id: string;
         ticket_no: string;
         request_date: string;
+        branch_name: string;
       }>((from, to) =>
-        supabase
-          .from("requests")
-          .select("id, ticket_no, request_date")
-          .in("ticket_no", tBatch)
+        ticketFilter(
+          supabase.from("requests").select("id, ticket_no, request_date, branch_name"),
+          tBatch,
+        )
           .order("id", { ascending: true })
           .range(from, to)
       );
@@ -426,10 +471,11 @@ export function RequestUploadPage() {
           resi: string | null;
           qty_requested: number | string;
           item_status: string | null;
+          status_aset: string | null;
         }>((from, to) =>
           supabase
             .from("request_items")
-            .select("request_id, item_id, barcode, resi, qty_requested, item_status")
+            .select("request_id, item_id, barcode, resi, qty_requested, item_status, status_aset")
             .in("request_id", idBatch)
             .order("id", { ascending: true })
             .range(from, to)
@@ -448,6 +494,9 @@ export function RequestUploadPage() {
             // baris TERKIRIM yang cocok dengan pending BUKAN duplikat,
             // melainkan pelunasan pending itu.
             item_status: it.item_status,
+            // Dedup sadar gerai + kondisi (audit 15 Des 2026).
+            branch_name: req.branch_name,
+            status_aset: it.status_aset,
           });
         }
       }
@@ -459,7 +508,8 @@ export function RequestUploadPage() {
    * Bangun pratinjau dari baris satu sheet: cocokkan barang, buang baris yang sudah
    * pernah masuk, lalu agregasi qty per barang + kondisi aset.
    */
-  const buildPreview = async (rowsIn: ParsedShippingRow[], sheetName: string) => {
+  const buildPreview = async (candidate: SheetCandidate, sheetName: string) => {
+    const rowsIn = candidate.rows;
     // Baris tanpa tanggal memakai tanggal sheet (bukan tanggal hari ini) supaya tidak dobel
     // saat file yang sama diproses ulang di hari lain.
     const rows = applySheetDate(rowsIn, sheetName);
@@ -480,22 +530,57 @@ export function RequestUploadPage() {
       }
       const keyOf = (r: ParsedShippingRow): string =>
         idByName.get(normalizeItemName(r.itemName)) ?? `NAME:${normalizeItemName(r.itemName)}`;
-      const unmatched = [
+      const unmatchedAll = [
         ...new Set(rows.filter((r) => !idByName.has(normalizeItemName(r.itemName))).map((r) => r.itemName)),
       ];
+      // Bedakan "ada tapi nonaktif" dari "tidak ada di master": yang
+      // nonaktif tidak boleh dibuat ulang otomatis (tabrakan nama unik).
+      const inactiveItems = await fetchAllPages<{ name: string }>((from, to) =>
+        supabase
+          .from("inventory_items")
+          .select("name")
+          .eq("is_active", false)
+          .order("id", { ascending: true })
+          .range(from, to)
+      );
+      const { missing: unmatched, inactive: inactiveUnmatched } = classifyUnmatchedItems(
+        unmatchedAll,
+        new Set(idByName.keys()),
+        new Set(inactiveItems.map((it) => normalizeItemName(it.name))),
+      );
 
       // Baris yang sudah pernah masuk (upload ulang file yang sama) dibuang.
       const { index, existingTickets } = await loadExisting(rows);
       const { kept, skipped } = filterDuplicateRows(rows, keyOf, index);
       const dupsInFile = findDuplicateRowsInFile(kept, keyOf);
-      const lines = aggregateGroup(kept, keyOf);
+      // Agregasi per grup persis import, lalu digabung untuk tampilan —
+      // tiket sama dua gerai tidak lagi tampil menyatu (audit 15 Des 2026).
+      const lines: AggLine[] = [];
+      for (const g of aggregateByGroup(kept, keyOf)) {
+        for (const line of g.lines) {
+          const existing = lines.find(
+            (l) => l.itemKey === line.itemKey && l.kodeKondisi === line.kodeKondisi && l.isPending === line.isPending,
+          );
+          if (!existing) {
+            lines.push({ ...line, rows: [...line.rows] });
+          } else {
+            existing.qty += line.qty;
+            existing.qtyFile += line.qtyFile;
+            existing.qtyBarcode += line.qtyBarcode;
+            existing.rowCount += line.rowCount;
+            existing.blankQtyRows += line.blankQtyRows;
+            existing.rows.push(...line.rows);
+          }
+        }
+      }
       const groups = new Set(kept.map(groupKeyOf));
 
       // Barang pending (Sisa Belum Terkirim) yang akan otomatis terkirim karena
       // file ini berisi tiket + barang yang sama dengan status TERKIRIM.
       // Dihitung per grup (satu tiket) supaya cocok dengan yang dieksekusi import.
       let fulfillments: FulfillmentPlan[] = [];
-      const pendingAll = await loadPendingForTickets([...new Set(kept.map((r) => r.ticket).filter(Boolean))]);
+      const pendingAll = (await loadPendingForTickets([...new Set(kept.map((r) => r.ticket).filter(Boolean))]))
+        .map((p) => ({ ...p }));
       if (pendingAll.length > 0) {
         const byGroup = new Map<string, ParsedShippingRow[]>();
         for (const r of kept) {
@@ -522,10 +607,12 @@ export function RequestUploadPage() {
         const candidates: ExistingRequestRef[] = [];
         for (const tBatch of batches(mergeTickets, 60)) {
           const batchReqs = await fetchAllPages<ExistingRequestRef>((from, to) =>
-            supabase
-              .from("requests")
-              .select("id, ticket_no, branch_name, request_date, created_at")
-              .in("ticket_no", tBatch)
+            ticketFilter(
+              supabase
+                .from("requests")
+                .select("id, ticket_no, branch_name, request_date, created_at"),
+              tBatch,
+            )
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to)
@@ -559,6 +646,11 @@ export function RequestUploadPage() {
       dateRange,
       unmatched,
       existingTickets,
+      statusWarnings: collectStatusWarnings(rows),
+      droppedRows: candidate.droppedRows,
+      skippedSheets: skippedSheetsRef.current,
+      missingColumns: candidate.missingColumns,
+      inactiveUnmatched,
     });
     if (skipped.length > 0)
       toast.warning(`${skipped.length} baris sudah ada di sistem — akan dilewati.`);
@@ -593,6 +685,7 @@ export function RequestUploadPage() {
       const terbaru = pickNewestSheet(parsed.sheets) ?? parsed.sheets[0];
       const tanggalSheet = parseSheetLabel(terbaru.name).date;
       sheetCache.current = new Map(parsed.sheets.map((sh) => [sh.name, sh]));
+      skippedSheetsRef.current = parsed.skipped;
       setSheetOptions(parsed.sheets.map((sh) => ({ name: sh.name, count: sh.rows.length })));
       if (parsed.sheets.length > 1) {
         toast.info(
@@ -600,7 +693,7 @@ export function RequestUploadPage() {
             (tanggalSheet ? ` (${formatDate(tanggalSheet)})` : "") + "."
         );
       }
-      await buildPreview(terbaru.rows, terbaru.name);
+      await buildPreview(terbaru, terbaru.name);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal membaca file.");
     }
@@ -611,7 +704,7 @@ export function RequestUploadPage() {
     setPreview(null);
     setResult(null);
     try {
-      await buildPreview(sheetCache.current.get(name)!.rows, name);
+      await buildPreview(sheetCache.current.get(name)!, name);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal membaca sheet.");
     }
@@ -666,6 +759,11 @@ export function RequestUploadPage() {
         itemNameById.set(it.id, it.name);
       }
 
+      if (preview.inactiveUnmatched.length > 0) {
+        throw new Error(
+          `${preview.inactiveUnmatched.length} nama barang ADA di master tapi NONAKTIF: ${preview.inactiveUnmatched.slice(0, 10).join(", ")}. Aktifkan dulu barangnya di Master Barang, atau betulkan nama di file — barang nonaktif tidak dibuat ulang otomatis.`
+        );
+      }
       if (autoCreate) {
         const missing = [...new Set(preview.rows.map((r) => r.itemName).filter((n) => !byName.has(normalizeItemName(n))))];
         const { data: units } = await supabase.from("units").select("id, code").limit(50);
@@ -728,18 +826,14 @@ export function RequestUploadPage() {
         }
       }
 
-      let reqCount = 0;
-      let mergedCount = 0;
-      let itemCount = 0;
-      let totalQty = 0;
-      let fulfilledRows = 0;
-      let fulfilledQty = 0;
-      /** S-8: baris menunggu_stok yang disetujui otomatis selama impor ini. */
-      let autoApprovedRows = 0;
+      // Angka hasil impor dihitung dari outcome per grup di akhir
+      // (summarizeImportGroups): grup gagal tidak dihitung berhasil.
+      const groupOutcomes: ImportGroupOutcome[] = [];
       // R-1: kode barcode yang tidak berhasil ditandai terkirim di semua
       // grup dikumpulkan di sini, lalu diperingatkan sekali di akhir impor.
       const unmarkedUnknown: string[] = [];
       const unmarkedAlready: string[] = [];
+      const unmarkedFailed: string[] = [];
       const failures: { ticket: string; detail: string }[] = [];
       let n = 0;
       for (const rs of groups.values()) {
@@ -758,6 +852,15 @@ export function RequestUploadPage() {
         // pesan gagal tetap bisa menyebutnya).
         let groupFulfilledRows = 0;
         let groupFulfilledQty = 0;
+        let groupItemCount = 0;
+        let groupTotalQty = 0;
+        /** S-8: baris menunggu_stok yang disetujui otomatis di grup ini. */
+        let groupAutoApprovedRows = 0;
+        // Mutasi yang sudah terlanjur jalan sebelum grup gagal (tanggal
+        // tiket) dicatat jujur di pesan gagal.
+        let dateChangedNote = "";
+        // Patch barcode baris pending ditunda sampai kirim berhasil.
+        const deferredPendingPatches: { id: string; patch: Record<string, unknown> }[] = [];
         try {
           // Baris per barang + kondisi aset + status terkirim.
           const lines = aggregateGroup(rs, (r) => {
@@ -770,10 +873,12 @@ export function RequestUploadPage() {
           // Gabung ke permintaan yang sudah ada (tiket + gerai sama) — jangan
           // bikin permintaan baru untuk tiket yang sama.
           if (ticket) {
-            const { data: found, error: findErr } = await supabase
-              .from("requests")
-              .select("id, ticket_no, branch_name, request_date, created_at")
-              .eq("ticket_no", ticket)
+            const { data: found, error: findErr } = await ticketFilter(
+              supabase
+                .from("requests")
+                .select("id, ticket_no, branch_name, request_date, created_at"),
+              [ticket],
+            )
               .order("created_at", { ascending: false })
               .limit(50);
             if (findErr) throw new Error(findErr.message);
@@ -790,6 +895,7 @@ export function RequestUploadPage() {
                   .update({ request_date: first.date })
                   .eq("id", reqId);
                 if (dateErr) throw new Error(dateErr.message);
+                dateChangedNote = ` Tanggal tiket ${ticket} sudah terlanjur diubah ke ${first.date} sebelum grup ini gagal.`;
               }
             }
           }
@@ -872,7 +978,7 @@ export function RequestUploadPage() {
               // kalau ikut dibawa, barcode yang sama tercatat dua kali.
               barcode: isExcess ? null : [...new Set(line.rows.map((x) => x.barcode).filter(Boolean))].join("\n") || null,
               item_type: line.rows[0].typeBarang || null,
-              status_aset: line.rows[0].statusAset || null,
+              status_aset: line.rows[0].statusAset ? asetLabelOf(line.kodeKondisi) : null,
               // Resi sama seperti barcode: baris kelebihan tidak membawa
               // resi lagi supaya tidak tercatat dua kali.
               resi: isExcess ? null : joinResiText(line.rows.map((x) => x.resi)) || null,
@@ -886,10 +992,8 @@ export function RequestUploadPage() {
             const { error: itemsErr } = await supabase.from("request_items").insert(payload);
             if (itemsErr) throw new Error(itemsErr.message);
           }
-          if (merged) mergedCount++;
-          else reqCount++;
-          itemCount += payload.length;
-          totalQty += lines.reduce((s, l) => s + l.qty, 0);
+          groupItemCount = payload.length;
+          groupTotalQty = lines.reduce((s, l) => s + l.qty, 0);
 
           // Daftar kirim per (permintaan, kondisi) — pelunasan bisa menarget
           // permintaan lama lain dengan tiket yang sama (tiket terpecah).
@@ -902,19 +1006,20 @@ export function RequestUploadPage() {
               lines: ShipLine[];
               // Pasangan barcode + qty per baris: penandaan terkirim dibatasi
               // sebanyak qty kirim (kirim sebagian tidak menandai semua kode).
-              barcodePairs: { barcode: string; qty: number }[];
+              barcodePairs: { barcode: string; qty: number; itemId: string }[];
             }
           >();
           const addShip = (
             requestId: string,
             kode: KodeKondisi,
             shipLine: ShipLine,
-            barcodes: string[] = []
+            barcodes: string[] = [],
+            itemId = ""
           ) => {
             const key = `${requestId}|${kode}`;
             const g = shipGroups.get(key) ?? { requestId, kode, lines: [], barcodePairs: [] };
             g.lines.push(shipLine);
-            g.barcodePairs.push({ barcode: barcodes.join("\n"), qty: shipLine.qty });
+            g.barcodePairs.push({ barcode: barcodes.join("\n"), qty: shipLine.qty, itemId });
             shipGroups.set(key, g);
           };
 
@@ -933,7 +1038,12 @@ export function RequestUploadPage() {
               const mergedBarcode =
                 [...new Set([...splitStoredCodes(pend.barcode), ...lineBarcodes])].join("\n") || null;
               const patch: Record<string, unknown> = {};
-              if (mergedBarcode !== (pend.barcode ?? null)) patch.barcode = mergedBarcode;
+              if (mergedBarcode !== (pend.barcode ?? null)) {
+                // Barcode digabung SETELAH kirim berhasil (jalur potong
+                // stok) supaya grup gagal tidak meninggalkan mutasi parsial.
+                if (deductStock) deferredPendingPatches.push({ id: pend.id, patch: { barcode: mergedBarcode } });
+                else patch.barcode = mergedBarcode;
+              }
               // Gabung resi file dengan resi lama baris pending, jangan
               // ditimpa: resi pengiriman sebelumnya tetap tercatat. Nilai
               // gabungan ini juga yang dikirim ke RPC kirim, karena RPC
@@ -946,7 +1056,7 @@ export function RequestUploadPage() {
                 // (barangnya memang sudah dikirim) — tulis alasannya ke
                 // catatan baris supaya jejaknya jelas.
                 patch.notes = appendAutoApproveNote(pend.notes);
-                autoApprovedRows++;
+                groupAutoApprovedRows++;
               }
               if (!deductStock) {
                 patch.qty_shipped = (Number(pend.qty_shipped ?? 0) || 0) + u.fulfillQty;
@@ -966,11 +1076,13 @@ export function RequestUploadPage() {
                   supabase,
                   collectBarcodesWithQty([{ barcode: mergedBarcode, qty: u.fulfillQty }]),
                   null,
-                  first.branch ?? null
+                  first.branch ?? null,
+                  { itemIds: [line.itemKey], kondisi: [kondisiUnitOf(line.kodeKondisi)] }
                 );
                 if (markedNoDeduct) {
                   unmarkedUnknown.push(...markedNoDeduct.unknown);
                   unmarkedAlready.push(...markedNoDeduct.alreadyShipped);
+                  unmarkedFailed.push(...(markedNoDeduct.failed ?? []));
                 }
               }
               // Tanggal permintaan pemilik pending ikut tanggal file (aturan
@@ -982,6 +1094,7 @@ export function RequestUploadPage() {
                   .update({ request_date: first.date })
                   .eq("id", pend.request_id);
                 if (dateErr) throw new Error(dateErr.message);
+                dateChangedNote += ` Tanggal tiket pemilik pending sudah terlanjur diubah ke ${first.date} sebelum grup ini gagal.`;
               }
               if (deductStock) {
                 addShip(
@@ -992,7 +1105,9 @@ export function RequestUploadPage() {
                     qty: u.fulfillQty,
                     resi: mergedResi,
                   },
-                  splitStoredCodes(mergedBarcode)
+                  // Kode file dulu, baru kode lama baris pending.
+                  [...lineBarcodes, ...splitStoredCodes(pend.barcode)],
+                  line.itemKey
                 );
               }
               groupFulfilledRows++;
@@ -1015,7 +1130,8 @@ export function RequestUploadPage() {
                   // pending yang dilunasi — jangan dicatat dua kali.
                   resi: isExcess ? "" : joinResiText(line.rows.map((x) => x.resi)),
                 },
-                line.rows.map((x) => x.barcode).filter(Boolean)
+                line.rows.map((x) => x.barcode).filter(Boolean),
+                line.itemKey
               );
             }
             // T-1: kirim SEMUA grup dalam SATU transaksi atomik
@@ -1044,11 +1160,18 @@ export function RequestUploadPage() {
                 notes: `Upload dokumen pengiriman ${ticket ?? ""} (${g.kode})`.trim(),
               });
             }
-            const { data: shipData, error: shipErr } = await supabase.rpc("ship_upload_groups", {
-              p_groups: shipPayload,
-              p_allow_negative: true,
-            });
-            if (shipErr) throw new Error(`Gagal kirim ${ticket ?? ""}: ${shipErr.message}`);
+            // Grup semua-PENDING tidak punya grup kirim: RPC menolak
+            // daftar kosong dan dulu baris pending ikut ter-rollback
+            // (audit 15 Des 2026). Lewati RPC — baris pending tetap masuk.
+            let shipData: { key?: string; transaction_id?: string }[] | null = null;
+            if (shouldCallShipRpc(deductStock, shipPayload.length)) {
+              const { data, error: shipErr } = await supabase.rpc("ship_upload_groups", {
+                p_groups: shipPayload,
+                p_allow_negative: true,
+              });
+              if (shipErr) throw new Error(`Gagal kirim ${ticket ?? ""}: ${shipErr.message}`);
+              shipData = data as { key?: string; transaction_id?: string }[] | null;
+            }
             // Semua grup terkirim — catat supaya catch TIDAK PERNAH
             // menghapus baris-baris ini (lihat decideUploadRollback).
             shippedGroups = shipGroups.size;
@@ -1064,23 +1187,39 @@ export function RequestUploadPage() {
             // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya
             // kode yang benar-benar keluar yang ditandai).
             // R-1: kode yang tidak ketemu dikumpulkan untuk peringatan akhir.
+            // Kirim berhasil: sekarang patch barcode pending boleh jalan.
+            for (const dp of deferredPendingPatches) {
+              const { error: patchErr } = await supabase
+                .from("request_items")
+                .update(dp.patch)
+                .eq("id", dp.id);
+              if (patchErr) {
+                unmarkedFailed.push(`barcode baris pending (${patchErr.message})`);
+              }
+            }
             for (const g of shipGroups.values()) {
               const markedGroup = await markShippedBarcodesBestEffort(
                 supabase,
-                collectBarcodesWithQty(g.barcodePairs),
+                collectBarcodesWithQtySequential(g.barcodePairs),
                 txnByKey.get(`${g.requestId}|${g.kode}`) ?? null,
-                first.branch ?? null
+                first.branch ?? null,
+                {
+                  itemIds: [...new Set(g.barcodePairs.map((bp) => bp.itemId).filter(Boolean))],
+                  kondisi: [kondisiUnitOf(g.kode)],
+                }
               );
               if (markedGroup) {
                 unmarkedUnknown.push(...markedGroup.unknown);
                 unmarkedAlready.push(...markedGroup.alreadyShipped);
+                unmarkedFailed.push(...(markedGroup.failed ?? []));
               }
             }
             if (hasPending) {
-              await supabase
+              const { error: hdrErr } = await supabase
                 .from("requests")
                 .update({ status: "disetujui_sebagian" })
                 .eq("id", reqId);
+              if (hdrErr) throw new Error(hdrErr.message);
             }
           } else {
             // Tandai selesai/pending tanpa ubah stok. Status dihitung dari
@@ -1089,13 +1228,14 @@ export function RequestUploadPage() {
             // ada barang pending dari batch lama. Permintaan pemilik pending
             // yang dilunasi ikut dihitung ulang statusnya.
             for (const { line, id, qty } of insertJobs) {
-              await supabase
+              const { error: updErr } = await supabase
                 .from("request_items")
                 .update({
                   qty_shipped: line.isPending ? 0 : qty,
                   item_status: line.isPending ? "pending_sebagian" : "terkirim",
                 })
                 .eq("id", id);
+              if (updErr) throw new Error(updErr.message);
             }
             // Baris TERKIRIM sudah ditandai qty_shipped di atas (tanpa
             // transaksi OUT): catch di bawah tidak boleh menghapusnya.
@@ -1107,21 +1247,34 @@ export function RequestUploadPage() {
             for (const plan of linePlans.values())
               for (const u of plan.used) affected.add(u.pendingRequestId);
             for (const rid of affected) {
-              const { data: allItems } = await supabase
-                .from("request_items")
-                .select("item_status")
-                .eq("request_id", rid);
-              const anyPending = (allItems ?? []).some(
+              const allItems = await fetchAllPages<{ item_status: string }>((from, to) =>
+                supabase
+                  .from("request_items")
+                  .select("item_status")
+                  .eq("request_id", rid)
+                  .order("id", { ascending: true })
+                  .range(from, to)
+              );
+              const anyPending = allItems.some(
                 (it) => it.item_status === "pending_sebagian" || it.item_status === "menunggu_stok",
               );
-              await supabase
+              const { error: hdrErr } = await supabase
                 .from("requests")
                 .update({ status: anyPending ? "disetujui_sebagian" : "selesai" })
                 .eq("id", rid);
+              if (hdrErr) throw new Error(hdrErr.message);
             }
           }
-          fulfilledRows += groupFulfilledRows;
-          fulfilledQty += groupFulfilledQty;
+          groupOutcomes.push({
+            success: true,
+            shippedBeforeFail: false,
+            merged,
+            itemCount: groupItemCount,
+            totalQty: groupTotalQty,
+            fulfilledRows: groupFulfilledRows,
+            fulfilledQty: groupFulfilledQty,
+            autoApprovedRows: groupAutoApprovedRows,
+          });
         } catch (e) {
           // T-1: rollback HANYA boleh menghapus baris yang BELUM dikirim.
           // Baris yang sudah terkirim (transaksi OUT tercatat, stok sudah
@@ -1161,6 +1314,16 @@ export function RequestUploadPage() {
               ? ` (Catatan: ${groupFulfilledRows} barang pending sudah sempat terkirim ${groupFulfilledQty} unit sebelum gagal — tidak dibatalkan karena barangnya memang sudah dikirim.)`
               : "";
           const shippedNote = decision.shippedNote ? ` (${decision.shippedNote})` : "";
+          groupOutcomes.push({
+            success: false,
+            shippedBeforeFail: shippedGroups > 0,
+            merged,
+            itemCount: groupItemCount,
+            totalQty: groupTotalQty,
+            fulfilledRows: groupFulfilledRows,
+            fulfilledQty: groupFulfilledQty,
+            autoApprovedRows: groupAutoApprovedRows,
+          });
           failures.push({
             ticket: ticket ?? `baris grup ${n}`,
             // R-2: satu formatShipError (shipStock.ts) untuk semua halaman;
@@ -1177,12 +1340,16 @@ export function RequestUploadPage() {
                   code,
                   name: code,
                 })),
-              }) + fulfilledNote + shippedNote + rollbackNote,
+              }) + fulfilledNote + shippedNote + dateChangedNote + rollbackNote,
           });
         }
       }
 
       setFailList(failures);
+      const {
+        reqCount, mergedCount, itemCount, totalQty,
+        fulfilledRows, fulfilledQty, autoApprovedRows,
+      } = summarizeImportGroups(groupOutcomes);
       const failMsg = failures.length > 0 ? ` Gagal: ${failures.length} permintaan (lihat rincian di bawah).` : "";
       const dupMsg = skippedDup > 0 ? ` ${skippedDup} baris duplikat dilewati.` : "";
       const fulfilledMsg = fulfilledRows > 0 ? ` ${fulfilledRows} barang pending otomatis terkirim (${fulfilledQty} unit).` : "";
@@ -1195,10 +1362,15 @@ export function RequestUploadPage() {
         marked: [],
         unknown: [...new Set(unmarkedUnknown)],
         alreadyShipped: [...new Set(unmarkedAlready)],
+        failed: [...new Set(unmarkedFailed)],
       });
       if (barcodeWarn) toast.warning(barcodeWarn);
       setResult(
-        `Berhasil: ${reqCount} permintaan baru${mergedCount > 0 ? `, ${mergedCount} permintaan digabung ke tiket yang sudah ada` : ""}, ${itemCount} baris barang (total qty ${totalQty}).${fulfilledMsg}${autoMsg}${minusMsg}${deductStock ? " Stok otomatis berkurang." : ""}${dupMsg}${emptyMsg}${failMsg}`
+        `Berhasil: ${reqCount} permintaan baru${mergedCount > 0 ? `, ${mergedCount} permintaan digabung ke tiket yang sudah ada` : ""}, ${itemCount} baris barang (total qty ${totalQty}).${fulfilledMsg}${autoMsg}${minusMsg}${deductStock ? " Stok otomatis berkurang." : ""}${dupMsg}${emptyMsg}${failMsg}` +
+          formatImportSheetNote(
+            preview.sheetName,
+            preview.sheetOptions.map((sh) => sh.name),
+          )
       );
       if (failures.length > 0) toast.warning(`${failures.length} permintaan gagal — lihat rincian.`);
       else toast.success("Import selesai.");
@@ -1578,10 +1750,14 @@ export function RequestUploadPage() {
                   <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
-                      {preview.rows.filter((r) => !r.ticket).length} baris tidak punya NO TICKET (baris{" "}
-                      {preview.rows.filter((r) => !r.ticket).slice(0, 8).map((r) => r.rowNo).join(", ")}
+                      <span className="font-semibold">
+                        {preview.rows.filter((r) => !r.ticket).length} baris tidak punya NO TICKET
+                      </span>{" "}
+                      (baris {preview.rows.filter((r) => !r.ticket).slice(0, 8).map((r) => r.rowNo).join(", ")}
                       {preview.rows.filter((r) => !r.ticket).length > 8 ? ", …" : ""}) → akan dibuat jadi permintaan
-                      terpisah per barang (nomor tiket otomatis). Isi NO TICKET di file bila ingin digabung.
+                      terpisah per barang (nomor tiket otomatis). Tanpa nomor tiket, sistem hanya bisa
+                      mengenali duplikat dari barcode — upload ulang file yang sama bisa menggandakan
+                      qty baris ini. Isi NO TICKET di file supaya aman dan bisa digabung.
                     </div>
                   </div>
                 )}
@@ -1605,6 +1781,131 @@ export function RequestUploadPage() {
                       {preview.rows.filter((r) => r.qtyUnreadable).slice(0, 8).map((r) => r.rowNo).join(", ")}
                       {" "}(dianggap {preview.rows.filter((r) => r.qtyUnreadable).length} baris tanpa qty). Perbaiki
                       isi kolom QTY di file bila perlu.
+                    </div>
+                  </div>
+                )}
+                {preview.statusWarnings.unknownTerkirim.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">STATUS TERKIRIM tidak dikenal</span> — diperlakukan
+                      sebagai PENDING (stok tidak terpotong) supaya tidak salah potong:{" "}
+                      {preview.statusWarnings.unknownTerkirim
+                        .map((w) => `"${w.value}" di baris ${w.rowNos.slice(0, 8).join(", ")}${w.rowNos.length > 8 ? ", …" : ""}`)
+                        .join("; ")}
+                      . Perbaiki isi kolom STATUS TERKIRIM di file bila maksudnya sudah terkirim
+                      (tulis TERKIRIM atau PENDING).
+                    </div>
+                  </div>
+                )}
+                {preview.statusWarnings.unknownStatusAset.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">STATUS ASSET tidak dikenal</span> — diperlakukan
+                      sebagai ASSET BARU (stok Baru yang terpotong):{" "}
+                      {preview.statusWarnings.unknownStatusAset
+                        .map((w) => `"${w.value}" di baris ${w.rowNos.slice(0, 8).join(", ")}${w.rowNos.length > 8 ? ", …" : ""}`)
+                        .join("; ")}
+                      . Tulis ASSET BARU / ASSET RETUR / ASSET UNREADY di file bila maksudnya lain.
+                    </div>
+                  </div>
+                )}
+                {preview.statusWarnings.emptyTerkirimRowNos.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      {preview.statusWarnings.emptyTerkirimRowNos.length} baris STATUS TERKIRIM-nya
+                      kosong (baris{" "}
+                      {preview.statusWarnings.emptyTerkirimRowNos.slice(0, 8).join(", ")}
+                      {preview.statusWarnings.emptyTerkirimRowNos.length > 8 ? ", …" : ""}) —
+                      dianggap TERKIRIM. Isi PENDING di file bila barangnya belum dikirim.
+                    </div>
+                  </div>
+                )}
+                {preview.missingColumns.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">
+                        Kolom tidak ditemukan di sheet "{preview.sheetName}":{" "}
+                        {preview.missingColumns.join(", ")}
+                      </span>
+                      . Akibatnya: tanpa NO TICKET semua baris jadi permintaan terpisah dan rawan
+                      dobel; tanpa STATUS TERKIRIM semua baris dianggap TERKIRIM; tanpa STATUS
+                      ASSET semua dianggap ASSET BARU; tanpa QTY qty dihitung dari barcode/jumlah
+                      baris; tanpa TANGGAL dipakai tanggal sheet/hari ini. Tambahkan kolomnya di
+                      file bila maksudnya lain.
+                    </div>
+                  </div>
+                )}
+                {preview.rows.some((r) => r.dateInvalid) && (
+                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">Tanggal tidak bisa dibaca / mustahil</span>{" "}
+                      di baris{" "}
+                      {preview.rows.filter((r) => r.dateInvalid).slice(0, 8)
+                        .map((r) => `${r.rowNo} ("${r.dateInvalid}")`).join(", ")}
+                      {preview.rows.filter((r) => r.dateInvalid).length > 8 ? ", …" : ""} — baris itu
+                      memakai tanggal sheet/hari ini. Betulkan tanggalnya di file (mis. 31/02 tidak
+                      ada) bila tanggal kirimnya harus persis.
+                    </div>
+                  </div>
+                )}
+                {preview.inactiveUnmatched.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-danger-500/15 p-3 text-xs text-danger-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">
+                        {preview.inactiveUnmatched.length} nama barang ADA di master tapi NONAKTIF:{" "}
+                        {preview.inactiveUnmatched.slice(0, 10).join(", ")}
+                      </span>
+                      {preview.inactiveUnmatched.length > 10 ? "…" : ""}. Aktifkan dulu barangnya di
+                      Master Barang atau betulkan nama di file — impor akan berhenti sampai ini
+                      beres, dan barang nonaktif tidak dibuat ulang otomatis.
+                    </div>
+                  </div>
+                )}
+                {preview.droppedRows.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-danger-500/15 p-3 text-xs text-danger-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">
+                        {preview.droppedRows.length} baris file tidak bisa diproses
+                      </span>{" "}
+                      dan TIDAK akan masuk:{" "}
+                      {preview.droppedRows
+                        .slice(0, 8)
+                        .map((d) => `baris ${d.rowNo} (${d.reason}${d.resi ? `, resi ${d.resi}` : ""}${d.barcode ? `, barcode ${d.barcode}` : ""})`)
+                        .join("; ")}
+                      {preview.droppedRows.length > 8 ? "; …" : ""}. Isi NAMA BARANG-nya di file lalu
+                      upload ulang bila baris itu harus masuk.
+                    </div>
+                  </div>
+                )}
+                {preview.skippedSheets.length > 0 && (
+                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      <span className="font-semibold">{formatSkippedSheetsNote(preview.skippedSheets)}</span>{" "}
+                      Periksa header kolomnya (harus ada NAMA BARANG dan QTY) bila sheet itu sebenarnya
+                      berisi data pengiriman.
+                    </div>
+                  </div>
+                )}
+                {preview.sheetOptions.length > 1 && (
+                  <div className="flex gap-2 rounded-md bg-info-500/15 p-3 text-xs text-info-100">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <div>
+                      File ini punya {preview.sheetOptions.length} sheet data. Yang diproses hanya{" "}
+                      <span className="font-semibold">"{preview.sheetName}"</span>. Sheet lain belum
+                      diimpor:{" "}
+                      {preview.sheetOptions
+                        .filter((sh) => sh.name !== preview.sheetName)
+                        .map((sh) => `"${sh.name}" (${sh.count} baris)`)
+                        .join(", ")}
+                      — pilih sheet itu di pemilih sheet lalu impor lagi bila datanya juga harus masuk.
                     </div>
                   </div>
                 )}

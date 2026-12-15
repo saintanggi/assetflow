@@ -22,7 +22,9 @@ import * as XLSX from "./xlsx.ts";
 import { downloadWorkbook, extractSpreadsheetId } from "./googleSheet.ts";
 import {
   aggregateGroup,
+  asetLabelOf,
   buildDupIndex,
+  escapeIlikePattern,
   filterDuplicateRows,
   findDuplicateRowsInFile,
   groupKeyOf,
@@ -96,7 +98,7 @@ async function loadStoredFingerprints(
   const dates = [...new Set(rows.map((r) => r.date).filter(Boolean))];
   if ((tickets.length === 0 && !hasBlankTicket) || dates.length === 0) return buildDupIndex([]);
 
-  const reqById = new Map<string, { id: string; ticket_no: string | null; request_date: string }>();
+  const reqById = new Map<string, { id: string; ticket_no: string | null; request_date: string; branch_name: string }>();
 
   // 1) Permintaan bertiket (chunk tiket 150, paginasi 1000) — tanpa filter
   // tanggal (T-2): sidik jari duplikat tidak memakai tanggal.
@@ -105,11 +107,11 @@ async function loadStoredFingerprints(
     for (let from = 0; ; from += 1000) {
       const { data: reqs, error } = await db
         .from("requests")
-        .select("id, ticket_no, request_date")
-        .in("ticket_no", ticketChunk)
+        .select("id, ticket_no, request_date, branch_name")
+        .or(ticketChunk.map((t) => `ticket_no.ilike.${escapeIlikePattern(t)}`).join(","))
         .range(from, from + 999);
       if (error) throw new Error(`Gagal membaca permintaan lama: ${error.message}`);
-      const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
+      const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string; branch_name: string }[];
       for (const r of list) reqById.set(r.id, r);
       if (list.length < 1000) break;
     }
@@ -121,12 +123,12 @@ async function loadStoredFingerprints(
       for (let from = 0; ; from += 1000) {
         const { data: reqs, error } = await db
           .from("requests")
-          .select("id, ticket_no, request_date")
+          .select("id, ticket_no, request_date, branch_name")
           .is("ticket_no", null)
           .in("request_date", dateChunk)
           .range(from, from + 999);
         if (error) throw new Error(`Gagal membaca permintaan tanpa tiket: ${error.message}`);
-        const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string }[];
+        const list = (reqs ?? []) as { id: string; ticket_no: string | null; request_date: string; branch_name: string }[];
         for (const r of list) reqById.set(r.id, r);
         if (list.length < 1000) break;
       }
@@ -142,12 +144,13 @@ async function loadStoredFingerprints(
     for (let from = 0; ; from += 1000) {
       const { data: items, error: itErr } = await db
         .from("request_items")
-        .select("request_id, item_id, barcode, resi, qty_requested")
+        .select("request_id, item_id, barcode, resi, qty_requested, item_status, status_aset")
         .in("request_id", ids)
         .range(from, from + 999);
       if (itErr) throw new Error(`Gagal membaca item lama: ${itErr.message}`);
       const list = (items ?? []) as {
-        request_id: string; item_id: string; barcode: string | null; resi: string | null; qty_requested: number | string;
+        request_id: string; item_id: string; barcode: string | null; resi: string | null;
+        qty_requested: number | string; item_status: string | null; status_aset: string | null;
       }[];
       for (const it of list) {
         const req = reqById.get(it.request_id);
@@ -159,6 +162,9 @@ async function loadStoredFingerprints(
           barcode: it.barcode,
           resi: it.resi,
           qty_requested: it.qty_requested,
+          item_status: it.item_status,
+          branch_name: req.branch_name,
+          status_aset: it.status_aset,
         });
       }
       if (list.length < 1000) break;
@@ -244,9 +250,32 @@ async function syncSource(
     if (list.length < 1000) break;
   }
 
-  const unmatched = [
+  const unmatchedAll = [
     ...new Set(semuaBaris.filter((r) => !byName.has(r.itemName.toUpperCase())).map((r) => r.itemName)),
   ];
+  // Barang nonaktif tidak dibuat ulang otomatis (tabrakan nama unik).
+  const inactiveNames = new Set<string>();
+  if (unmatchedAll.length > 0) {
+    for (let from = 0; ; from += 1000) {
+      const { data: items, error: itemsErr } = await db
+        .from("inventory_items")
+        .select("name")
+        .eq("is_active", false)
+        .range(from, from + 999);
+      if (itemsErr) throw new Error(`Gagal membaca master barang nonaktif: ${itemsErr.message}`);
+      const list = (items ?? []) as { name: string }[];
+      for (const it of list) inactiveNames.add(it.name.trim().toUpperCase());
+      if (list.length < 1000) break;
+    }
+  }
+  const inactiveUnmatched = unmatchedAll.filter((n) => inactiveNames.has(n.trim().toUpperCase()));
+  if (inactiveUnmatched.length > 0 && !opts.dryRun) {
+    throw new Error(
+      `${inactiveUnmatched.length} nama barang ADA di master tapi NONAKTIF: ${inactiveUnmatched.slice(0, 5).join(", ")}. ` +
+        "Aktifkan dulu barangnya di Master Barang atau betulkan nama di sheet.",
+    );
+  }
+  const unmatched = unmatchedAll.filter((n) => !inactiveNames.has(n.trim().toUpperCase()));
   if (cfg.auto_create_items && unmatched.length > 0 && !opts.dryRun) {
     const { data: units } = await db.from("units").select("id, code").limit(50);
     const pcs =
@@ -335,9 +364,12 @@ async function syncSource(
         aset: l.rows[0]?.statusAset || "",
       });
     }
-    result.qty += lines.reduce((s, l) => s + l.qty, 0);
-    result.items += lines.length;
-    if (opts.dryRun) continue;
+    const groupQty = lines.reduce((s, l) => s + l.qty, 0);
+    if (opts.dryRun) {
+      result.qty += groupQty;
+      result.items += lines.length;
+      continue;
+    }
 
     let reqId: string | null = null;
     try {
@@ -373,7 +405,7 @@ async function syncSource(
         qty_shipped: 0,
         barcode: [...new Set(line.rows.map((x) => x.barcode).filter(Boolean))].join("\n") || null,
         item_type: line.rows[0]?.typeBarang || null,
-        status_aset: line.rows[0]?.statusAset || null,
+        status_aset: line.rows[0]?.statusAset ? asetLabelOf(line.kodeKondisi) : null,
         resi: joinResiText(line.rows.map((x) => x.resi)) || null,
         item_status: line.isPending ? "pending_sebagian" : "disetujui",
         notes: [...new Set(
@@ -386,7 +418,6 @@ async function syncSource(
       }));
       const { error: insErr } = await db.from("request_items").insert(payload);
       if (insErr) throw new Error(insErr.message);
-      result.requests++;
 
       if (cfg.deduct_stock) {
         const perKondisi = new Map<KodeKondisi, { request_item_id: string; qty: number; resi: string }[]>();
@@ -432,6 +463,10 @@ async function syncSource(
           .update({ status: hasPending ? "disetujui_sebagian" : "selesai" })
           .eq("id", reqId);
       }
+      // Counter hanya naik setelah grup benar-benar berhasil.
+      result.requests++;
+      result.items += lines.length;
+      result.qty += groupQty;
     } catch (e) {
       if (reqId) await db.from("requests").delete().eq("id", reqId);
       result.failures.push({ ticket: ticket ?? `grup ${n}`, detail: pesanError(e) });

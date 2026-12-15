@@ -61,6 +61,28 @@ export interface SkippedRowGroup {
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 /**
+ * Catatan sheet untuk hasil impor: sheet mana yang diproses dan sheet
+ * data lain yang BELUM diimpor. File gabungan satu sheet per tanggal
+ * hanya memproses satu sheet — tanpa catatan ini pengguna bisa mengira
+ * seluruh file sudah masuk (audit upload 15 Des 2026).
+ */
+export function formatImportSheetNote(
+  sheetName: string | null | undefined,
+  otherSheetNames: string[],
+): string {
+  const sheet = (sheetName ?? "").trim();
+  if (!sheet) return "";
+  const others = otherSheetNames.filter((n) => n.trim() && n !== sheetName);
+  const base = ` Sheet yang diproses: "${sheet}".`;
+  if (others.length === 0) return base;
+  return (
+    base +
+    ` Sheet lain belum diimpor: ${others.map((n) => `"${n}"`).join(", ")}` +
+    " — pilih sheet itu lalu impor lagi bila datanya juga harus masuk."
+  );
+}
+
+/**
  * Kelompokkan baris yang dilewati (sudah ada di sistem) per nama barang +
  * status asset, urut nama barang. Nama yang hanya beda kapital / spasi /
  * underscore digabung jadi satu kelompok (normalizeItemName, aturan yang
@@ -113,4 +135,46 @@ export function groupSkippedRows(rows: ParsedShippingRow[]): SkippedRowGroup[] {
       a.itemName.localeCompare(b.itemName, "id", { sensitivity: "base" }) ||
       a.kodeKondisi.localeCompare(b.kodeKondisi),
   );
+}
+
+/**
+ * Catatan sheet yang tidak diproses beserta alasannya, untuk pratinjau.
+ * Sheet data dengan header varian / tanpa baris data dulu hilang dari
+ * pilihan tanpa penjelasan (audit upload 15 Des 2026).
+ */
+export function formatSkippedSheetsNote(
+  skipped: { name: string; reason: string }[],
+): string {
+  if (skipped.length === 0) return "";
+  return (
+    "Sheet tidak diproses: " +
+    skipped.map((sh) => `"${sh.name}" (${sh.reason})`).join(", ") +
+    "."
+  );
+}
+
+/**
+ * Pisahkan nama barang file yang tidak cocok master aktif menjadi
+ * "ada tapi nonaktif" vs benar-benar tidak ada. Barang nonaktif tidak
+ * boleh dibuat ulang otomatis (tabrakan indeks nama unik di tengah
+ * impor) dan pesannya harus beda supaya operator tahu tindakannya.
+ */
+export function classifyUnmatchedItems(
+  names: string[],
+  activeNormalized: Set<string>,
+  inactiveNormalized: Set<string>,
+): { missing: string[]; inactive: string[] } {
+  const norm = (n: string): string =>
+    n.toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const active = new Set([...activeNormalized].map(norm));
+  const inactiveSet = new Set([...inactiveNormalized].map(norm));
+  const missing: string[] = [];
+  const inactive: string[] = [];
+  for (const name of names) {
+    const key = norm(name);
+    if (active.has(key)) continue;
+    if (inactiveSet.has(key)) inactive.push(name);
+    else missing.push(name);
+  }
+  return { missing, inactive };
 }

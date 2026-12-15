@@ -80,7 +80,7 @@ describe("versi satu file (untuk di-paste di Supabase Dashboard)", () => {
   });
   it("ikut memakai aturan qty terbaru dari parser", () => {
     const src = readFileSync(SRC, "utf8");
-    const ciri = "const total = round3(Math.max(explicit, barcodes.size, n));";
+    const ciri = "const explicitIsFractional = explicit > 0";
     expect(src).toContain(ciri);
     expect(bundle).toContain(ciri);
   });

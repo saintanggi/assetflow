@@ -531,6 +531,8 @@ export interface MarkBarcodesShippedResult {
   unknown: string[];
   /** Kode yang ada tapi sudah tidak berstatus 'di_gudang' (mis. sudah terkirim). */
   alreadyShipped: string[];
+  /** Kode yang gagal ditandai karena error query (dilaporkan, tidak ditelan). */
+  failed?: string[];
 }
 
 /**
@@ -545,44 +547,68 @@ export async function markBarcodesShipped(
   db: SupabaseClient,
   codes: string[],
   keluar_transaction_id: string | null,
-  gerai: string | null
+  gerai: string | null,
+  scope?: { itemIds?: string[]; kondisi?: KondisiUnit[] }
 ): Promise<MarkBarcodesShippedResult> {
   const normalized = dedupeBarcodes(codes);
-  const empty: MarkBarcodesShippedResult = { marked: [], unknown: [], alreadyShipped: [] };
+  const empty: MarkBarcodesShippedResult = { marked: [], unknown: [], alreadyShipped: [], failed: [] };
   if (normalized.length === 0) return empty;
-  // Cari dulu status tiap kode supaya yang tidak ketemu / sudah terkirim
-  // bisa dilaporkan dengan namanya, bukan sekadar "jumlah tidak cocok".
-  const { data: existing, error: lookupError } = await db
-    .from("inventory_unit_barcodes")
-    .select("barcode, status")
-    .in("barcode", normalized);
-  if (lookupError) throw new Error(lookupError.message);
-  const statusByCode = new Map(
-    ((existing ?? []) as { barcode: string; status: string }[]).map((r) => [
-      r.barcode,
-      r.status,
-    ])
-  );
-  const unknown = normalized.filter((c) => !statusByCode.has(c));
-  const alreadyShipped = normalized.filter(
-    (c) => statusByCode.get(c) !== undefined && statusByCode.get(c) !== "di_gudang"
-  );
-  const { data, error } = await db
-    .from("inventory_unit_barcodes")
-    .update({
-      status: "terkirim",
-      keluar_transaction_id,
-      gerai_terakhir: gerai,
-    })
-    .eq("status", "di_gudang")
-    .in("barcode", normalized)
-    .select("barcode");
-  if (error) throw new Error(error.message);
-  return {
-    marked: ((data ?? []) as { barcode: string }[]).map((r) => r.barcode),
-    unknown,
-    alreadyShipped,
-  };
+  const marked: string[] = [];
+  const unknown: string[] = [];
+  const alreadyShipped: string[] = [];
+  const failed: string[] = [];
+  // Di-chunk per 100 kode: daftar barcode besar dalam satu .in() membuat
+  // URL PostgREST kepanjangan dan seluruh penandaan gagal diam-diam
+  // (audit upload 15 Des 2026). Scope barang/kondisi opsional dipakai
+  // jalur Upload Dokumen supaya kode yang sama di barang lain tidak ikut
+  // tertandai; tanpa scope perilaku lama dipertahankan persis.
+  const CHUNK = 100;
+  for (let i = 0; i < normalized.length; i += CHUNK) {
+    const chunk = normalized.slice(i, i + CHUNK);
+    try {
+      let lookup = db
+        .from("inventory_unit_barcodes")
+        .select("barcode, status, item_id, kondisi")
+        .in("barcode", chunk);
+      if (scope?.itemIds && scope.itemIds.length > 0) lookup = lookup.in("item_id", scope.itemIds);
+      if (scope?.kondisi && scope.kondisi.length > 0) lookup = lookup.in("kondisi", scope.kondisi);
+      const { data: existing, error: lookupError } = await lookup;
+      if (lookupError) throw new Error(lookupError.message);
+      const statusesByCode = new Map<string, string[]>();
+      for (const r of (existing ?? []) as { barcode: string; status: string }[]) {
+        const arr = statusesByCode.get(r.barcode);
+        if (arr) arr.push(r.status);
+        else statusesByCode.set(r.barcode, [r.status]);
+      }
+      for (const c of chunk) {
+        const statuses = statusesByCode.get(c);
+        if (!statuses) unknown.push(c);
+        // Pasangan AC: sudah terkirim hanya bila SEMUA baris kode itu
+        // tidak lagi di_gudang (dulu baris terakhir menang).
+        else if (statuses.every((st) => st !== "di_gudang")) alreadyShipped.push(c);
+      }
+      let update = db
+        .from("inventory_unit_barcodes")
+        .update({
+          status: "terkirim",
+          keluar_transaction_id,
+          gerai_terakhir: gerai,
+        })
+        .eq("status", "di_gudang")
+        .in("barcode", chunk);
+      if (scope?.itemIds && scope.itemIds.length > 0) update = update.in("item_id", scope.itemIds);
+      if (scope?.kondisi && scope.kondisi.length > 0) update = update.in("kondisi", scope.kondisi);
+      const { data, error } = await update.select("barcode");
+      if (error) throw new Error(error.message);
+      marked.push(...((data ?? []) as { barcode: string }[]).map((r) => r.barcode));
+    } catch (e) {
+      // Chunk gagal dilaporkan per kode, chunk lain tetap jalan. Tanpa
+      // scope (jalur lama) error diteruskan seperti sebelumnya.
+      if (!scope) throw e;
+      failed.push(...chunk);
+    }
+  }
+  return { marked, unknown, alreadyShipped, failed };
 }
 
 interface TransactionDoc {
