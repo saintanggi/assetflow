@@ -35,6 +35,7 @@ import {
   filterDuplicateRows,
   findDuplicateRowsInFile,
   groupKeyOf,
+  joinResiText,
   parseSheetLabel,
   parseWorkbook,
   pickNewestSheet,
@@ -872,7 +873,9 @@ export function RequestUploadPage() {
               barcode: isExcess ? null : [...new Set(line.rows.map((x) => x.barcode).filter(Boolean))].join("\n") || null,
               item_type: line.rows[0].typeBarang || null,
               status_aset: line.rows[0].statusAset || null,
-              resi: [...new Set(line.rows.map((x) => x.resi).filter(Boolean))].join("\n") || null,
+              // Resi sama seperti barcode: baris kelebihan tidak membawa
+              // resi lagi supaya tidak tercatat dua kali.
+              resi: isExcess ? null : joinResiText(line.rows.map((x) => x.resi)) || null,
               item_status: line.isPending ? "pending_sebagian" : "disetujui",
               notes: isExcess
                 ? [notes, "Kelebihan qty dari pelunasan pending (bagian pending sudah dilunasi)."].filter(Boolean).join("\n")
@@ -919,7 +922,9 @@ export function RequestUploadPage() {
           // grup ini gagal sesudahnya — barangnya memang sudah dikirim, dan
           // RPC di bawah memvalidasi qty terhadap sisa (tidak bisa dobel).
           for (const [line, plan] of linePlans) {
-            const lineResi = line.rows.map((x) => x.resi).find(Boolean) ?? "";
+            // SEMUA resi blok ikut (bukan hanya yang pertama): RPC kirim
+            // menimpa kolom resi baris dengan resi jalur kirim ini.
+            const lineResi = joinResiText(line.rows.map((x) => x.resi));
             const lineBarcodes = [...new Set(line.rows.map((x) => x.barcode).filter(Boolean))];
             for (const u of plan.used) {
               const pend = pendingById.get(u.pendingId);
@@ -929,6 +934,11 @@ export function RequestUploadPage() {
                 [...new Set([...splitStoredCodes(pend.barcode), ...lineBarcodes])].join("\n") || null;
               const patch: Record<string, unknown> = {};
               if (mergedBarcode !== (pend.barcode ?? null)) patch.barcode = mergedBarcode;
+              // Gabung resi file dengan resi lama baris pending, jangan
+              // ditimpa: resi pengiriman sebelumnya tetap tercatat. Nilai
+              // gabungan ini juga yang dikirim ke RPC kirim, karena RPC
+              // menimpa kolom resi baris dengan resi jalur kirim.
+              const mergedResi = joinResiText([pend.resi, lineResi]);
               if (u.needsApprove) {
                 patch.item_status = "pending_sebagian";
                 if (pend.qty_approved == null) patch.qty_approved = pend.qty_requested;
@@ -941,7 +951,7 @@ export function RequestUploadPage() {
               if (!deductStock) {
                 patch.qty_shipped = (Number(pend.qty_shipped ?? 0) || 0) + u.fulfillQty;
                 patch.item_status = u.pendingSisaAfter <= 0 ? "terkirim" : "pending_sebagian";
-                if (lineResi) patch.resi = lineResi;
+                if (mergedResi && mergedResi !== (pend.resi ?? "")) patch.resi = mergedResi;
               }
               if (Object.keys(patch).length > 0) {
                 const { error: updErr } = await supabase.from("request_items").update(patch).eq("id", pend.id);
@@ -980,7 +990,7 @@ export function RequestUploadPage() {
                   {
                     request_item_id: pend.id,
                     qty: u.fulfillQty,
-                    resi: lineResi,
+                    resi: mergedResi,
                   },
                   splitStoredCodes(mergedBarcode)
                 );
@@ -993,7 +1003,7 @@ export function RequestUploadPage() {
           if (deductStock) {
             // Kelompokkan item TERKIRIM (bukan PENDING) per kondisi:
             // RETUR/RETURN → STOK-RETUR, UNREADY → STOK-UNREADY, lainnya → STOK-BARU.
-            for (const { line, id, qty } of insertJobs) {
+            for (const { line, id, qty, isExcess } of insertJobs) {
               if (line.isPending) continue;
               addShip(
                 reqId,
@@ -1001,7 +1011,9 @@ export function RequestUploadPage() {
                 {
                   request_item_id: id,
                   qty,
-                  resi: line.rows.map((x) => x.resi).find(Boolean) ?? "",
+                  // Baris kelebihan: resi file sudah tercatat di baris
+                  // pending yang dilunasi — jangan dicatat dua kali.
+                  resi: isExcess ? "" : joinResiText(line.rows.map((x) => x.resi)),
                 },
                 line.rows.map((x) => x.barcode).filter(Boolean)
               );

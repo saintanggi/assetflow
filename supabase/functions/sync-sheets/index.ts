@@ -26,6 +26,7 @@ import {
   filterDuplicateRows,
   findDuplicateRowsInFile,
   groupKeyOf,
+  joinResiText,
   parseSheetLabel,
   parseWorkbook,
   pickNewestSheet,
@@ -373,7 +374,7 @@ async function syncSource(
         barcode: [...new Set(line.rows.map((x) => x.barcode).filter(Boolean))].join("\n") || null,
         item_type: line.rows[0]?.typeBarang || null,
         status_aset: line.rows[0]?.statusAset || null,
-        resi: [...new Set(line.rows.map((x) => x.resi).filter(Boolean))].join("\n") || null,
+        resi: joinResiText(line.rows.map((x) => x.resi)) || null,
         item_status: line.isPending ? "pending_sebagian" : "disetujui",
         notes: [...new Set(
           line.rows.map((x) =>
@@ -395,7 +396,9 @@ async function syncSource(
           list.push({
             request_item_id: id,
             qty: line.qty,
-            resi: line.rows.map((x) => x.resi).find(Boolean) ?? "",
+            // SEMUA resi blok ikut (bukan hanya yang pertama): RPC kirim
+            // menimpa kolom resi baris dengan resi jalur kirim ini.
+            resi: joinResiText(line.rows.map((x) => x.resi)),
           });
           perKondisi.set(line.kodeKondisi, list);
         }

@@ -10,6 +10,7 @@ import {
   findDuplicateRowsInFile,
   groupKeyOf,
   isPendingStatus,
+  joinResiText,
   kondisiOf,
   matchPendingForLine,
   parseDateText,
@@ -441,6 +442,18 @@ describe("util lain", () => {
 
   it("menolak file tanpa kolom NAMA BARANG", () => {
     expect(() => parseShippingSheet([["A", "B"], ["1", "2"]], XLSX)).toThrow(/NAMA BARANG/);
+  });
+
+  it("menggabungkan SEMUA resi blok, bukan hanya yang pertama (tiket A2612020162)", () => {
+    // Dua unit timbangan, dua resi berbeda dalam satu blok.
+    expect(joinResiText(["999007512905", "999007512926"]))
+      .toBe("999007512905\n999007512926");
+    // Resi sama berulang + kosong/null tidak ikut.
+    expect(joinResiText(["R1", "", null, undefined, "R1", "R2"])).toBe("R1\nR2");
+    // Nilai tersimpan multi-baris (resi lama pending) digabung tanpa dobel.
+    expect(joinResiText(["R1\nR2", "R2", "R3"])).toBe("R1\nR2\nR3");
+    expect(joinResiText([])).toBe("");
+    expect(joinResiText(["", null])).toBe("");
   });
 });
 

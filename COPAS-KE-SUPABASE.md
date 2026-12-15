@@ -11,7 +11,7 @@
 | Blok | Dipakai di langkah | Ditempel di | Ukuran |
 |---|---|---|---|
 | **BLOK A** — tabel & fungsi database | Langkah 1 | Supabase → **SQL Editor** → New query → Run | 307 baris |
-| **BLOK B** — mesin sinkron (Edge Function) | Langkah 2 | Supabase → **Edge Functions** → Create function `sync-sheets` → Deploy | 1726 baris |
+| **BLOK B** — mesin sinkron (Edge Function) | Langkah 2 | Supabase → **Edge Functions** → Create function `sync-sheets` → Deploy | 1746 baris |
 | **BLOK C** — jadwal otomatis tiap 15 menit | Langkah 4 | Supabase → **SQL Editor** → New query → Run (ganti 2 tulisan dulu) | 46 baris |
 
 **Alur singkat:** A dulu → B → (buka aplikasi: Tes koneksi, Simpan, Pratinjau, Sinkron sekarang) → C → Merge PR #4 → cek di `CEK-SINKRON.md`.
@@ -516,6 +516,24 @@ export interface ParsedSheet {
 /** Pecah sel yang menyimpan beberapa nilai per baris (hasil agregasi upload). */
 const splitText = (v: string | null | undefined): string[] =>
   (v ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
+
+/**
+ * Gabungkan SEMUA resi unik dari beberapa baris file menjadi satu teks
+ * multi-baris (format simpan yang sama seperti barcode). Satu blok barang
+ * bisa punya banyak resi (tiap unit resi sendiri) — semuanya harus ikut
+ * tersimpan, bukan hanya resi pertama (kasus tiket A2612020162, 15 Des 2026:
+ * resi kedua hilang karena jalur kirim hanya mengambil resi pertama lalu
+ * RPC menimpa kolom resi baris permintaan dengannya).
+ */
+export function joinResiText(values: (string | null | undefined)[]): string {
+  const out: string[] = [];
+  for (const v of values) {
+    for (const r of splitText(v)) {
+      if (!out.includes(r)) out.push(r);
+    }
+  }
+  return out.join("\n");
+}
 
 export const toText = (v: unknown): string => {
   if (v === null || v === undefined) return "";
@@ -1786,7 +1804,7 @@ async function syncSource(
         barcode: [...new Set(line.rows.map((x) => x.barcode).filter(Boolean))].join("\n") || null,
         item_type: line.rows[0]?.typeBarang || null,
         status_aset: line.rows[0]?.statusAset || null,
-        resi: [...new Set(line.rows.map((x) => x.resi).filter(Boolean))].join("\n") || null,
+        resi: joinResiText(line.rows.map((x) => x.resi)) || null,
         item_status: line.isPending ? "pending_sebagian" : "disetujui",
         notes: [...new Set(
           line.rows.map((x) =>
@@ -1808,7 +1826,9 @@ async function syncSource(
           list.push({
             request_item_id: id,
             qty: line.qty,
-            resi: line.rows.map((x) => x.resi).find(Boolean) ?? "",
+            // SEMUA resi blok ikut (bukan hanya yang pertama): RPC kirim
+            // menimpa kolom resi baris dengan resi jalur kirim ini.
+            resi: joinResiText(line.rows.map((x) => x.resi)),
           });
           perKondisi.set(line.kodeKondisi, list);
         }

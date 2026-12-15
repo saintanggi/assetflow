@@ -114,6 +114,24 @@ export interface ParsedSheet {
 const splitText = (v: string | null | undefined): string[] =>
   (v ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
 
+/**
+ * Gabungkan SEMUA resi unik dari beberapa baris file menjadi satu teks
+ * multi-baris (format simpan yang sama seperti barcode). Satu blok barang
+ * bisa punya banyak resi (tiap unit resi sendiri) — semuanya harus ikut
+ * tersimpan, bukan hanya resi pertama (kasus tiket A2612020162, 15 Des 2026:
+ * resi kedua hilang karena jalur kirim hanya mengambil resi pertama lalu
+ * RPC menimpa kolom resi baris permintaan dengannya).
+ */
+export function joinResiText(values: (string | null | undefined)[]): string {
+  const out: string[] = [];
+  for (const v of values) {
+    for (const r of splitText(v)) {
+      if (!out.includes(r)) out.push(r);
+    }
+  }
+  return out.join("\n");
+}
+
 export const toText = (v: unknown): string => {
   if (v === null || v === undefined) return "";
   return String(v).trim();
