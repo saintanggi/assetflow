@@ -62,6 +62,21 @@ body {
   font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Daftar pilihan <select> native: warna dipin eksplisit per tema.
+ * Tanpa ini, teks option mewarisi warna teks select (putih di mode gelap)
+ * sedangkan latar daftar native bisa terang di sebagian browser/OS —
+ * hasilnya tulisan putih di atas putih, tidak terbaca (16 Des 2026). */
+:root option,
+[data-theme="dark"] option {
+  background-color: #1f2937;
+  color: #ffffff;
+}
+
+[data-theme="light"] option {
+  background-color: #ffffff;
+  color: #1f2937;
+}
+
 h1,
 h2,
 h3,
