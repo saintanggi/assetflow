@@ -23,9 +23,9 @@ import {
   formatDeleteItemResult,
 } from "../features/requests/deleteItem";
 import {
-  collectBarcodesWithQty,
   formatUnmarkedBarcodeWarning,
-  markShippedBarcodesBestEffort,
+  markAndRegisterShippedBarcodesBestEffort,
+  type KondisiUnit,
 } from "../features/requests/markShippedBarcodes";
 import { RequestPrintSheet } from "../features/requests/RequestPrintSheet";
 import { RequestAddItemDialog } from "../features/requests/RequestAddItemDialog";
@@ -91,6 +91,12 @@ function cutKodeFor(statusAset: string | null | undefined): string {
   if (up.includes("UNREADY")) return "STOK-UNREADY";
   if (up.includes("RETUR") || up.includes("RETURN")) return "STOK-RETUR";
   return "STOK-BARU";
+}
+
+/** Kondisi unit barcode sesuai Status Asset baris. */
+function kondisiUnitFor(statusAset: string | null | undefined): KondisiUnit {
+  const kode = cutKodeFor(statusAset);
+  return kode === "STOK-RETUR" ? "RETUR" : kode === "STOK-UNREADY" ? "UNREADY" : "BARU";
 }
 
 /** Kunci jenis dari AKHIRAN kode lokasi (mendukung gudang berkode awalan). */
@@ -540,17 +546,28 @@ export function RequestDetailPage() {
         p_skip_ids: skipIds.length > 0 ? skipIds : null,
       });
       if (error) throw new Error(error.message);
-      // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+      // Best-effort: tandai barcode unit yang dikirim sebagai terkirim,
+      // dan daftarkan barcode yang belum pernah terdaftar sebagai unit
+      // terkirim supaya Daftar Barcode tahu keluar ke gerai mana.
       // RPC mengembalikan id transaksi OUT (uuid); tidak memblokir bila gagal.
       // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya kode
       // yang benar-benar keluar yang ditandai, sisanya tetap di gudang).
-      // R-1: kode yang tidak dikenal / sudah terkirim diperingatkan dengan
-      // menyebut kodenya (pengiriman tetap sukses).
-      const markedQuick = await markShippedBarcodesBestEffort(
+      // R-1: kode yang tidak dikenal / sudah terkirim / gagal didaftarkan
+      // diperingatkan dengan menyebut kodenya (pengiriman tetap sukses).
+      const markedQuick = await markAndRegisterShippedBarcodesBestEffort(
         supabase,
-        collectBarcodesWithQty(lines.map((l) => ({ barcode: l.barcode, qty: l.qty }))),
+        lines.map((l) => {
+          const x = quickItems.find((p) => p.id === l.request_item_id)!;
+          return {
+            barcode: l.barcode,
+            qty: l.qty,
+            itemId: x.item_id,
+            kondisi: kondisiUnitFor(x.status_aset),
+          };
+        }),
         typeof data === "string" ? data : null,
-        req.branch_name ?? null
+        req.branch_name ?? null,
+        { referensi: req.ticket_no || null }
       );
       const warnQuick = markedQuick ? formatUnmarkedBarcodeWarning(markedQuick) : null;
       if (warnQuick) toast.warning(warnQuick);
@@ -833,23 +850,29 @@ export function RequestDetailPage() {
         p_notes: `Pengiriman ${req.request_number} ke ${req.branch_name}`,
       });
       if (error) throw new Error(error.message);
-      // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+      // Best-effort: tandai barcode unit yang dikirim sebagai terkirim,
+      // dan daftarkan barcode yang belum pernah terdaftar sebagai unit
+      // terkirim supaya Daftar Barcode tahu keluar ke gerai mana.
       // `data` = id transaksi OUT (uuid). Barcode diambil dari kolom
       // `barcode` baris request_items yang dikirim (bisa banyak, dipisah \n).
       // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya kode
       // yang benar-benar keluar yang ditandai, sisanya tetap di gudang).
-      // R-1: kode yang tidak dikenal / sudah terkirim diperingatkan dengan
-      // menyebut kodenya (pengiriman tetap sukses).
-      const markedShip = await markShippedBarcodesBestEffort(
+      // R-1: kode yang tidak dikenal / sudah terkirim / gagal didaftarkan
+      // diperingatkan dengan menyebut kodenya (pengiriman tetap sukses).
+      const markedShip = await markAndRegisterShippedBarcodesBestEffort(
         supabase,
-        collectBarcodesWithQty(
-          lines.map((l) => ({
-            barcode: pendingItems.find((p) => p.id === l.request_item_id)?.barcode,
+        lines.map((l) => {
+          const x = pendingItems.find((p) => p.id === l.request_item_id)!;
+          return {
+            barcode: x.barcode,
             qty: l.qty,
-          }))
-        ),
+            itemId: x.item_id,
+            kondisi: kondisiUnitFor(x.status_aset),
+          };
+        }),
         typeof data === "string" ? data : null,
-        req.branch_name ?? null
+        req.branch_name ?? null,
+        { referensi: req.ticket_no || null }
       );
       const warnShip = markedShip ? formatUnmarkedBarcodeWarning(markedShip) : null;
       if (warnShip) toast.warning(warnShip);

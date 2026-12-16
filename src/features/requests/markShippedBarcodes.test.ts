@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { markBarcodesShipped } from "../../lib/unitBarcodes";
+import { markBarcodesShipped, registerShippedBarcodes } from "../../lib/unitBarcodes";
 import {
   collectBarcodes,
   collectBarcodesWithQty,
   collectBarcodesWithQtySequential,
+  collectShipmentBarcodeCandidates,
   formatUnmarkedBarcodeWarning,
+  markAndRegisterShippedBarcodesBestEffort,
   markShippedBarcodesBestEffort,
 } from "./markShippedBarcodes";
 
-// src/lib/unitBarcodes.ts sudah ada — mock biasa (tanpa virtual) supaya tes
-// helper ini tetap terisolasi dari implementasi aslinya.
-vi.mock("../../lib/unitBarcodes", () => ({ markBarcodesShipped: vi.fn() }));
+// Logika murni unitBarcodes dipakai apa adanya; hanya fungsi DB-nya
+// yang di-mock supaya tes helper ini terisolasi dari Supabase.
+vi.mock("../../lib/unitBarcodes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/unitBarcodes")>();
+  return { ...actual, markBarcodesShipped: vi.fn(), registerShippedBarcodes: vi.fn() };
+});
 
 const markMock = vi.mocked(markBarcodesShipped);
+const registerMock = vi.mocked(registerShippedBarcodes);
 const db = {} as unknown as SupabaseClient;
 const TXN = "aaaaaaaa-1111-2222-3333-444444444444";
 const allMarked = { marked: ["BC-1", "BC-2"], unknown: [], alreadyShipped: [] };
@@ -156,5 +162,147 @@ describe("kegagalan penandaan dilaporkan (audit upload 15 Des 2026)", () => {
     });
     expect(msg).toContain("BC-7");
     expect(msg).toContain("gagal ditandai");
+  });
+});
+
+describe("collectShipmentBarcodeCandidates (barcode terkirim otomatis)", () => {
+  it("cap qty per baris; token bukan barcode menempati slot unitnya lalu dibuang", () => {
+    const got = collectShipmentBarcodeCandidates([
+      { barcode: "SUDAH\nBC-2\nBC-3", qty: 2, itemId: "i1", kondisi: "BARU" },
+      { barcode: "BC-4\nBC-5", qty: 1, itemId: "i2", kondisi: "RETUR" },
+    ]);
+    // qty 2 baris pertama: slot unit 1 = SUDAH (bukan barcode), unit 2 = BC-2;
+    // BC-3 milik unit yang tidak terkirim, tidak ikut.
+    expect(got).toEqual([
+      { barcode: "BC-2", itemId: "i1", kondisi: "BARU" },
+      { barcode: "BC-4", itemId: "i2", kondisi: "RETUR" },
+    ]);
+  });
+
+  it("pasangan AC barcode sama dua barang: dua kandidat, satu per barang", () => {
+    const got = collectShipmentBarcodeCandidates([
+      { barcode: "P1", qty: 1, itemId: "IN", kondisi: "BARU" },
+      { barcode: "P1", qty: 1, itemId: "OUT", kondisi: "BARU" },
+    ]);
+    expect(got).toHaveLength(2);
+  });
+
+  it("mode sequential: excess mengambil kode berikutnya, tidak tumpang tindih pending", () => {
+    const codes = Array.from({ length: 10 }, (_, i) => `BC-${i + 1}`).join("\n");
+    const got = collectShipmentBarcodeCandidates(
+      [
+        { barcode: codes, qty: 6, itemId: "i1", kondisi: "BARU" },
+        { barcode: codes, qty: 4, itemId: "i1", kondisi: "BARU" },
+      ],
+      "sequential"
+    );
+    expect(got.map((c) => c.barcode)).toHaveLength(10);
+    expect(new Set(got.map((c) => c.barcode)).size).toBe(10);
+  });
+});
+
+describe("markAndRegisterShippedBarcodesBestEffort (barcode terkirim otomatis)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("menandai + mendaftarkan yang belum terdaftar; unknown tidak lagi menyebut yang baru didaftarkan", async () => {
+    markMock.mockResolvedValue({
+      marked: ["BC-1"],
+      unknown: ["BC-2"],
+      alreadyShipped: [],
+      failed: [],
+    });
+    registerMock.mockResolvedValue({
+      registered: ["BC-2"],
+      skippedJunk: [],
+      skippedConflict: [],
+      alreadyRegistered: ["BC-1"],
+      failed: [],
+    });
+    const result = await markAndRegisterShippedBarcodesBestEffort(
+      db,
+      [{ barcode: "BC-1\nBC-2", qty: 2, itemId: "i1", kondisi: "RETUR" }],
+      TXN,
+      "Bekasi",
+      { referensi: "A2610291919" }
+    );
+    expect(markMock).toHaveBeenCalledWith(db, ["BC-1", "BC-2"], TXN, "Bekasi", undefined);
+    expect(registerMock).toHaveBeenCalledWith(
+      db,
+      [
+        { barcode: "BC-1", itemId: "i1", kondisi: "RETUR" },
+        { barcode: "BC-2", itemId: "i1", kondisi: "RETUR" },
+      ],
+      { keluar_transaction_id: TXN, gerai: "Bekasi", referensi: "A2610291919" }
+    );
+    expect(result?.unknown).toEqual([]);
+    expect(result?.registered).toEqual(["BC-2"]);
+    expect(formatUnmarkedBarcodeWarning(result!)).toBeNull();
+  });
+
+  it("hanya token bukan barcode: null, tidak ada panggilan DB", async () => {
+    const result = await markAndRegisterShippedBarcodesBestEffort(
+      db,
+      [{ barcode: "SUDAH\nTANPA BARCODE", qty: 2, itemId: "i1", kondisi: "BARU" }],
+      TXN,
+      "Bekasi"
+    );
+    expect(result).toBeNull();
+    expect(markMock).not.toHaveBeenCalled();
+    expect(registerMock).not.toHaveBeenCalled();
+  });
+
+  it("pendaftaran gagal izin RLS: dilaporkan di hasil + peringatan menyebut izin", async () => {
+    markMock.mockResolvedValue({
+      marked: [],
+      unknown: ["BC-2"],
+      alreadyShipped: [],
+      failed: [],
+    });
+    registerMock.mockResolvedValue({
+      registered: [],
+      skippedJunk: [],
+      skippedConflict: [],
+      alreadyRegistered: [],
+      failed: ["BC-2"],
+      error: "new row violates row-level security policy",
+    });
+    const result = await markAndRegisterShippedBarcodesBestEffort(
+      db,
+      [{ barcode: "BC-2", qty: 1, itemId: "i1", kondisi: "BARU" }],
+      TXN,
+      "Bekasi"
+    );
+    expect(result?.registerFailed).toEqual(["BC-2"]);
+    const msg = formatUnmarkedBarcodeWarning(result!);
+    expect(msg).toContain("BC-2");
+    expect(msg).toContain("gagal didaftarkan ke Daftar Barcode");
+    expect(msg).toContain("inventory.manage/inventory.adjust");
+  });
+
+  it("konflik pemilik lain diperingatkan sebagai konflik, bukan tidak dikenal", async () => {
+    markMock.mockResolvedValue({
+      marked: [],
+      unknown: ["BC-9"],
+      alreadyShipped: [],
+      failed: [],
+    });
+    registerMock.mockResolvedValue({
+      registered: [],
+      skippedJunk: [],
+      skippedConflict: ["BC-9"],
+      alreadyRegistered: [],
+      failed: [],
+    });
+    const result = await markAndRegisterShippedBarcodesBestEffort(
+      db,
+      [{ barcode: "BC-9", qty: 1, itemId: "i1", kondisi: "BARU" }],
+      TXN,
+      "Bekasi"
+    );
+    expect(result?.unknown).toEqual([]);
+    expect(result?.registerConflict).toEqual(["BC-9"]);
+    expect(formatUnmarkedBarcodeWarning(result!)).toContain("barang/kondisi lain");
   });
 });

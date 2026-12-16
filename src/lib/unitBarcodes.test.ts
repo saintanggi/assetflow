@@ -16,8 +16,11 @@ import {
   parsePastedBarcodes,
   parseTemplateBuffer,
   parseTemplateFile,
+  registerShippedBarcodes,
   saveUnitBarcodes,
+  selectShippedBarcodesToRegister,
 } from "./unitBarcodes.js";
+import { buildItemPairMap } from "./itemPairs.js";
 
 vi.mock("./excel.js", () => ({ exportToExcel: vi.fn() }));
 
@@ -1054,5 +1057,180 @@ describe("markBarcodesShipped chunking + scope (audit upload 15 Des 2026)", () =
     const result = await markBarcodesShipped(db, ["P1"], "tx-out", "Bekasi");
     expect(result.alreadyShipped).toEqual([]);
     expect(result.marked).toEqual(["P1"]);
+  });
+});
+
+describe("selectShippedBarcodesToRegister (barcode terkirim otomatis)", () => {
+  const noPairs = buildItemPairMap([]);
+  const acPairs = buildItemPairMap([{ item_a_id: "IN", item_b_id: "OUT" }]);
+
+  it("barcode belum terdaftar didaftarkan; token tanpa angka dilewati sebagai bukan barcode", () => {
+    const sel = selectShippedBarcodesToRegister(
+      [
+        { barcode: "a13001", itemId: "i1", kondisi: "RETUR" },
+        { barcode: "SUDAH", itemId: "i1", kondisi: "RETUR" },
+        { barcode: "TANPA BARCODE", itemId: "i2", kondisi: "BARU" },
+        { barcode: "NO BARCODE", itemId: "i2", kondisi: "BARU" },
+      ],
+      [],
+      noPairs
+    );
+    expect(sel.register).toEqual([{ barcode: "A13001", itemId: "i1", kondisi: "RETUR" }]);
+    expect(sel.skippedJunk).toEqual(["SUDAH", "TANPA BARCODE", "NO BARCODE"]);
+    expect(sel.skippedConflict).toEqual([]);
+  });
+
+  it("sudah terdaftar barang+kondisi sama: tidak didaftarkan ulang", () => {
+    const sel = selectShippedBarcodesToRegister(
+      [{ barcode: "A1", itemId: "i1", kondisi: "BARU" }],
+      [{ barcode: "A1", item_id: "i1", kondisi: "BARU" }],
+      noPairs
+    );
+    expect(sel.register).toEqual([]);
+    expect(sel.alreadyRegistered).toEqual(["A1"]);
+  });
+
+  it("milik barang lain / kondisi lain: dilewati, tidak direbut", () => {
+    const sel = selectShippedBarcodesToRegister(
+      [
+        { barcode: "A1", itemId: "i1", kondisi: "BARU" },
+        { barcode: "A2", itemId: "i1", kondisi: "RETUR" },
+      ],
+      [
+        { barcode: "A1", item_id: "i-lain", kondisi: "BARU" },
+        { barcode: "A2", item_id: "i1", kondisi: "BARU" },
+      ],
+      noPairs
+    );
+    expect(sel.register).toEqual([]);
+    expect(sel.skippedConflict).toEqual(["A1", "A2"]);
+  });
+
+  it("pasangan AC: sisi lain kondisi sama boleh didaftarkan, kondisi beda tidak", () => {
+    const ok = selectShippedBarcodesToRegister(
+      [{ barcode: "P1", itemId: "OUT", kondisi: "BARU" }],
+      [{ barcode: "P1", item_id: "IN", kondisi: "BARU" }],
+      acPairs
+    );
+    expect(ok.register).toEqual([{ barcode: "P1", itemId: "OUT", kondisi: "BARU" }]);
+    const beda = selectShippedBarcodesToRegister(
+      [{ barcode: "P1", itemId: "OUT", kondisi: "RETUR" }],
+      [{ barcode: "P1", item_id: "IN", kondisi: "BARU" }],
+      acPairs
+    );
+    expect(beda.register).toEqual([]);
+    expect(beda.skippedConflict).toEqual(["P1"]);
+  });
+
+  it("satu batch: barcode sama dua barang bukan pasangan — kedua konflik; pasangan AC dua-duanya masuk", () => {
+    const konflik = selectShippedBarcodesToRegister(
+      [
+        { barcode: "A1", itemId: "i1", kondisi: "BARU" },
+        { barcode: "A1", itemId: "i2", kondisi: "BARU" },
+      ],
+      [],
+      noPairs
+    );
+    expect(konflik.register).toEqual([{ barcode: "A1", itemId: "i1", kondisi: "BARU" }]);
+    expect(konflik.skippedConflict).toEqual(["A1"]);
+    const pasangan = selectShippedBarcodesToRegister(
+      [
+        { barcode: "P1", itemId: "IN", kondisi: "BARU" },
+        { barcode: "P1", itemId: "OUT", kondisi: "BARU" },
+      ],
+      [],
+      acPairs
+    );
+    expect(pasangan.register).toHaveLength(2);
+    expect(pasangan.skippedConflict).toEqual([]);
+  });
+});
+
+describe("registerShippedBarcodes (barcode terkirim otomatis)", () => {
+  it("insert unit terkirim dengan gerai, transaksi keluar, dan referensi tiket", async () => {
+    const inserted: Record<string, unknown>[] = [];
+    const db = mockDb((table, calls) => {
+      if (table === "inventory_item_pairs") return { data: [], error: null };
+      const insertCall = calls.find((c) => c.method === "insert");
+      if (insertCall) {
+        const rows = insertCall.args[0] as Record<string, unknown>[];
+        inserted.push(...(Array.isArray(rows) ? rows : [rows]));
+        return { data: rows, error: null };
+      }
+      return { data: [], error: null };
+    });
+    const result = await registerShippedBarcodes(
+      db,
+      [
+        { barcode: "A1", itemId: "i1", kondisi: "RETUR" },
+        { barcode: "SUDAH", itemId: "i1", kondisi: "RETUR" },
+      ],
+      { keluar_transaction_id: "tx-out", gerai: "Bekasi Sortation", referensi: "A2610291919" }
+    );
+    expect(result.registered).toEqual(["A1"]);
+    expect(result.skippedJunk).toEqual(["SUDAH"]);
+    expect(result.failed).toEqual([]);
+    expect(inserted).toEqual([
+      {
+        barcode: "A1",
+        item_id: "i1",
+        kondisi: "RETUR",
+        status: "terkirim",
+        masuk_transaction_id: null,
+        keluar_transaction_id: "tx-out",
+        gerai_terakhir: "Bekasi Sortation",
+        referensi: "A2610291919",
+      },
+    ]);
+  });
+
+  it("konflik pemilik lain dilewati tanpa insert; yang bebas tetap masuk", async () => {
+    const inserted: Record<string, unknown>[] = [];
+    const db = mockDb((table, calls) => {
+      if (table === "inventory_item_pairs") return { data: [], error: null };
+      const insertCall = calls.find((c) => c.method === "insert");
+      if (insertCall) {
+        const rows = insertCall.args[0] as Record<string, unknown>[];
+        inserted.push(...(Array.isArray(rows) ? rows : [rows]));
+        return { data: rows, error: null };
+      }
+      return {
+        data: [{ barcode: "A1", item_id: "i-lain", kondisi: "BARU" }],
+        error: null,
+      };
+    });
+    const result = await registerShippedBarcodes(
+      db,
+      [
+        { barcode: "A1", itemId: "i1", kondisi: "BARU" },
+        { barcode: "A2", itemId: "i1", kondisi: "BARU" },
+      ],
+      { keluar_transaction_id: null, gerai: "Bekasi" }
+    );
+    expect(result.registered).toEqual(["A2"]);
+    expect(result.skippedConflict).toEqual(["A1"]);
+    expect(inserted.map((r) => r.barcode)).toEqual(["A2"]);
+    expect("referensi" in inserted[0]).toBe(false);
+  });
+
+  it("insert ditolak RLS: dilaporkan failed + error, tidak melempar", async () => {
+    const db = mockDb((table, calls) => {
+      if (table === "inventory_item_pairs") return { data: [], error: null };
+      if (calls.some((c) => c.method === "insert")) {
+        return {
+          data: null,
+          error: { message: "new row violates row-level security policy" },
+        };
+      }
+      return { data: [], error: null };
+    });
+    const result = await registerShippedBarcodes(
+      db,
+      [{ barcode: "A1", itemId: "i1", kondisi: "BARU" }],
+      { keluar_transaction_id: "tx-out", gerai: "Bekasi" }
+    );
+    expect(result.registered).toEqual([]);
+    expect(result.failed).toEqual(["A1"]);
+    expect(result.error).toContain("row-level security");
   });
 });

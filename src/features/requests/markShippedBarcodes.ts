@@ -9,16 +9,24 @@
  *
  * Library barcode-nya sendiri tinggal di `src/lib/unitBarcodes.ts`
  * (`markBarcodesShipped`): mengupdate baris berstatus 'di_gudang'
- * menjadi 'terkirim'. Modul ini hanya mengumpulkan kode + membungkus
- * pemanggilan agar aman dipanggil dari halaman.
+ * menjadi 'terkirim'. Barcode pengiriman yang belum pernah terdaftar
+ * sekalian didaftarkan sebagai terkirim (`registerShippedBarcodes`)
+ * supaya Daftar Barcode tahu barang itu pernah keluar ke mana.
+ * Modul ini hanya mengumpulkan kode + membungkus pemanggilan agar aman
+ * dipanggil dari halaman.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  isRealBarcodeToken,
   markBarcodesShipped,
+  normalizeBarcode,
+  registerShippedBarcodes,
+  type KondisiUnit,
   type MarkBarcodesShippedResult,
+  type ShippedBarcodeCandidate,
 } from "../../lib/unitBarcodes";
 
-export type { MarkBarcodesShippedResult };
+export type { KondisiUnit, MarkBarcodesShippedResult, ShippedBarcodeCandidate };
 
 /**
  * Susun peringatan untuk kode yang TIDAK berhasil ditandai terkirim (tidak
@@ -38,10 +46,25 @@ export function formatUnmarkedBarcodeWarning(
   if ((result.failed ?? []).length > 0) {
     parts.push(`gagal ditandai (error sistem): ${(result.failed ?? []).join(", ")}`);
   }
+  if ((result.registerConflict ?? []).length > 0) {
+    parts.push(
+      `sudah terdaftar untuk barang/kondisi lain, tidak didaftarkan ulang: ${(result.registerConflict ?? []).join(", ")}`
+    );
+  }
+  if ((result.registerFailed ?? []).length > 0) {
+    const err = result.registerError ? ` (${result.registerError})` : "";
+    const izinHint =
+      result.registerError && /row-level security|permission|policy/i.test(result.registerError)
+        ? " — kemungkinan izin inventory.manage/inventory.adjust tidak ada"
+        : "";
+    parts.push(
+      `gagal didaftarkan ke Daftar Barcode: ${(result.registerFailed ?? []).join(", ")}${err}${izinHint}`
+    );
+  }
   if (parts.length === 0) return null;
   return (
-    `Barcode tidak ditandai terkirim (${parts.join("; ")}). ` +
-    "Periksa ejaan barcode / status unit di Lacak Barcode — pengiriman tetap tercatat, tapi unit di atas masih berstatus di gudang."
+    `Barcode tidak tercatat terkirim di Daftar Barcode (${parts.join("; ")}). ` +
+    "Periksa ejaan barcode / status unit di Lacak Barcode — pengiriman tetap tercatat."
   );
 }
 
@@ -147,4 +170,120 @@ export function collectBarcodesWithQtySequential(
     }
   }
   return out;
+}
+
+/** Satu baris pengiriman untuk penandaan + pendaftaran barcode. */
+export interface ShipmentBarcodeLine {
+  barcode: string | null | undefined;
+  qty: number;
+  itemId: string;
+  kondisi: KondisiUnit;
+}
+
+/**
+ * Kumpulkan kandidat barcode per baris pengiriman, dibatasi qty kirim
+ * baris itu (jumlah yang ditandai/didaftarkan tidak melebihi qty).
+ * Token dihitung apa adanya terhadap cap qty — token bukan barcode
+ * ("SUDAH", "TANPA BARCODE") menempati slot unitnya lalu dibuang,
+ * supaya barcode unit berikutnya yang tidak ikut terkirim tidak
+ * ikut tertandai. Duplikat dibuang per (barcode, barang, kondisi)
+ * sehingga pasangan AC Indoor+Outdoor dengan barcode sama tetap
+ * menghasilkan dua kandidat (satu per barang).
+ *
+ * mode "slice": tiap baris mengambil token pertamanya sebanyak qty
+ * (perilaku collectBarcodesWithQty — Kirim / Kirim Cepat).
+ * mode "sequential": baris berikutnya mengambil token berikutnya yang
+ * belum diambil untuk barang+kondisi yang sama (perilaku
+ * collectBarcodesWithQtySequential — pelunasan pending + excess upload).
+ */
+export function collectShipmentBarcodeCandidates(
+  lines: ShipmentBarcodeLine[],
+  mode: "slice" | "sequential" = "slice"
+): ShippedBarcodeCandidate[] {
+  const out: ShippedBarcodeCandidate[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    if (!line.qty || line.qty <= 0 || !line.itemId) continue;
+    const tokens = (line.barcode ?? "")
+      .split(/[\n,;]+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const cap = Math.floor(line.qty);
+    let taken = 0;
+    for (const token of tokens) {
+      if (taken >= cap) break;
+      const barcode = normalizeBarcode(token);
+      const key = `${barcode}|${line.itemId}|${line.kondisi}`;
+      if (mode === "sequential" && seen.has(key)) continue;
+      taken++;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!isRealBarcodeToken(barcode)) continue;
+      out.push({ barcode, itemId: line.itemId, kondisi: line.kondisi });
+    }
+  }
+  return out;
+}
+
+/**
+ * Tandai barcode terkirim DAN daftarkan barcode pengiriman yang belum
+ * pernah terdaftar sebagai unit terkirim (gerai tujuan + transaksi
+ * keluar + nomor tiket sebagai referensi), supaya Daftar Barcode
+ * menunjukkan barang itu sudah keluar ke mana. Best-effort seperti
+ * markShippedBarcodesBestEffort: tidak pernah melempar, kegagalan
+ * penandaan/pendaftaran dilaporkan di hasil (termasuk kegagalan izin
+ * INSERT RLS) dan pengiriman yang sudah tercatat tidak terpengaruh.
+ * Null bila tidak ada barcode sungguhan pada baris-baris itu.
+ */
+export async function markAndRegisterShippedBarcodesBestEffort(
+  db: SupabaseClient,
+  lines: ShipmentBarcodeLine[],
+  keluarTransactionId: string | null,
+  gerai: string | null,
+  opts?: {
+    mode?: "slice" | "sequential";
+    referensi?: string | null;
+    scope?: { itemIds?: string[]; kondisi?: KondisiUnit[] };
+  }
+): Promise<MarkBarcodesShippedResult | null> {
+  const candidates = collectShipmentBarcodeCandidates(lines, opts?.mode ?? "slice");
+  if (candidates.length === 0) return null;
+  const codes = [...new Set(candidates.map((c) => c.barcode))];
+  let marking: MarkBarcodesShippedResult;
+  try {
+    marking = await markBarcodesShipped(db, codes, keluarTransactionId, gerai, opts?.scope);
+  } catch (err) {
+    console.warn("[penerimaan-barcode] gagal menandai barcode terkirim:", err);
+    marking = { marked: [], unknown: [], alreadyShipped: [], failed: [...codes] };
+  }
+  let registered: string[] = [];
+  let registerFailed: string[] = [];
+  let registerConflict: string[] = [];
+  let registerError: string | undefined;
+  try {
+    const reg = await registerShippedBarcodes(db, candidates, {
+      keluar_transaction_id: keluarTransactionId,
+      gerai,
+      referensi: opts?.referensi ?? null,
+    });
+    registered = reg.registered;
+    registerFailed = reg.failed;
+    registerConflict = reg.skippedConflict;
+    registerError = reg.error;
+  } catch (err) {
+    console.warn("[penerimaan-barcode] gagal mendaftarkan barcode terkirim:", err);
+    registerFailed = [...codes];
+    registerError = err instanceof Error ? err.message : String(err);
+  }
+  // Kode yang baru didaftarkan / dilewati karena konflik bukan lagi
+  // "tidak dikenal" — jangan diperingatkan dua kali dengan label salah.
+  const settled = new Set([...registered, ...registerConflict]);
+  return {
+    ...marking,
+    unknown: marking.unknown.filter((c) => !settled.has(c)),
+    registered,
+    registerFailed,
+    registerConflict,
+    ...(registerError ? { registerError } : {}),
+  };
 }

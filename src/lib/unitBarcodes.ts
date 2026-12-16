@@ -5,6 +5,11 @@ import type { XlsxModule } from "./xlsxLazy";
 import { exportToExcel } from "./excel.js";
 import { buildSearchPattern, escapeLikePattern, todayLocalDate } from "./format.js";
 import { parseSheetDateOrNull, toCode } from "./shippingUpload.js";
+import {
+  isPairAllowedDuplicate,
+  loadItemPairs,
+  type ItemPairMap,
+} from "./itemPairs.js";
 
 export type KondisiUnit = "BARU" | "RETUR" | "UNREADY";
 export type StatusUnit = "di_gudang" | "terkirim";
@@ -533,6 +538,14 @@ export interface MarkBarcodesShippedResult {
   alreadyShipped: string[];
   /** Kode yang gagal ditandai karena error query (dilaporkan, tidak ditelan). */
   failed?: string[];
+  /** Kode yang baru didaftarkan ke Daftar Barcode sebagai terkirim. */
+  registered?: string[];
+  /** Kode yang gagal didaftarkan (mis. izin INSERT RLS tidak ada). */
+  registerFailed?: string[];
+  /** Kode yang dilewati karena sudah milik barang/kondisi lain. */
+  registerConflict?: string[];
+  /** Pesan error pendaftaran pertama, bila ada. */
+  registerError?: string;
 }
 
 /**
@@ -609,6 +622,236 @@ export async function markBarcodesShipped(
     }
   }
   return { marked, unknown, alreadyShipped, failed };
+}
+
+/** Satu barcode pada baris pengiriman, beserta barang + kondisinya. */
+export interface ShippedBarcodeCandidate {
+  barcode: string;
+  itemId: string;
+  kondisi: KondisiUnit;
+}
+
+/** Kunci baris barcode unit yang sudah terdaftar. */
+export interface ExistingUnitBarcodeKey {
+  barcode: string;
+  item_id: string;
+  kondisi: string;
+}
+
+/**
+ * Token barcode sungguhan mengandung minimal satu angka. Token tanpa
+ * angka sama sekali ("SUDAH", "NO BARCODE", "TANPA BARCODE") adalah
+ * penanda barang memang tidak punya barcode (kata Anggi) — bukan kode,
+ * jadi tidak didaftarkan dan tidak diperingatkan.
+ */
+export function isRealBarcodeToken(code: string): boolean {
+  return /\d/.test(code);
+}
+
+export interface RegisterShippedSelection {
+  /** Kandidat yang boleh didaftarkan sebagai terkirim. */
+  register: ShippedBarcodeCandidate[];
+  /** Token bukan barcode (tanpa angka) yang dilewati. */
+  skippedJunk: string[];
+  /** Kode yang sudah milik barang/kondisi lain — tidak direbut. */
+  skippedConflict: string[];
+  /** Kode yang sudah terdaftar untuk barang+kondisi yang sama. */
+  alreadyRegistered: string[];
+}
+
+/**
+ * Pilih kandidat barcode pengiriman yang belum terdaftar dan boleh
+ * didaftarkan sebagai terkirim. Aturannya sama dengan jalur input lain:
+ * barcode milik barang/kondisi lain tidak direbut, kecuali pengecualian
+ * pasangan AC Indoor/Outdoor (barang berpasangan, kondisi sama).
+ * Kandidat dalam satu batch diperlakukan berurutan: pendaftaran kandidat
+ * pertama dianggap sudah ada saat menilai kandidat berikutnya, supaya
+ * barcode yang sama untuk dua barang bukan pasangan tidak dobel masuk.
+ * Kandidat diasumsikan sudah dibatasi qty kirim per baris oleh pemanggil.
+ */
+export function selectShippedBarcodesToRegister(
+  candidates: ShippedBarcodeCandidate[],
+  existing: ExistingUnitBarcodeKey[],
+  pairs: ItemPairMap
+): RegisterShippedSelection {
+  const selection: RegisterShippedSelection = {
+    register: [],
+    skippedJunk: [],
+    skippedConflict: [],
+    alreadyRegistered: [],
+  };
+  const existingByCode = new Map<string, ExistingUnitBarcodeKey[]>();
+  for (const row of existing) {
+    const code = normalizeBarcode(row.barcode);
+    const arr = existingByCode.get(code);
+    if (arr) arr.push(row);
+    else existingByCode.set(code, [row]);
+  }
+  const seenCandidate = new Set<string>();
+  const pushUnique = (list: string[], code: string) => {
+    if (!list.includes(code)) list.push(code);
+  };
+  for (const candidate of candidates) {
+    const barcode = normalizeBarcode(candidate.barcode);
+    if (!barcode) continue;
+    if (!isRealBarcodeToken(barcode)) {
+      pushUnique(selection.skippedJunk, barcode);
+      continue;
+    }
+    const candidateKey = `${barcode}|${candidate.itemId}|${candidate.kondisi}`;
+    if (seenCandidate.has(candidateKey)) continue;
+    seenCandidate.add(candidateKey);
+    const owners = existingByCode.get(barcode) ?? [];
+    if (
+      owners.some(
+        (o) =>
+          o.item_id === candidate.itemId &&
+          o.kondisi.trim().toUpperCase() === candidate.kondisi
+      )
+    ) {
+      pushUnique(selection.alreadyRegistered, barcode);
+      continue;
+    }
+    const pairAllowed =
+      owners.length > 0 &&
+      owners.every((o) =>
+        isPairAllowedDuplicate(pairs, o.item_id, o.kondisi, candidate.itemId, candidate.kondisi)
+      );
+    if (owners.length > 0 && !pairAllowed) {
+      pushUnique(selection.skippedConflict, barcode);
+      continue;
+    }
+    selection.register.push({ barcode, itemId: candidate.itemId, kondisi: candidate.kondisi });
+    // Simulasi: kandidat berikutnya melihat pendaftaran ini sebagai
+    // baris yang sudah ada.
+    const simulated: ExistingUnitBarcodeKey = {
+      barcode,
+      item_id: candidate.itemId,
+      kondisi: candidate.kondisi,
+    };
+    const arr = existingByCode.get(barcode);
+    if (arr) arr.push(simulated);
+    else existingByCode.set(barcode, [simulated]);
+  }
+  return selection;
+}
+
+export interface RegisterShippedBarcodesResult {
+  registered: string[];
+  skippedJunk: string[];
+  skippedConflict: string[];
+  alreadyRegistered: string[];
+  /** Kode yang gagal didaftarkan karena error (mis. izin INSERT RLS). */
+  failed: string[];
+  /** Pesan error pertama, bila ada kegagalan. */
+  error?: string;
+}
+
+/**
+ * Daftarkan barcode pengiriman yang belum pernah terdaftar sebagai unit
+ * terkirim, supaya Daftar Barcode tahu barang itu pernah keluar ke mana.
+ * Hanya INSERT baris baru — baris yang sudah ada tidak pernah ditimpa,
+ * dan barcode milik barang/kondisi lain dilewati (pengecualian pasangan
+ * AC berlaku). Kegagalan (termasuk RLS: INSERT butuh inventory.manage
+ * atau inventory.adjust) dilaporkan per kode di `failed` + `error`,
+ * tidak dilempar — pengiriman yang sudah tercatat tidak boleh gagal
+ * gara-gara pendaftaran ini.
+ */
+export async function registerShippedBarcodes(
+  db: SupabaseClient,
+  candidates: ShippedBarcodeCandidate[],
+  opts: {
+    keluar_transaction_id: string | null;
+    gerai: string | null;
+    referensi?: string | null;
+  }
+): Promise<RegisterShippedBarcodesResult> {
+  const result: RegisterShippedBarcodesResult = {
+    registered: [],
+    skippedJunk: [],
+    skippedConflict: [],
+    alreadyRegistered: [],
+    failed: [],
+  };
+  const usable = candidates.filter((c) => c.itemId);
+  for (const c of candidates) {
+    if (!c.itemId && isRealBarcodeToken(c.barcode)) result.failed.push(normalizeBarcode(c.barcode));
+  }
+  const codes = dedupeBarcodes(usable.map((c) => c.barcode)).filter(isRealBarcodeToken);
+  if (codes.length === 0) {
+    result.skippedJunk = dedupeBarcodes(usable.map((c) => c.barcode)).filter(
+      (c) => !isRealBarcodeToken(c)
+    );
+    return result;
+  }
+  // Lookup pemilik saat ini TANPA scope barang/kondisi: konflik dengan
+  // barang lain harus terlihat supaya barcode tidak direbut.
+  const existing: ExistingUnitBarcodeKey[] = [];
+  const CHUNK = 100;
+  for (let i = 0; i < codes.length; i += CHUNK) {
+    const chunk = codes.slice(i, i + CHUNK);
+    const { data, error } = await db
+      .from("inventory_unit_barcodes")
+      .select("barcode, item_id, kondisi")
+      .in("barcode", chunk);
+    if (error) {
+      result.failed.push(...chunk);
+      result.error ??= error.message;
+      return result;
+    }
+    existing.push(...((data ?? []) as ExistingUnitBarcodeKey[]));
+  }
+  let pairs: ItemPairMap = new Map();
+  try {
+    pairs = await loadItemPairs(db);
+  } catch {
+    // Tanpa daftar pasangan, kandidat pasangan AC akan dilewati sebagai
+    // konflik dan dilaporkan — lebih aman daripada merebut barcode.
+    pairs = new Map();
+  }
+  const selection = selectShippedBarcodesToRegister(usable, existing, pairs);
+  result.skippedJunk = selection.skippedJunk;
+  result.skippedConflict = selection.skippedConflict;
+  result.alreadyRegistered = selection.alreadyRegistered;
+  const referensi = opts.referensi?.trim() ? opts.referensi.trim() : null;
+  const rows = selection.register.map((c) => ({
+    barcode: c.barcode,
+    item_id: c.itemId,
+    kondisi: c.kondisi,
+    status: "terkirim" as const,
+    masuk_transaction_id: null,
+    keluar_transaction_id: opts.keluar_transaction_id,
+    gerai_terakhir: opts.gerai,
+    ...(referensi ? { referensi } : {}),
+  }));
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK);
+    const { error } = await db.from("inventory_unit_barcodes").insert(chunk).select("barcode");
+    if (!error) {
+      result.registered.push(...chunk.map((r) => r.barcode));
+      continue;
+    }
+    // Bulk gagal (RLS / balapan unique): coba per baris supaya yang bisa
+    // masuk tetap masuk dan yang gagal ketahuan kodenya.
+    for (const row of chunk) {
+      const { error: rowError } = await db
+        .from("inventory_unit_barcodes")
+        .insert(row)
+        .select("barcode");
+      if (!rowError) {
+        result.registered.push(row.barcode);
+      } else if ((rowError as { code?: string }).code === "23505") {
+        // Sudah terdaftar duluan (balapan) — bukan kegagalan.
+        if (!result.alreadyRegistered.includes(row.barcode)) {
+          result.alreadyRegistered.push(row.barcode);
+        }
+      } else {
+        result.failed.push(row.barcode);
+        result.error ??= rowError.message;
+      }
+    }
+  }
+  return result;
 }
 
 interface TransactionDoc {

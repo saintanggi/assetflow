@@ -6,10 +6,8 @@ import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
 import {
-  collectBarcodesWithQty,
-  collectBarcodesWithQtySequential,
   formatUnmarkedBarcodeWarning,
-  markShippedBarcodesBestEffort,
+  markAndRegisterShippedBarcodesBestEffort,
 } from "../features/requests/markShippedBarcodes";
 import { formatShipError } from "../features/requests/shipStock";
 import { generateSkus } from "../lib/sku";
@@ -834,6 +832,9 @@ export function RequestUploadPage() {
       const unmarkedUnknown: string[] = [];
       const unmarkedAlready: string[] = [];
       const unmarkedFailed: string[] = [];
+      const unmarkedRegisterFailed: string[] = [];
+      const unmarkedRegisterConflict: string[] = [];
+      let registerErrorNote: string | undefined;
       const failures: { ticket: string; detail: string }[] = [];
       let n = 0;
       for (const rs of groups.values()) {
@@ -998,6 +999,16 @@ export function RequestUploadPage() {
           // Daftar kirim per (permintaan, kondisi) — pelunasan bisa menarget
           // permintaan lama lain dengan tiket yang sama (tiket terpecah).
           type ShipLine = { request_item_id: string; qty: number; resi: string };
+          // Jalur tanpa potong stok: baris barcode pelunasan pending
+          // dikumpulkan dulu, lalu ditandai+didaftarkan sekali bersama
+          // baris baru terkirim (konsumsi kode berurutan, excess kebagian
+          // kode berikutnya — bukan mengiris ulang dari awal).
+          const noDeductBarcodeLines: {
+            barcode: string | null;
+            qty: number;
+            itemId: string;
+            kondisi: "BARU" | "RETUR" | "UNREADY";
+          }[] = [];
           const shipGroups = new Map<
             string,
             {
@@ -1069,21 +1080,17 @@ export function RequestUploadPage() {
               }
               if (!deductStock) {
                 // Jalur tanpa potong stok (tidak ada transaksi OUT): unit yang
-                // dilunasi tetap ditandai terkirim, tanpa id transaksi.
-                // Dibatasi sebanyak qty yang dilunasi (u.fulfillQty).
-                // R-1: kode yang tidak ketemu dikumpulkan untuk peringatan akhir.
-                const markedNoDeduct = await markShippedBarcodesBestEffort(
-                  supabase,
-                  collectBarcodesWithQty([{ barcode: mergedBarcode, qty: u.fulfillQty }]),
-                  null,
-                  first.branch ?? null,
-                  { itemIds: [line.itemKey], kondisi: [kondisiUnitOf(line.kodeKondisi)] }
-                );
-                if (markedNoDeduct) {
-                  unmarkedUnknown.push(...markedNoDeduct.unknown);
-                  unmarkedAlready.push(...markedNoDeduct.alreadyShipped);
-                  unmarkedFailed.push(...(markedNoDeduct.failed ?? []));
-                }
+                // dilunasi tetap ditandai terkirim + barcode belum terdaftar
+                // didaftarkan sebagai terkirim, tanpa id transaksi. Panggilan
+                // ditunda ke cabang tanpa-potong di bawah supaya konsumsi
+                // kode berurutan dengan baris excess/baru. Dibatasi sebanyak
+                // qty yang dilunasi (u.fulfillQty).
+                noDeductBarcodeLines.push({
+                  barcode: mergedBarcode,
+                  qty: u.fulfillQty,
+                  itemId: line.itemKey,
+                  kondisi: kondisiUnitOf(line.kodeKondisi),
+                });
               }
               // Tanggal permintaan pemilik pending ikut tanggal file (aturan
               // yang sama seperti penggabungan tiket) supaya transaksi keluar
@@ -1183,9 +1190,12 @@ export function RequestUploadPage() {
             for (const r of (shipData ?? []) as { key?: string; transaction_id?: string }[]) {
               if (r.key && r.transaction_id) txnByKey.set(r.key, r.transaction_id);
             }
-            // Best-effort: tandai barcode unit yang dikirim sebagai terkirim.
+            // Best-effort: tandai barcode unit yang dikirim sebagai terkirim,
+            // dan daftarkan barcode yang belum pernah terdaftar sebagai unit
+            // terkirim supaya Daftar Barcode tahu keluar ke gerai mana.
             // Dibatasi sebanyak qty kirim per baris (kirim sebagian: hanya
-            // kode yang benar-benar keluar yang ditandai).
+            // kode yang benar-benar keluar yang ditandai), konsumsi kode
+            // berurutan antar pasangan pending/excess (mode sequential).
             // R-1: kode yang tidak ketemu dikumpulkan untuk peringatan akhir.
             // Kirim berhasil: sekarang patch barcode pending boleh jalan.
             for (const dp of deferredPendingPatches) {
@@ -1198,20 +1208,32 @@ export function RequestUploadPage() {
               }
             }
             for (const g of shipGroups.values()) {
-              const markedGroup = await markShippedBarcodesBestEffort(
+              const markedGroup = await markAndRegisterShippedBarcodesBestEffort(
                 supabase,
-                collectBarcodesWithQtySequential(g.barcodePairs),
+                g.barcodePairs.map((bp) => ({
+                  barcode: bp.barcode,
+                  qty: bp.qty,
+                  itemId: bp.itemId,
+                  kondisi: kondisiUnitOf(g.kode),
+                })),
                 txnByKey.get(`${g.requestId}|${g.kode}`) ?? null,
                 first.branch ?? null,
                 {
-                  itemIds: [...new Set(g.barcodePairs.map((bp) => bp.itemId).filter(Boolean))],
-                  kondisi: [kondisiUnitOf(g.kode)],
+                  mode: "sequential",
+                  referensi: ticket,
+                  scope: {
+                    itemIds: [...new Set(g.barcodePairs.map((bp) => bp.itemId).filter(Boolean))],
+                    kondisi: [kondisiUnitOf(g.kode)],
+                  },
                 }
               );
               if (markedGroup) {
                 unmarkedUnknown.push(...markedGroup.unknown);
                 unmarkedAlready.push(...markedGroup.alreadyShipped);
                 unmarkedFailed.push(...(markedGroup.failed ?? []));
+                unmarkedRegisterFailed.push(...(markedGroup.registerFailed ?? []));
+                unmarkedRegisterConflict.push(...(markedGroup.registerConflict ?? []));
+                registerErrorNote ??= markedGroup.registerError;
               }
             }
             if (hasPending) {
@@ -1243,6 +1265,47 @@ export function RequestUploadPage() {
               ...insertJobs.filter((j) => !j.line.isPending).map((j) => j.id),
               ...[...linePlans.values()].flatMap((plan) => plan.used.map((u) => u.pendingId)),
             ];
+            // Tandai + daftarkan barcode terkirim jalur tanpa potong stok:
+            // pelunasan pending (dikumpulkan di atas) lalu baris baru
+            // terkirim termasuk excess, konsumsi kode berurutan per
+            // barang+kondisi supaya tidak ada kode tertandai dua kali.
+            const noDeductLines = [
+              ...noDeductBarcodeLines,
+              ...insertJobs
+                .filter((j) => !j.line.isPending)
+                .map((j) => ({
+                  barcode:
+                    [...new Set(j.line.rows.map((x) => x.barcode).filter(Boolean))].join("\n") ||
+                    null,
+                  qty: j.qty,
+                  itemId: j.line.itemKey,
+                  kondisi: kondisiUnitOf(j.line.kodeKondisi),
+                })),
+            ];
+            if (noDeductLines.length > 0) {
+              const markedNoDeduct = await markAndRegisterShippedBarcodesBestEffort(
+                supabase,
+                noDeductLines,
+                null,
+                first.branch ?? null,
+                {
+                  mode: "sequential",
+                  referensi: ticket,
+                  scope: {
+                    itemIds: [...new Set(noDeductLines.map((l) => l.itemId).filter(Boolean))],
+                    kondisi: [...new Set(noDeductLines.map((l) => l.kondisi))],
+                  },
+                }
+              );
+              if (markedNoDeduct) {
+                unmarkedUnknown.push(...markedNoDeduct.unknown);
+                unmarkedAlready.push(...markedNoDeduct.alreadyShipped);
+                unmarkedFailed.push(...(markedNoDeduct.failed ?? []));
+                unmarkedRegisterFailed.push(...(markedNoDeduct.registerFailed ?? []));
+                unmarkedRegisterConflict.push(...(markedNoDeduct.registerConflict ?? []));
+                registerErrorNote ??= markedNoDeduct.registerError;
+              }
+            }
             const affected = new Set<string>([reqId]);
             for (const plan of linePlans.values())
               for (const u of plan.used) affected.add(u.pendingRequestId);
@@ -1363,6 +1426,9 @@ export function RequestUploadPage() {
         unknown: [...new Set(unmarkedUnknown)],
         alreadyShipped: [...new Set(unmarkedAlready)],
         failed: [...new Set(unmarkedFailed)],
+        registerFailed: [...new Set(unmarkedRegisterFailed)],
+        registerConflict: [...new Set(unmarkedRegisterConflict)],
+        ...(registerErrorNote ? { registerError: registerErrorNote } : {}),
       });
       if (barcodeWarn) toast.warning(barcodeWarn);
       setResult(
