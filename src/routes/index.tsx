@@ -106,6 +106,9 @@ const StockAlertsPage = lazy(() =>
 const EmptyStockPage = lazy(() =>
   import("../pages/EmptyStockPage").then((m) => ({ default: m.EmptyStockPage })),
 );
+const NegativeStockPage = lazy(() =>
+  import("../pages/NegativeStockPage").then((m) => ({ default: m.NegativeStockPage })),
+);
 const DeadStockPage = lazy(() =>
   import("../pages/DeadStockPage").then((m) => ({ default: m.DeadStockPage })),
 );
@@ -397,6 +400,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission code="inventory.view">
             <EmptyStockPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "/persediaan/stok-minus",
+        element: (
+          <RequirePermission code="inventory.view">
+            <NegativeStockPage />
           </RequirePermission>
         ),
       },

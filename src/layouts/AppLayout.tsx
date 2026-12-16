@@ -40,6 +40,7 @@ import {
   Activity,
   Siren,
   Clock,
+  TrendingDown,
   Inbox,
   Hourglass,
   FileUp,
@@ -89,6 +90,7 @@ const NAV: NavItem[] = [
       { to: "/persediaan/unready", label: "Asset Unready", icon: PackageX, permission: "inventory.view" },
       { to: "/persediaan", label: "Master Barang", icon: Boxes, permission: "inventory.view" },
       { to: "/persediaan/stok-kosong", label: "Stok Kosong", icon: PackageX, permission: "inventory.view" },
+      { to: "/persediaan/stok-minus", label: "Stok Minus", icon: TrendingDown, permission: "inventory.view" },
       { to: "/persediaan/peringatan-stok", label: "Peringatan Stok", icon: Siren, permission: "inventory.view" },
       { to: "/persediaan/dead-stock", label: "Dead Stock", icon: Clock, permission: "inventory.view" },
       { to: "/persediaan/lacak-barcode", label: "Lacak Barcode", icon: ScanLine, permission: "inventory.view" },
@@ -170,11 +172,13 @@ function NavEntry({
   collapsed,
   onNavigate,
   badgeCount,
+  badges,
 }: {
   item: NavItem;
   collapsed: boolean;
   onNavigate: () => void;
   badgeCount?: number;
+  badges?: Record<string, number>;
 }) {
   const [open, setOpen] = useState(false);
   if (item.children) {
@@ -191,6 +195,18 @@ function NavEntry({
         >
           <item.icon className="h-[18px] w-[18px] shrink-0" />
           {!collapsed && <span className="flex-1 text-left">{item.label}</span>}
+          {!collapsed &&
+            (() => {
+              const groupBadge = item.children!.reduce(
+                (a, c) => a + (badges?.[c.to] ?? 0),
+                0
+              );
+              return groupBadge > 0 ? (
+                <span className="tnum rounded-full bg-brand-600 px-2 py-0.5 text-xs font-extrabold text-[#ffffff]">
+                  {groupBadge > 99 ? "99+" : groupBadge}
+                </span>
+              ) : null;
+            })()}
           {!collapsed && (
             <ChevronDown className={cn("h-4 w-4 text-white/70 transition-transform", open && "rotate-180")} />
           )}
@@ -210,7 +226,12 @@ function NavEntry({
                 }
               >
                 <c.icon className="h-4 w-4 shrink-0" />
-                {c.label}
+                <span className="flex-1 truncate">{c.label}</span>
+                {badges?.[c.to] !== undefined && badges[c.to] > 0 && (
+                  <span className="tnum rounded-full bg-brand-600 px-2 py-0.5 text-xs font-extrabold text-[#ffffff]">
+                    {badges[c.to] > 99 ? "99+" : badges[c.to]}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>
@@ -346,6 +367,7 @@ function SidebarContent({
             collapsed={collapsed}
             onNavigate={onNavigate}
             badgeCount={badges[item.to]}
+            badges={badges}
           />
         ))}
       </nav>
@@ -561,12 +583,14 @@ export function AppLayout(): ReactNode {
     sisa: number;
     lowStock: number;
   }>({ diajukan: 0, aktif: 0, sisa: 0, lowStock: 0 });
+  const [negativeStockCount, setNegativeStockCount] = useState(0);
   const { profile, user, isSuperAdmin, hasPermission, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [soundOn, setSoundOn] = useState(isNavSoundEnabled());
   const firstRoute = useRef(true);
   const lastQueueFetchRef = useRef<number>(0);
+  const lastNegativeFetchRef = useRef<number>(0);
 
   // Buka kunci audio saat interaksi pertama (browser memblokir audio sebelumnya).
   useEffect(() => {
@@ -642,6 +666,29 @@ export function AppLayout(): ReactNode {
     };
   }, [user, hasPermission, location.pathname]);
 
+  // Badge Stok Minus: jumlah baris saldo qty < 0. Query count ringan,
+  // di-refresh saat pindah rute dengan throttle 30 detik yang sama.
+  // Gagal query = badge mempertahankan nilai sebelumnya, layout tidak terganggu.
+  useEffect(() => {
+    if (!user || !hasPermission("inventory.view")) return;
+    const now = Date.now();
+    if (now - lastNegativeFetchRef.current < 30_000) return;
+    lastNegativeFetchRef.current = now;
+
+    let cancelled = false;
+    (async () => {
+      const { count, error } = await supabase
+        .from("inventory_balances")
+        .select("item_id", { count: "exact", head: true })
+        .lt("qty", 0);
+      if (cancelled || error || count === null) return;
+      setNegativeStockCount(count);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, hasPermission, location.pathname]);
+
   const crumbs = buildCrumbs(location.pathname);
   const roleName = profile?.roles?.name;
   const permintaanBadge =
@@ -652,6 +699,7 @@ export function AppLayout(): ReactNode {
     "/permintaan": permintaanBadge,
     "/permintaan/sisa": queueCounts.sisa,
     "/persediaan/peringatan-stok": queueCounts.lowStock,
+    "/persediaan/stok-minus": negativeStockCount,
   };
   const totalNotif = queueCounts.diajukan + queueCounts.aktif + queueCounts.sisa + queueCounts.lowStock;
 
