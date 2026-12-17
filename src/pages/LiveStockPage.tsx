@@ -234,7 +234,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -244,7 +244,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 
 const right = "text-right";
@@ -693,12 +693,12 @@ export function LiveStockPage() {
       />
       <GlassCard>
         <CardHeader>
-          <CardTitle className="text-white">Filter Laporan</CardTitle>
+          <CardTitle className="font-extrabold text-white">Filter Laporan</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-4">
             <div className="space-y-1.5">
-              <Label htmlFor="ls-wh" className="text-ink-300">Gudang</Label>
+              <Label htmlFor="ls-wh" className="text-[11px] font-extrabold uppercase tracking-widest text-ink-300">Gudang</Label>
               <Select
                 id="ls-wh"
                 className="border-white/15 bg-white/10 text-white"
@@ -709,7 +709,7 @@ export function LiveStockPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ls-start" className="text-ink-300">Dari Tanggal</Label>
+              <Label htmlFor="ls-start" className="text-[11px] font-extrabold uppercase tracking-widest text-ink-300">Dari Tanggal</Label>
               <Input
                 id="ls-start"
                 type="date"
@@ -719,7 +719,7 @@ export function LiveStockPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ls-end" className="text-ink-300">Sampai Tanggal</Label>
+              <Label htmlFor="ls-end" className="text-[11px] font-extrabold uppercase tracking-widest text-ink-300">Sampai Tanggal</Label>
               <Input
                 id="ls-end"
                 type="date"
@@ -749,7 +749,7 @@ export function LiveStockPage() {
                   <ChevronDown className="ml-2 h-4 w-4" />
                 </Button>
                 {downloadOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-white/15 bg-shell shadow-[0_8px_32px_rgba(2,6,23,0.5)]">
+                  <div className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-white/10 bg-shell shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
                     <button
                       type="button"
                       className="block w-full px-4 py-2.5 text-left text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
@@ -787,7 +787,7 @@ export function LiveStockPage() {
       </GlassCard>
 
       {integrity.length > 0 && (
-        <div className="mt-6 rounded-2xl border border-warn-500/40 bg-warn-500/10 p-4 text-sm text-white">
+        <div className="mt-6 rounded-xl border border-warn-500/40 bg-warn-500/10 p-4 text-sm font-semibold text-white">
           <div className="flex flex-wrap items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn-500" />
             <div className="min-w-0 flex-1">

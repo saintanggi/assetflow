@@ -19,7 +19,7 @@
   --c-ok-100: 220 252 231;
   --c-brand-100: 254 226 226;
   --c-brand-200: 254 202 202;
-  --c-shell: 31 41 55;
+  --c-shell: 11 11 13;
   /* Aksen kolom stok (14 Des 2026): pasangan latar+teks per makna kolom,
    * dipilih agar kontrasnya tinggi di permukaan tabel mode ini — hijau IN,
    * merah OUT, biru STOK AKHIR, amber URGENT. Mengikuti tema aplikasi,
@@ -68,7 +68,7 @@ body {
  * hasilnya tulisan putih di atas putih, tidak terbaca (16 Des 2026). */
 :root option,
 [data-theme="dark"] option {
-  background-color: #1f2937;
+  background-color: #16161a;
   color: #ffffff;
 }
 
@@ -108,7 +108,7 @@ h3,
 }
 
 ::selection {
-  background: rgba(198, 40, 40, 0.15);
+  background: rgba(220, 38, 38, 0.28);
 }
 
 /* Cegah konten meluber ke samping di layar HP (tanpa merusak sticky header) */

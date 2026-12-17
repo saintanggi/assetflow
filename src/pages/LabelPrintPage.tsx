@@ -20,7 +20,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -30,7 +30,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 interface LabelItem {
   kind: "asset" | "item";
@@ -175,15 +175,15 @@ export function LabelPrintPage() {
             ) : undefined
           }
         />
-        <div className="mt-4 inline-flex rounded-xl border border-white/15 bg-white/[0.06] p-1">
+        <div className="mt-4 inline-flex rounded-xl border border-white/10 bg-white/[0.05] p-1">
           <button
             type="button"
             onClick={() => setActiveTab("standard")}
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
+              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition",
               activeTab === "standard"
-                ? "bg-white/20 text-white shadow-sm"
-                : "text-ink-300 hover:text-white"
+                ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                : "text-ink-300 hover:bg-white/10 hover:text-white"
             )}
           >
             <Printer className="h-4 w-4" /> Label Aset &amp; Barcode SKU
@@ -192,10 +192,10 @@ export function LabelPrintPage() {
             type="button"
             onClick={() => setActiveTab("serial")}
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
+              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition",
               activeTab === "serial"
-                ? "bg-white/20 text-white shadow-sm"
-                : "text-ink-300 hover:text-white"
+                ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                : "text-ink-300 hover:bg-white/10 hover:text-white"
             )}
           >
             <QrCode className="h-4 w-4" /> Label QR Serial Unik
@@ -204,7 +204,7 @@ export function LabelPrintPage() {
       </div>
 
       {activeTab === "serial" ? (
-        <div className="rounded-2xl bg-[#ffffff] p-5 text-ink-900 shadow-[0_8px_32px_rgba(2,6,23,0.35)]">
+        <div className="rounded-xl bg-[#ffffff] p-5 text-ink-900 shadow-[0_8px_32px_rgba(0,0,0,0.35)]">
           <SerialLabelPanel />
         </div>
       ) : (
@@ -213,7 +213,7 @@ export function LabelPrintPage() {
         <div className="no-print space-y-6">
           <GlassCard>
             <CardHeader>
-              <CardTitle className="text-white">Cari Aset</CardTitle>
+              <CardTitle className="font-extrabold text-white">Cari Aset</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
@@ -230,7 +230,7 @@ export function LabelPrintPage() {
                 </div>
               </div>
               {assetResults.length > 0 && (
-                <ul className="divide-y divide-white/10 rounded-lg border border-white/15">
+                <ul className="divide-y divide-white/10 rounded-xl border border-white/10">
                   {assetResults.map((a) => (
                     <li
                       key={a.id}
@@ -268,7 +268,7 @@ export function LabelPrintPage() {
 
           <GlassCard>
             <CardHeader>
-              <CardTitle className="text-white">Cari Barang</CardTitle>
+              <CardTitle className="font-extrabold text-white">Cari Barang</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
@@ -285,7 +285,7 @@ export function LabelPrintPage() {
                 </div>
               </div>
               {itemResults.length > 0 && (
-                <ul className="divide-y divide-white/10 rounded-lg border border-white/15">
+                <ul className="divide-y divide-white/10 rounded-xl border border-white/10">
                   {itemResults.map((it) => (
                     <li
                       key={it.id}
@@ -323,7 +323,7 @@ export function LabelPrintPage() {
 
           <GlassCard>
             <CardHeader>
-              <CardTitle className="text-white">Daftar Label ({labels.length})</CardTitle>
+              <CardTitle className="font-extrabold text-white">Daftar Label ({labels.length})</CardTitle>
             </CardHeader>
             <CardContent>
               {labels.length === 0 ? (
@@ -335,10 +335,10 @@ export function LabelPrintPage() {
                   {labels.map((l) => (
                     <li
                       key={`${l.kind}-${l.id}`}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-white/15 p-2 text-sm text-white"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2 text-sm font-semibold text-white"
                     >
                       <span>
-                        <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 text-xs uppercase text-ink-300">
+                        <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
                           {l.kind === "asset" ? "Aset" : "Barang"}
                         </span>
                         <strong>{l.code}</strong>{" "}

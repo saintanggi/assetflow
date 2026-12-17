@@ -15,7 +15,7 @@ export type PoStatus = "draft" | "ordered" | "received_partial" | "received" | "
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 export const PO_STATUS_LABELS: Record<PoStatus, string> = {
   draft: "Draft",
@@ -243,7 +243,7 @@ export function PurchaseOrderListPage() {
           >
             {t.label}
             {t.id !== "semua" && (
-              <span className="ml-1.5 rounded-full bg-white/20 px-1.5 text-[11px]">
+              <span className="tnum ml-1.5 rounded-full bg-[#ffffff]/20 px-1.5 text-[11px] font-bold">
                 {tabCounts[t.id as PoStatus]}
               </span>
             )}

@@ -39,8 +39,8 @@ export default {
           300: "#FCA5A5",
           400: "#F87171",
           500: "#DC2626", // error
-          600: "#C62828", // PRIMARY RED
-          700: "#B71C1C", // hover red
+          600: "#DC2626", // PRIMARY RED SiCepat
+          700: "#B91C1C", // hover red
           800: "#991B1B", // deep red
           900: "#7F1D1D",
         },
@@ -89,10 +89,10 @@ export default {
         card: "0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 16px rgba(16, 24, 40, 0.06)",
         soft: "0 1px 3px rgba(16, 24, 40, 0.08)",
         pop: "0 8px 28px rgba(16, 24, 40, 0.12)",
-        glow: "0 4px 14px rgba(198, 40, 40, 0.22)",
+        glow: "0 6px 18px rgba(220, 38, 38, 0.35)",
       },
       borderRadius: {
-        xl: "0.75rem", // 12px — kartu
+        xl: "0.875rem", // 14px — kartu gaya hitam-merah
         "2xl": "1rem", // 16px — panel besar
       },
     },

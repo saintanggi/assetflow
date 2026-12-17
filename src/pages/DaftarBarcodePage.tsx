@@ -82,10 +82,10 @@ const SEARCH_DEBOUNCE_MS = 400;
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 const GLASS_CARD =
-  "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl";
+  "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl";
 
 type KondisiFilter = "SEMUA" | "BARU" | "RETUR";
 type StatusFilter = "SEMUA" | "PERLU_BARCODE" | "DI_GUDANG" | "TERKIRIM";
@@ -146,8 +146,8 @@ function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
     <div className={GLASS_CARD}>
       <CardContent className="p-5">
-        <p className="text-sm text-ink-300">{label}</p>
-        <p className="tnum mt-1 text-2xl font-bold text-white">{fmt(value)}</p>
+        <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">{label}</p>
+        <p className="tnum mt-1 font-display text-[27px] font-extrabold text-white">{fmt(value)}</p>
       </CardContent>
     </div>
   );
@@ -559,10 +559,10 @@ export function DaftarBarcodePage() {
 
       {loadError && !loading && (
         <div
-          className="mt-6 rounded-2xl border border-white/15 bg-white/[0.07] p-6 text-center backdrop-blur-xl"
+          className="mt-6 rounded-xl border border-white/10 bg-white/[0.05] p-6 text-center backdrop-blur-xl"
           role="alert"
         >
-          <p className="font-medium text-white">Gagal memuat daftar barcode</p>
+          <p className="font-extrabold text-white">Gagal memuat daftar barcode</p>
           <p className="mt-1 text-sm text-ink-300">{loadError}</p>
           <Button type="button" className="mt-4" onClick={() => void reload()}>
             Coba lagi
@@ -585,7 +585,7 @@ export function DaftarBarcodePage() {
           <div className={`${GLASS_CARD} mt-6`}>
             <CardContent className="space-y-4 p-5">
               <div>
-                <h2 className="font-display text-lg font-bold text-white">
+                <h2 className="font-display text-lg font-extrabold text-white">
                   Daftar via Template
                 </h2>
                 <p className="mt-1 text-sm text-ink-300">
@@ -636,11 +636,11 @@ export function DaftarBarcodePage() {
                 <div className="space-y-3">
                   <p className="text-sm text-white">
                     {templateFileName} —{" "}
-                    <span className="font-medium text-ok-200">
+                    <span className="font-bold text-ok-100">
                       {templateOkRows.length} baris OK
                     </span>
                     {templateErrRows.length > 0 && (
-                      <span className="font-medium text-brand-200">
+                      <span className="font-bold text-brand-200">
                         {" "}• {templateErrRows.length} baris error
                       </span>
                     )}
@@ -655,9 +655,9 @@ export function DaftarBarcodePage() {
                       </span>
                     </p>
                   )}
-                  <div className="max-h-96 overflow-auto rounded-lg border border-white/15">
+                  <div className="max-h-96 overflow-auto rounded-xl border border-white/10">
                     <table className="w-full text-left text-sm">
-                      <thead className="sticky top-0 bg-shell text-xs text-ink-300">
+                      <thead className="sticky top-0 bg-shell text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
                         <tr>
                           <th className="px-3 py-2">Baris</th>
                           <th className="px-3 py-2">Barang</th>
@@ -689,9 +689,9 @@ export function DaftarBarcodePage() {
                             <td className="px-3 py-2">{r.referensi || "—"}</td>
                             <td className="px-3 py-2">
                               {r.ok ? (
-                                <span className="font-medium text-ok-200">OK</span>
+                                <span className="font-bold text-ok-100">OK</span>
                               ) : (
-                                <span className="font-medium text-brand-200">
+                                <span className="font-bold text-brand-200">
                                   {toTextList(r.errors).join("; ") || "Error"}
                                 </span>
                               )}
@@ -780,7 +780,7 @@ export function DaftarBarcodePage() {
           <div className={`${GLASS_CARD} mt-6 overflow-hidden`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/10 text-xs text-ink-300">
+                <thead className="border-b border-white/10 text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
                   <tr>
                     <th className="px-4 py-3">Barang</th>
                     <th className="px-4 py-3">Kondisi</th>
@@ -803,7 +803,7 @@ export function DaftarBarcodePage() {
                       <Fragment key={key}>
                         <tr className="border-t border-white/10 text-white">
                           <td className="px-4 py-3">
-                            <span className="block font-medium">{row.item_name}</span>
+                            <span className="block font-bold">{row.item_name}</span>
                             <span className="block font-mono text-xs text-ink-300">
                               {row.item_sku}
                             </span>
@@ -823,7 +823,7 @@ export function DaftarBarcodePage() {
                           </td>
                           <td className="tnum px-4 py-3 text-right">
                             {isPerlu ? (
-                              <span className="font-semibold text-warn-500">
+                              <span className="font-extrabold text-warn-500">
                                 {fmt(row.di_gudang)}
                               </span>
                             ) : (
@@ -888,9 +888,9 @@ export function DaftarBarcodePage() {
                               )}
                               {!pairLoading[key] && !pairError[key] && pair.length > 0 && (
                                 <div className="space-y-2">
-                                  <div className="overflow-x-auto rounded-lg border border-white/15">
+                                  <div className="overflow-x-auto rounded-xl border border-white/10">
                                     <table className="w-full text-left text-sm">
-                                      <thead className="bg-shell text-xs text-ink-300">
+                                      <thead className="bg-shell text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
                                         <tr>
                                           <th className="px-3 py-2">Barcode</th>
                                           <th className="px-3 py-2">Status</th>

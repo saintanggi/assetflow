@@ -19,7 +19,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -29,7 +29,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 const fmtRp = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 
@@ -228,13 +228,13 @@ export function PurchaseOrderFormPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <GlassCard className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-white">Barang yang Dipesan</CardTitle>
+            <CardTitle className="font-extrabold text-white">Barang yang Dipesan</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {lines.map((l, i) => (
-              <div key={l.key} className="rounded-lg border border-white/15 p-3">
+              <div key={l.key} className="rounded-xl border border-white/10 p-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium text-white">Baris {i + 1}</p>
+                  <p className="text-sm font-extrabold text-white">Baris {i + 1}</p>
                   {lines.length > 1 && (
                     <Button variant="ghost" size="sm" className="text-ink-300 hover:bg-white/10 hover:text-white" onClick={() => setLines((p) => p.filter((x) => x.key !== l.key))}>
                       <Trash2 className="h-4 w-4 text-brand-200" />
@@ -242,13 +242,13 @@ export function PurchaseOrderFormPage() {
                   )}
                 </div>
                 <div className="relative mt-2">
-                  <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                  <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                     placeholder="Cari barang (nama / SKU)…"
                     value={l.query}
                     onChange={(e) => onQueryChange(l.key, e.target.value)}
                   />
                   {l.results.length > 0 && (
-                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-white/15 bg-shell shadow-lg">
+                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-shell shadow-lg">
                       {l.results.map((r) => (
                         <button
                           key={r.id}
@@ -256,7 +256,7 @@ export function PurchaseOrderFormPage() {
                           className="block w-full px-3 py-2 text-left text-sm text-white hover:bg-white/10"
                           onClick={() => pickItem(l.key, r)}
                         >
-                          <span className="font-medium">{r.name}</span>
+                          <span className="font-bold">{r.name}</span>
                           <span className="ml-2 font-mono text-xs text-ink-300">{r.sku}</span>
                           {r.purchase_price !== null && (
                             <span className="float-right text-xs text-ink-300">{fmtRp(Number(r.purchase_price))}</span>
@@ -268,8 +268,8 @@ export function PurchaseOrderFormPage() {
                 </div>
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   <div>
-                    <Label className="text-white">Qty</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Qty</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       type="number"
                       min="1"
                       step="1"
@@ -278,8 +278,8 @@ export function PurchaseOrderFormPage() {
                     />
                   </div>
                   <div>
-                    <Label className="text-white">Harga / unit (Rp)</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Harga / unit (Rp)</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       type="number"
                       min="0"
                       step="1000"
@@ -288,8 +288,8 @@ export function PurchaseOrderFormPage() {
                     />
                   </div>
                   <div>
-                    <Label className="text-white">Subtotal</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" readOnly value={fmtRp((Number(l.qty) || 0) * (Number(l.price) || 0))} />
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Subtotal</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold" readOnly value={fmtRp((Number(l.qty) || 0) * (Number(l.price) || 0))} />
                   </div>
                 </div>
               </div>
@@ -302,12 +302,12 @@ export function PurchaseOrderFormPage() {
 
         <GlassCard>
           <CardHeader>
-            <CardTitle className="text-white">Detail PO</CardTitle>
+            <CardTitle className="font-extrabold text-white">Detail PO</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <Label className="text-white">Supplier *</Label>
-              <Select className="border-white/15 bg-white/10 text-white"
+              <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Supplier *</Label>
+              <Select className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                 value={supplierId}
                 onValueChange={setSupplierId}
                 placeholder="Pilih supplier…"
@@ -320,20 +320,20 @@ export function PurchaseOrderFormPage() {
               )}
             </div>
             <div>
-              <Label className="text-white">Tanggal Pesan</Label>
-              <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+              <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Tanggal Pesan</Label>
+              <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold" type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
             </div>
             <div>
-              <Label className="text-white">Estimasi Datang</Label>
-              <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
+              <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Estimasi Datang</Label>
+              <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold" type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
             </div>
             <div>
-              <Label className="text-white">Catatan</Label>
-              <Textarea className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan untuk supplier…" />
+              <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Catatan</Label>
+              <Textarea className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan untuk supplier…" />
             </div>
-            <div className="rounded-lg bg-white/5 p-3">
-              <p className="text-xs text-ink-300">Total PO</p>
-              <p className="tnum text-2xl font-bold text-white">{fmtRp(total)}</p>
+            <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Total PO</p>
+              <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">{fmtRp(total)}</p>
             </div>
             <div className="flex gap-2">
               <Button variant="outline" className={cn("flex-1", DARK_OUTLINE_BTN)} disabled={saving} onClick={() => save("draft")}>

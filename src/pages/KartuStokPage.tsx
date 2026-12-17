@@ -84,7 +84,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -94,7 +94,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 export function KartuStokPage() {
   const { hasPermission } = useAuth();
@@ -343,7 +343,7 @@ export function KartuStokPage() {
       />
       <GlassCard>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-white">
+          <CardTitle className="flex items-center gap-2 font-extrabold text-white">
             <ClipboardList className="h-5 w-5" /> Form Kartu Stok
           </CardTitle>
           <CardDescription className="text-ink-300">
@@ -401,7 +401,7 @@ export function KartuStokPage() {
               {rows.map((row, idx) => (
                 <div
                   key={row.key}
-                  className="space-y-2 rounded-lg border border-white/15 bg-white/5 p-3"
+                  className="space-y-2 rounded-xl border border-white/10 bg-white/[0.05] p-3"
                 >
                   <div className="grid gap-2 md:grid-cols-[1fr_170px_90px_90px_40px]">
                     <div className="relative">
@@ -415,7 +415,7 @@ export function KartuStokPage() {
                         className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
                       />
                       {row.open && (
-                        <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-white/15 bg-white/[0.07] text-white shadow-lg backdrop-blur-xl">
+                        <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-white/10 bg-shell text-white shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
                           {row.searching ? (
                             <div className="px-3 py-2 text-sm text-ink-300">Mencari…</div>
                           ) : row.results.length === 0 ? (
@@ -433,7 +433,7 @@ export function KartuStokPage() {
                                   pickItem(row.key, r);
                                 }}
                               >
-                                <span className="font-medium">{r.sku}</span>
+                                <span className="font-bold">{r.sku}</span>
                                 <span className="text-ink-300"> — {r.name}</span>
                               </button>
                             ))

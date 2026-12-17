@@ -107,7 +107,7 @@ export function AssetListPage() {
         cell: ({ row }) => (
           <Link
             to={`/aset/${row.original.id}`}
-            className="font-medium text-brand-200 hover:underline"
+            className="font-extrabold text-brand-200 hover:underline"
           >
             {row.original.asset_code}
           </Link>
@@ -118,7 +118,7 @@ export function AssetListPage() {
         accessorKey: "name",
         cell: ({ row }) => (
           <div>
-            <div className="font-medium">{row.original.name}</div>
+            <div className="font-bold">{row.original.name}</div>
             <div className="text-xs text-ink-300">
               {row.original.brand ?? ""}
               {row.original.brand && row.original.model ? " · " : ""}

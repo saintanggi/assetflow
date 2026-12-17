@@ -24,7 +24,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -34,7 +34,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 type ScanResult =
   | { kind: "public"; url: string; publicCode: string }
@@ -257,7 +257,7 @@ export function ScannerPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <GlassCard>
           <CardHeader>
-            <CardTitle className="text-white">Kamera</CardTitle>
+            <CardTitle className="font-extrabold text-white">Kamera</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {cameraError && (
@@ -282,7 +282,7 @@ export function ScannerPage() {
 
             <div
               id="qr-reader"
-              className="overflow-hidden rounded-lg border border-white/15 bg-ink-800"
+              className="overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0d]"
               style={{ minHeight: scanning ? 320 : 0 }}
             />
 
@@ -307,7 +307,7 @@ export function ScannerPage() {
         <div className="space-y-6">
           <GlassCard>
             <CardHeader>
-              <CardTitle className="text-white">Input Manual</CardTitle>
+              <CardTitle className="font-extrabold text-white">Input Manual</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
@@ -335,7 +335,7 @@ export function ScannerPage() {
 
           <GlassCard>
             <CardHeader>
-              <CardTitle className="text-white">Hasil Konfirmasi</CardTitle>
+              <CardTitle className="font-extrabold text-white">Hasil Konfirmasi</CardTitle>
             </CardHeader>
             <CardContent>
               {resolving && (

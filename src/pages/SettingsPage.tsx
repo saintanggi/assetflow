@@ -33,7 +33,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -187,7 +187,7 @@ export function SettingsPage() {
         <CardHeader className="space-y-1">
           <div className="flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-brand-200" />
-            <CardTitle className="text-lg text-white">Keamanan Akun</CardTitle>
+            <CardTitle className="text-lg font-extrabold text-white">Keamanan Akun</CardTitle>
           </div>
           <CardDescription className="text-ink-300">
             Ubah kata sandi akun Anda yang sedang masuk.
@@ -196,25 +196,25 @@ export function SettingsPage() {
         <CardContent>
           <div className="grid max-w-md gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="pw-baru" className="text-white">Kata sandi baru</Label>
+              <Label htmlFor="pw-baru" className="text-xs font-extrabold uppercase tracking-wider text-white">Kata sandi baru</Label>
               <Input
                 id="pw-baru"
                 type="password"
                 autoComplete="new-password"
                 placeholder="Minimal 6 karakter"
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                 value={pw1}
                 onChange={(e) => setPw1(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pw-konfirmasi" className="text-white">Konfirmasi kata sandi baru</Label>
+              <Label htmlFor="pw-konfirmasi" className="text-xs font-extrabold uppercase tracking-wider text-white">Konfirmasi kata sandi baru</Label>
               <Input
                 id="pw-konfirmasi"
                 type="password"
                 autoComplete="new-password"
                 placeholder="Ketik ulang kata sandi baru"
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                 value={pw2}
                 onChange={(e) => setPw2(e.target.value)}
               />
@@ -226,8 +226,8 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="mt-6 border-t border-white/15 pt-5">
-            <p className="mb-1 text-sm font-medium text-white">Autentikasi Dua Faktor (MFA)</p>
+          <div className="mt-6 border-t border-white/10 pt-5">
+            <p className="mb-1 text-sm font-extrabold text-white">Autentikasi Dua Faktor (MFA)</p>
             <p className="mb-3 text-xs text-ink-300">
               Disarankan untuk akun super admin — login jadi butuh kode dari aplikasi authenticator.
             </p>

@@ -100,8 +100,8 @@ const TX_ICON: Record<TransactionType, typeof ArrowDownToLine> = {
 
 const TX_COLOR: Record<TransactionType, string> = {
   in: "text-ok-700 bg-ok-50 border-ok-100",
-  out: "text-info-700 bg-info-50 border-info-100",
-  transfer: "text-info-700 bg-info-50 border-info-100",
+  out: "text-brand-700 bg-brand-50 border-brand-200",
+  transfer: "text-ink-700 bg-ink-100 border-ink-200",
   adjust: "text-warn-700 bg-warn-50 border-warn-100",
   opname: "text-warn-700 bg-warn-50 border-warn-100",
   return: "text-ok-700 bg-ok-50 border-ok-100",
@@ -125,7 +125,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -134,11 +134,11 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const DARK_TOOLTIP = {
-  background: "#0F172A",
+  background: "#16161a",
   border: "1px solid rgba(255,255,255,0.15)",
   borderRadius: 8,
-  color: "#F1F5F9",
-  boxShadow: "0 8px 28px rgba(2,6,23,0.45)",
+  color: "#FAFAFA",
+  boxShadow: "0 8px 28px rgba(0,0,0,0.45)",
   fontSize: 12,
 } as const;
 
@@ -188,24 +188,26 @@ function StatTile({
   to?: string;
 }) {
   const animated = useCountUp(numeric ?? 0);
+  // Makna warna KPI: teal = Stok Akhir (biru menonjol), blue = Barang Masuk
+  // (hijau), violet = Barang Keluar (merah brand), amber = urgent.
   const toneClass = {
-    teal: "text-ok-100",
+    teal: "text-info-100",
     amber: "text-warn-100",
-    blue: "text-info-100",
-    violet: "text-white",
+    blue: "text-ok-100",
+    violet: "text-brand-100",
   }[tone];
   const toneRing = {
-    teal: "bg-ok-500/15 ring-ok-500/25",
+    teal: "bg-info-500/15 ring-info-500/25",
     amber: "bg-warn-500/15 ring-warn-500/25",
-    blue: "bg-info-500/15 ring-info-500/25",
-    violet: "bg-white/10 ring-white/15",
+    blue: "bg-ok-500/15 ring-ok-500/25",
+    violet: "bg-brand-500/15 ring-brand-500/25",
   }[tone];
   const card = (
     <GlassCard
       className={cn("animate-glass-in relative overflow-hidden", to && "h-full")}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#ffffff]/50 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-500/70 to-transparent" />
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div>
@@ -241,7 +243,7 @@ function StatTile({
     <Link
       to={to}
       aria-label={`${label} — lihat detail`}
-      className="group block h-full cursor-pointer rounded-2xl transition-all duration-300 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.98]"
+      className="group block h-full cursor-pointer rounded-xl transition-all duration-300 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 active:scale-[0.98]"
     >
       {card}
     </Link>
@@ -255,7 +257,7 @@ const ACTION_TONE: Record<
   { chip: string; count: string }
 > = {
   amber: { chip: "bg-warn-500/15 text-warn-100 ring-warn-500/25", count: "text-warn-500" },
-  blue: { chip: "bg-info-500/15 text-info-100 ring-info-500/25", count: "text-info-500" },
+  blue: { chip: "bg-white/10 text-white ring-white/15", count: "text-white" },
   red: { chip: "bg-brand-500/15 text-brand-100 ring-brand-500/25", count: "text-brand-200" },
   green: { chip: "bg-ok-500/15 text-ok-100 ring-ok-500/25", count: "text-ok-500" },
 };
@@ -295,11 +297,11 @@ function ActionCard({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold text-white">{label}</span>
-            <span className="block truncate text-xs text-ink-300">
+            <span className="block truncate text-xs font-semibold text-ink-300">
               {count > 0 ? sub : "Tidak ada antrean"}
             </span>
           </span>
-          <span className={cn("tnum text-3xl font-bold tracking-tight", styles.count)}>
+          <span className={cn("tnum text-3xl font-extrabold tracking-tight", styles.count)}>
             {animated.toLocaleString("id-ID")}
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-ink-400" />
@@ -580,16 +582,17 @@ export function DashboardPage() {
   });
 
   return (
-    <div className="relative space-y-5 overflow-hidden rounded-3xl bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.20),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.16),transparent)] p-5 sm:p-6">
-      {/* Cahaya latar ala video (oranye + biru, blur) */}
-      <div className="animate-drift pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-warn-500/20 blur-3xl" />
-      <div className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-info-500/15 blur-3xl" />
+    <div className="relative space-y-5 overflow-hidden rounded-3xl bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.16),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)] p-5 sm:p-6">
+      {/* Cahaya latar hitam-merah (merah + netral, blur) */}
+      <div className="animate-drift pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand-600/15 blur-3xl" />
+      <div className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-white/5 blur-3xl" />
       <div className="relative space-y-5">
       {/* Command header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
           <div className="flex items-center gap-2.5">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+            <h1 className="font-display text-[26px] font-extrabold tracking-tight text-white">
               Command Center
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-500/30 bg-ok-500/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-ok-100">
@@ -600,15 +603,15 @@ export function DashboardPage() {
               Live
             </span>
           </div>
-          <p className="mt-1 text-sm text-ink-300">{now} — pantauan operasional gudang real-time</p>
+          <p className="mt-1 text-sm font-semibold text-ink-300">{now} — pantauan operasional gudang real-time</p>
         </div>
       </div>
 
       {/* Perlu Tindakan — antrean yang butuh tindak lanjut, klik kartu untuk membuka */}
       <div>
         <div className="mb-3 flex items-baseline justify-between gap-2">
-          <h2 className="font-display text-base font-bold text-white">Perlu Tindakan</h2>
-          <p className="text-xs text-ink-300">Antrean yang butuh tindak lanjut hari ini</p>
+          <h2 className="font-display text-base font-extrabold text-white">Perlu Tindakan</h2>
+          <p className="text-xs font-semibold text-ink-300">Antrean yang butuh tindak lanjut hari ini</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <ActionCard
@@ -710,12 +713,12 @@ export function DashboardPage() {
         <GlassCard className="animate-glass-in lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="font-display text-base font-bold text-white">
+              <CardTitle className="font-display text-base font-extrabold text-white">
                 Aktivitas Transaksi
               </CardTitle>
-              <p className="mt-0.5 text-xs text-ink-300">14 hari terakhir</p>
+              <p className="mt-0.5 text-xs font-semibold text-ink-300">14 hari terakhir</p>
             </div>
-            <span className="tnum rounded-md border border-white/15 bg-white/10 px-2 py-1 font-mono text-xs text-ink-300">
+            <span className="tnum rounded-md border border-white/10 bg-white/[0.05] px-2 py-1 font-mono text-xs font-bold text-ink-300">
               {data.tx14.reduce((s, d) => s + d.count, 0)} dokumen
             </span>
           </CardHeader>
@@ -724,11 +727,11 @@ export function DashboardPage() {
               <AreaChart data={data.tx14} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                 <defs>
                   <linearGradient id="txFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#F97316" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#F97316" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#DC2626" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#DC2626" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(156,163,175,0.25)" vertical={false} />
                 <XAxis
                   dataKey="date"
                   tickFormatter={shortDate}
@@ -752,7 +755,7 @@ export function DashboardPage() {
                   type="monotone"
                   dataKey="count"
                   name="Transaksi"
-                  stroke="#F97316"
+                  stroke="#DC2626"
                   strokeWidth={2}
                   fill="url(#txFill)"
                 />
@@ -764,8 +767,8 @@ export function DashboardPage() {
         {/* Live feed */}
         <GlassCard className="animate-glass-in" style={{ animationDelay: "90ms" }}>
           <CardHeader>
-            <CardTitle className="font-display text-base font-bold text-white">Aktivitas Terakhir</CardTitle>
-            <p className="mt-0.5 text-xs text-ink-300">Dokumen terbaru tercatat</p>
+            <CardTitle className="font-display text-base font-extrabold text-white">Aktivitas Terakhir</CardTitle>
+            <p className="mt-0.5 text-xs font-semibold text-ink-300">Dokumen terbaru tercatat</p>
           </CardHeader>
           <CardContent className="space-y-1">
             {data.recent.length === 0 && (
@@ -780,17 +783,17 @@ export function DashboardPage() {
                 >
                   <span
                     className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
+                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border",
                       TX_COLOR[t.type]
                     )}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="tnum truncate font-mono text-[13px] font-semibold text-white">
+                    <p className="tnum truncate font-mono text-[13px] font-bold text-white">
                       {t.doc_number}
                     </p>
-                    <p className="text-xs text-ink-300">
+                    <p className="text-xs font-semibold text-ink-300">
                       {TRANSACTION_TYPE_LABELS[t.type]} •{" "}
                       {new Date(t.created_at).toLocaleString("id-ID", {
                         day: "numeric",
@@ -811,11 +814,11 @@ export function DashboardPage() {
         {/* Stock per location */}
         <GlassCard className="animate-glass-in lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-display text-base font-bold text-white">
-              <Warehouse className="h-4 w-4 text-warn-500" />
+            <CardTitle className="flex items-center gap-2 font-display text-base font-extrabold text-white">
+              <Warehouse className="h-4 w-4 text-brand-100" />
               Distribusi Stok per Lokasi
             </CardTitle>
-            <p className="mt-0.5 text-xs text-ink-300">5 lokasi dengan stok terbesar</p>
+            <p className="mt-0.5 text-xs font-semibold text-ink-300">5 lokasi dengan stok terbesar</p>
           </CardHeader>
           <CardContent className="space-y-4">
             {data.locStock.length === 0 && (
@@ -824,17 +827,17 @@ export function DashboardPage() {
             {data.locStock.map((l) => (
               <div key={l.code}>
                 <div className="mb-1.5 flex items-baseline justify-between">
-                  <p className="text-sm font-medium text-white">
-                    <span className="tnum font-mono text-warn-500">{l.code}</span>
-                    <span className="ml-2 text-ink-300">{l.name}</span>
+                  <p className="text-sm font-bold text-white">
+                    <span className="tnum font-mono font-bold text-brand-100">{l.code}</span>
+                    <span className="ml-2 font-semibold text-ink-300">{l.name}</span>
                   </p>
-                  <p className="tnum font-mono text-sm text-white">
+                  <p className="tnum font-mono text-sm font-bold text-white">
                     {l.qty.toLocaleString("id-ID")}
                   </p>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-warn-500 to-brand-600 transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-800 transition-all"
                     style={{ width: `${Math.max(4, (l.qty / maxLoc) * 100)}%` }}
                   />
                 </div>
@@ -846,8 +849,8 @@ export function DashboardPage() {
         {/* Asset status donut */}
         <GlassCard className="animate-glass-in" style={{ animationDelay: "90ms" }}>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-display text-base font-bold text-white">
-              <Package className="h-4 w-4 text-warn-500" />
+            <CardTitle className="flex items-center gap-2 font-display text-base font-extrabold text-white">
+              <Package className="h-4 w-4 text-brand-100" />
               Aset per Status
             </CardTitle>
           </CardHeader>
@@ -876,14 +879,14 @@ export function DashboardPage() {
             <div className="mt-2 space-y-1.5">
               {data.byStatus.map((s) => (
                 <div key={s.status} className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 text-ink-300">
+                  <span className="flex items-center gap-2 font-semibold text-ink-300">
                     <span
                       className="h-2.5 w-2.5 rounded-full"
                       style={{ background: STATUS_COLORS[s.status] }}
                     />
                     {s.label}
                   </span>
-                  <span className="tnum font-mono text-white">
+                  <span className="tnum font-mono font-bold text-white">
                     {s.count.toLocaleString("id-ID")}
                   </span>
                 </div>

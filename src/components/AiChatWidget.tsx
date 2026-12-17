@@ -40,7 +40,7 @@ function FileDownloadButton({ file }: { file: ChatFile }) {
           toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.")
         )
       }
-      className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-[#ffffff] transition-colors hover:bg-brand-500"
+      className="mt-2 flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-2.5 py-1.5 text-xs font-bold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
     >
       <Download className="h-3.5 w-3.5" />
       Unduh {file.nama_file} ({file.baris.length} baris)
@@ -115,12 +115,12 @@ export function AiChatWidget() {
         <div
           role="dialog"
           aria-label="Tanya Agent"
-          className="fixed bottom-[7.5rem] right-4 z-50 flex h-[min(480px,calc(100dvh-11rem))] w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-shell/95 shadow-pop backdrop-blur-xl print:hidden lg:bottom-24 lg:right-6"
+          className="fixed bottom-[7.5rem] right-4 z-50 flex h-[min(480px,calc(100dvh-11rem))] w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-xl border border-white/10 bg-shell/95 shadow-[0_18px_48px_rgba(0,0,0,0.45)] backdrop-blur-xl print:hidden lg:bottom-24 lg:right-6"
         >
-          <div className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3">
+          <div className="flex items-center gap-2.5 border-b border-white/10 bg-gradient-to-r from-brand-600/15 to-transparent px-4 py-3">
             <AgentMascot className="h-9 w-9 shrink-0 rounded-full" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">Tanya Agent</p>
+              <p className="truncate font-display text-sm font-extrabold text-white">Tanya Agent</p>
               <p className="flex items-center gap-1.5 truncate text-xs text-ink-300">
                 <span className="agent-online-dot inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-ok-500" />
                 Asisten gudang — hanya membaca data
@@ -130,7 +130,7 @@ export function AiChatWidget() {
               type="button"
               aria-label="Tutup chat"
               onClick={() => setOpen(false)}
-              className="rounded-lg p-1.5 text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
+              className="rounded-xl p-1.5 text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
@@ -144,12 +144,12 @@ export function AiChatWidget() {
                 )}
                 <div
                   className={cn(
-                    "max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                    "max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm font-medium leading-relaxed",
                     m.role === "user"
-                      ? "rounded-br-md bg-brand-600 text-[#ffffff]"
+                      ? "rounded-br-md bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
                       : m.isError
                         ? "rounded-bl-md border border-warn-500/40 bg-warn-500/10 text-white"
-                        : "rounded-bl-md bg-white/10 text-white"
+                        : "rounded-bl-md border border-white/10 bg-white/[0.07] text-white"
                   )}
                 >
                   {parseBoldSegments(m.content).map((seg, i) =>
@@ -162,7 +162,7 @@ export function AiChatWidget() {
             {sending && (
               <div className="flex items-end gap-2">
                 <AgentMascot className="h-6 w-6 shrink-0 rounded-full" />
-                <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md bg-white/10 px-3 py-2.5">
+                <div className="flex items-center gap-1.5 rounded-xl rounded-bl-md border border-white/10 bg-white/[0.07] px-3 py-2.5">
                   <span className="h-2 w-2 animate-bounce rounded-full bg-ink-300" />
                   <span
                     className="h-2 w-2 animate-bounce rounded-full bg-ink-300"
@@ -185,7 +185,7 @@ export function AiChatWidget() {
                   type="button"
                   disabled={sending}
                   onClick={() => void kirim(c)}
-                  className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-ink-300 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+                  className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-bold text-ink-300 transition-colors hover:border-brand-500/40 hover:bg-white/10 hover:text-white disabled:opacity-50"
                 >
                   {c}
                 </button>
@@ -207,13 +207,13 @@ export function AiChatWidget() {
               placeholder="Tanya stok, barang keluar, laporan…"
               maxLength={500}
               aria-label="Tulis pertanyaan"
-              className="h-10 min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white placeholder:text-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/10 px-3 text-sm text-white placeholder:text-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
               aria-label="Kirim pertanyaan"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-[#ffffff] transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>
@@ -227,13 +227,13 @@ export function AiChatWidget() {
         aria-label={open ? "Tutup Agent" : "Tanya Agent"}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="group fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-brand-600 py-2.5 pl-2.5 pr-4 text-sm font-semibold text-[#ffffff] shadow-pop transition-transform hover:scale-105 print:hidden lg:bottom-6 lg:right-6"
+        className="group fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-gradient-to-b from-brand-500 to-brand-700 py-2.5 pl-2.5 pr-4 text-sm font-extrabold text-[#ffffff] shadow-glow transition-transform hover:scale-105 print:hidden lg:bottom-6 lg:right-6"
       >
         {open ? (
           <X className="h-5 w-5" />
         ) : (
           <span className="relative flex h-8 w-8 shrink-0">
-            <span className="agent-ring pointer-events-none absolute -inset-1 rounded-full border-2 border-white/50" />
+            <span className="agent-ring pointer-events-none absolute -inset-1 rounded-full border-2 border-[#ffffff]/50" />
             <AgentMascot className="agent-float h-8 w-8 rounded-full transition-transform group-hover:-rotate-6" />
           </span>
         )}

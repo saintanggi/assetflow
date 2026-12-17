@@ -55,7 +55,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -65,7 +65,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 /** Ukuran halaman default Sisa Belum Terkirim (sama seperti sebelumnya). */
 const DEFAULT_PAGE_SIZE = 15;
@@ -174,7 +174,7 @@ export function PendingPartialPage() {
     accessorKey: "name",
     cell: ({ row }) => (
       <div>
-        <div className="font-medium">{row.original.name}</div>
+        <div className="font-bold">{row.original.name}</div>
         <div className="font-mono text-xs text-ink-300">{row.original.sku}</div>
       </div>
     ),
@@ -546,10 +546,10 @@ export function PendingPartialPage() {
             <Hourglass className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-ink-300">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
               Item menunggu stok / kiriman susulan
             </p>
-            <p className="tnum font-display text-2xl font-bold text-white">
+            <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">
               {totalCount.toLocaleString("id-ID")}
             </p>
           </div>
@@ -600,12 +600,12 @@ export function PendingPartialPage() {
               </Badge>
             </div>
             <div>
-              <div className="font-medium">{row.name}</div>
+              <div className="font-bold">{row.name}</div>
               <div className="font-mono text-xs text-ink-300">{row.sku}</div>
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-xs text-ink-300">Sisa belum terkirim</span>
-              <span className="tnum text-lg font-bold text-warn-100">{fmt(row.sisa)}</span>
+              <span className="tnum text-lg font-extrabold text-warn-100">{fmt(row.sisa)}</span>
               <span className="tnum text-xs text-ink-300">
                 ({fmt(row.qty_requested)} / {fmt(row.qty_approved)} / {fmt(row.qty_shipped)})
               </span>
@@ -673,19 +673,19 @@ export function PendingPartialPage() {
             />
             {gantiSearching && <p className="text-xs text-ink-500">Mencari…</p>}
             {gantiResults.length > 0 && !gantiItem && (
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-ink-200 bg-[#ffffff]">
+              <div className="max-h-48 overflow-y-auto rounded-xl border border-ink-200 bg-[#ffffff]">
                 {gantiResults.map((r) => (
                   <button
                     key={r.id}
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-brand-50"
+                    className="block w-full px-3 py-2 text-left text-sm font-semibold text-[#1F2937] hover:bg-brand-50"
                     onClick={() => {
                       setGantiItem(r);
                       setGantiQuery(r.name);
                       setGantiResults([]);
                     }}
                   >
-                    <span className="font-medium">{r.name}</span>
+                    <span className="font-bold">{r.name}</span>
                     <span className="ml-2 font-mono text-xs text-ink-500">{r.sku}</span>
                   </button>
                 ))}

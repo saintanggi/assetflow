@@ -55,7 +55,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -65,7 +65,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 /** Ukuran halaman default Log Transaksi. */
 const DEFAULT_PAGE_SIZE = 50;
@@ -223,7 +223,7 @@ export function TransactionLogPage() {
     {
       header: "Barang",
       accessorKey: "itemName",
-      cell: ({ row }) => <span className="font-medium">{row.original.itemName}</span>,
+      cell: ({ row }) => <span className="font-bold">{row.original.itemName}</span>,
     },
     {
       header: "IN",
@@ -424,22 +424,22 @@ export function TransactionLogPage() {
       />
 
       <div className="grid grid-cols-3 gap-3">
-        <GlassCard>
+        <GlassCard className="border-ok-500/30">
           <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">TOTAL IN</p>
-            <p className="tnum font-display text-xl font-bold text-ok-100">+{formatQty(totalIn)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">TOTAL IN</p>
+            <p className="tnum font-display text-[27px] font-extrabold leading-tight text-ok-100">+{formatQty(totalIn)}</p>
+          </CardContent>
+        </GlassCard>
+        <GlassCard className="border-brand-500/40">
+          <CardContent className="pt-4">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">TOTAL OUT</p>
+            <p className="tnum font-display text-[27px] font-extrabold leading-tight text-brand-200">-{formatQty(totalOut)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">TOTAL OUT</p>
-            <p className="tnum font-display text-xl font-bold text-brand-200">-{formatQty(totalOut)}</p>
-          </CardContent>
-        </GlassCard>
-        <GlassCard>
-          <CardContent className="pt-4">
-            <p className="text-xs text-ink-300">SELISIH IN − OUT</p>
-            <p className={`tnum font-display text-xl font-bold ${totalIn - totalOut >= 0 ? "text-warn-100" : "text-brand-200"}`}>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">SELISIH IN − OUT</p>
+            <p className={`tnum font-display text-[27px] font-extrabold leading-tight ${totalIn - totalOut >= 0 ? "text-warn-100" : "text-brand-200"}`}>
               {totalIn - totalOut >= 0 ? "+" : ""}{formatQty(totalIn - totalOut)}
             </p>
           </CardContent>
@@ -454,14 +454,14 @@ export function TransactionLogPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => changeDateFrom(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
+              className="h-9 rounded-xl border border-white/10 bg-white/10 px-3 text-sm font-semibold text-white"
             />
             <span className="text-sm text-ink-300">s/d</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => changeDateTo(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-3 text-sm text-white"
+              className="h-9 rounded-xl border border-white/10 bg-white/10 px-3 text-sm font-semibold text-white"
             />
             {(dateFrom || dateTo || jenis || jenisStok) && (
               <Button variant="outline" size="sm" className={DARK_OUTLINE_BTN} onClick={resetFilters}>
@@ -473,7 +473,7 @@ export function TransactionLogPage() {
                 <Select
                   placeholder="Jenis stok: Semua"
                   value={jenisStok}
-                  className="border-white/15 bg-white/10 text-white"
+                  className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                   onValueChange={changeJenisStok}
                   options={[
                     { value: "baru", label: "Stok Baru" },
@@ -486,7 +486,7 @@ export function TransactionLogPage() {
                 <Select
                   placeholder="Semua IN & OUT"
                   value={jenis}
-                  className="border-white/15 bg-white/10 text-white"
+                  className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                   onValueChange={changeJenis}
                   options={[
                     { value: "in", label: "IN saja" },
@@ -501,7 +501,7 @@ export function TransactionLogPage() {
               melewati batas export — export Excel hanya mengambil
               TRANSACTION_LOG_EXPORT_LIMIT baris pertama. */}
           {totalCount >= TRANSACTION_LOG_EXPORT_LIMIT && (
-            <p className="flex items-start gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-warn-100">
+            <p className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-sm text-warn-100">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 Total baris ({totalCount.toLocaleString("id-ID")}) sudah mencapai
@@ -553,42 +553,42 @@ export function TransactionLogPage() {
             </DialogHeader>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div>
-                <dt className="text-ink-500">Tanggal Transaksi</dt>
-                <dd className="font-medium">{formatDate(detailRow.txnDate)}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Tanggal Transaksi</dt>
+                <dd className="font-bold">{formatDate(detailRow.txnDate)}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">Referensi</dt>
-                <dd className="font-medium">{detailRow.reference || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Referensi</dt>
+                <dd className="font-bold">{detailRow.reference || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">Ticket</dt>
-                <dd className="font-medium">{detailRow.ticket || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Ticket</dt>
+                <dd className="font-bold">{detailRow.ticket || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">No Resi / No SJ</dt>
-                <dd className="font-medium">{displayResi(detailRow) || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">No Resi / No SJ</dt>
+                <dd className="font-bold">{displayResi(detailRow) || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">Lokasi</dt>
-                <dd className="font-medium">{detailRow.location || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Lokasi</dt>
+                <dd className="font-bold">{detailRow.location || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">Status Asset</dt>
-                <dd className="font-medium">
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Status Asset</dt>
+                <dd className="font-bold">
                   {detailRow.statusAset || detailRow.jenisStokLabel || "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-ink-500">Gerai</dt>
-                <dd className="font-medium">{detailRow.gerai || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Gerai</dt>
+                <dd className="font-bold">{detailRow.gerai || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">User</dt>
-                <dd className="font-medium">{detailRow.userName}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">User</dt>
+                <dd className="font-bold">{detailRow.userName}</dd>
               </div>
               <div className="col-span-2">
-                <dt className="text-ink-500">Catatan</dt>
-                <dd className="font-medium break-words">{detailRow.notes || detailRow.docNumber || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Catatan</dt>
+                <dd className="font-bold break-words">{detailRow.notes || detailRow.docNumber || "—"}</dd>
               </div>
             </dl>
             {(() => {
@@ -596,7 +596,7 @@ export function TransactionLogPage() {
                 detailRow.corrected ||
                 detailRows.some((r) => r.corrected);
               return corrected ? (
-                <p className="mt-3 rounded-lg border border-warn-500/40 bg-warn-500/10 px-3 py-2 text-xs text-warn-100">
+                <p className="mt-3 rounded-xl border border-warn-500/40 bg-warn-500/10 px-3 py-2 text-xs font-semibold text-warn-100">
                   Koreksi stok tercatat: status asset di bawah adalah status setelah koreksi
                   terakhir. Stok fisik dipindahkan antar lokasi oleh transaksi koreksi, jadi
                   total gudang tidak berubah.
@@ -637,7 +637,7 @@ export function TransactionLogPage() {
                   ) : (
                     detailRows.map((r) => (
                       <TableRow key={r.id}>
-                        <TableCell className="font-medium">{r.sku}</TableCell>
+                        <TableCell className="font-bold">{r.sku}</TableCell>
                         <TableCell>{r.itemName}</TableCell>
                         <TableCell className="text-right">
                           {r.qtyChange > 0

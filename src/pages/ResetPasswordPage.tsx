@@ -101,29 +101,30 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)] px-4 py-12">
+    <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.13),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)] px-4 py-12">
       {/* Orbs latar — sama seperti dashboard & halaman login */}
       <div
         aria-hidden
-        className="animate-drift pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl"
+        className="animate-drift pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/10 blur-3xl"
       />
       <div
         aria-hidden
-        className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl"
+        className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-white/5 blur-3xl"
       />
       <Card className="relative w-full max-w-md shadow-card">
         <CardHeader className="space-y-1">
-          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 shadow-soft">
-            <KeyRound className="h-5 w-5 text-white" />
+          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 shadow-glow">
+            <KeyRound className="h-5 w-5 text-[#ffffff]" />
           </div>
-          <CardTitle className="font-display text-2xl text-[#1F2937]">Atur kata sandi baru</CardTitle>
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <CardTitle className="font-display text-2xl font-extrabold text-[#1F2937]">Atur kata sandi baru</CardTitle>
           <CardDescription>
             Masukkan kata sandi baru untuk akun Anda.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {checking ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-sm text-ink-500">
+            <div className="flex items-center justify-center gap-2 py-8 text-sm font-semibold text-ink-500">
               <Loader2 className="h-4 w-4 animate-spin" />
               Memverifikasi tautan reset…
             </div>
@@ -132,10 +133,10 @@ export function ResetPasswordPage() {
               <div className="rounded-full bg-brand-50 p-4 ring-1 ring-brand-600/20">
                 <CheckCircle2 className="h-8 w-8 text-brand-700" />
               </div>
-              <h3 className="mt-4 text-base font-semibold text-[#1F2937]">
+              <h3 className="mt-4 text-base font-bold text-[#1F2937]">
                 Kata sandi berhasil diperbarui
               </h3>
-              <p className="mt-2 text-sm text-ink-500">
+              <p className="mt-2 text-sm font-medium text-ink-500">
                 Silakan masuk kembali dengan kata sandi baru Anda.
               </p>
               <Button
@@ -150,16 +151,16 @@ export function ResetPasswordPage() {
               <div className="rounded-full bg-warn-50 p-4 ring-1 ring-warn-100">
                 <Link2Off className="h-8 w-8 text-warn-600" />
               </div>
-              <h3 className="mt-4 text-base font-semibold text-[#1F2937]">
+              <h3 className="mt-4 text-base font-bold text-[#1F2937]">
                 Tautan tidak valid atau kedaluwarsa
               </h3>
-              <p className="mt-2 text-sm text-ink-500">
+              <p className="mt-2 text-sm font-medium text-ink-500">
                 Buka kembali tautan terbaru dari email Anda, atau minta tautan
                 baru di halaman lupa kata sandi.
               </p>
               <Link
                 to="/lupa-password"
-                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-4 py-2 text-sm font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
               >
                 Minta tautan baru
               </Link>
@@ -167,7 +168,7 @@ export function ResetPasswordPage() {
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               <div className="space-y-2">
-                <Label htmlFor="password">Kata sandi baru</Label>
+                <Label htmlFor="password" className="font-bold">Kata sandi baru</Label>
                 <Input
                   id="password"
                   type="password"
@@ -180,7 +181,7 @@ export function ResetPasswordPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="confirm">Konfirmasi kata sandi baru</Label>
+                <Label htmlFor="confirm" className="font-bold">Konfirmasi kata sandi baru</Label>
                 <Input
                   id="confirm"
                   type="password"
@@ -193,7 +194,7 @@ export function ResetPasswordPage() {
                 )}
               </div>
               {error && (
-                <p className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-600">
+                <p className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-600">
                   {error}
                 </p>
               )}
@@ -206,7 +207,7 @@ export function ResetPasswordPage() {
           {!done && (
             <Link
               to="/login"
-              className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-700"
+              className="mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:text-brand-700"
             >
               <ArrowLeft className="h-4 w-4" />
               Kembali ke halaman masuk

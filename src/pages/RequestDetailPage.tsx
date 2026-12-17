@@ -61,7 +61,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -71,7 +71,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 const fmt = (n: number) => Number(n).toLocaleString("id-ID", { maximumFractionDigits: 3 });
 
@@ -1214,7 +1214,7 @@ export function RequestDetailPage() {
       {isSuperAdmin && quickItems.length > 0 && (
         <GlassCard className="mb-4 border-brand-500/30">
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">
+            <CardTitle className="font-display text-base font-extrabold text-white">
               Kirim Barang
             </CardTitle>
             <p className="mt-0.5 text-xs text-ink-300">
@@ -1224,26 +1224,26 @@ export function RequestDetailPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {/* Tempel banyak barcode/SN sekaligus */}
-            <div className="rounded-lg border border-dashed border-white/20 bg-white/5 p-3">
-              <div className="mb-2 text-sm font-medium text-white">
+            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.05] p-3">
+              <div className="mb-2 text-sm font-extrabold text-white">
                 Tempel banyak sekaligus (satu barcode per baris)
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label className="text-white">SN (opsional, satu per baris)</Label>
+                  <Label className="text-xs font-extrabold uppercase tracking-wider text-white">SN (opsional, satu per baris)</Label>
                   <Textarea
                     rows={4}
-                    className="mt-1 border-white/15 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
+                    className="mt-1 border-white/10 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
                     placeholder={"21043B16261\n5J2021031387"}
                     value={bulkSn}
                     onChange={(e) => setBulkSn(e.target.value)}
                   />
                 </div>
                 <div>
-                  <Label className="text-white">Barcode (satu per baris)</Label>
+                  <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Barcode (satu per baris)</Label>
                   <Textarea
                     rows={4}
-                    className="mt-1 border-white/15 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
+                    className="mt-1 border-white/10 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
                     placeholder={"A0700026412\nA1100034380\nA0900011040"}
                     value={bulkBarcode}
                     onChange={(e) => setBulkBarcode(e.target.value)}
@@ -1276,8 +1276,8 @@ export function RequestDetailPage() {
               return (
                 <div
                   key={x.id}
-                  className={`grid gap-3 rounded-lg border p-3 sm:grid-cols-12 sm:items-end ${
-                    selected ? "border-white/15 bg-white/5" : "border-warn-500/25 bg-warn-500/10 opacity-75"
+                  className={`grid gap-3 rounded-xl border p-3 sm:grid-cols-12 sm:items-end ${
+                    selected ? "border-white/10 bg-white/5" : "border-warn-500/25 bg-warn-500/10 opacity-75"
                   }`}
                 >
                   <div className="sm:col-span-12 flex items-start gap-2">
@@ -1291,7 +1291,7 @@ export function RequestDetailPage() {
                       title={selected ? "Kirim barang ini" : "Jangan kirim (stok kosong) → Sisa Belum Terkirim"}
                     />
                     <div className="flex-1">
-                      <div className="font-medium text-white">{x.inventory_items?.name}</div>
+                      <div className="font-bold text-white">{x.inventory_items?.name}</div>
                       <div className="text-xs text-ink-300">
                         Minta: {fmt(Number(x.qty_requested ?? 0))} • Sisa: {fmt(sisa)} • Terkirim:{" "}
                         {fmt(Number(x.qty_shipped ?? 0))}
@@ -1319,8 +1319,8 @@ export function RequestDetailPage() {
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <Label className="text-white">Qty kirim</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Qty kirim</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       type="number"
                       min="0"
                       disabled={!selected}
@@ -1329,18 +1329,18 @@ export function RequestDetailPage() {
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <Label className="text-white">SN (opsional)</Label>
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">SN (opsional)</Label>
                     <Input
                       value={quickSn[x.id] ?? ""}
                       disabled={!selected}
                       onChange={(e) => setQuickSn((p) => ({ ...p, [x.id]: e.target.value }))}
                       placeholder="Opsional"
-                      className="border-white/15 bg-white/10 font-mono text-white placeholder:text-ink-300"
+                      className="rounded-xl border-white/10 bg-white/10 font-mono text-white placeholder:text-ink-300 font-semibold"
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <Label className="text-white">No resi *</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">No resi *</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       value={quickResi[x.id] ?? ""}
                       disabled={!selected}
                       onChange={(e) => setQuickResi((p) => ({ ...p, [x.id]: e.target.value }))}
@@ -1348,13 +1348,13 @@ export function RequestDetailPage() {
                     />
                   </div>
                   <div className="sm:col-span-4">
-                    <Label className="text-white">Barcode *</Label>
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Barcode *</Label>
                     <Input
                       value={quickBarcode[x.id] ?? ""}
                       disabled={!selected}
                       onChange={(e) => setQuickBarcode((p) => ({ ...p, [x.id]: e.target.value }))}
                       placeholder="Wajib diisi"
-                      className="border-white/15 bg-white/10 font-mono text-white placeholder:text-ink-300"
+                      className="rounded-xl border-white/10 bg-white/10 font-mono text-white placeholder:text-ink-300 font-semibold"
                     />
                   </div>
                 </div>
@@ -1374,9 +1374,9 @@ export function RequestDetailPage() {
 
       {/* ===== PANEL REVIEW (Admin Gudang) ===== */}
       {!isSuperAdmin && isReviewable && (
-        <GlassCard className="mb-4 border-info-500/30">
+        <GlassCard className="mb-4 border-brand-500/40">
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">
+            <CardTitle className="font-display text-base font-extrabold text-white">
               Review Admin Gudang — cek stok & tentukan qty yang disetujui
             </CardTitle>
           </CardHeader>
@@ -1388,10 +1388,10 @@ export function RequestDetailPage() {
               return (
                 <div
                   key={x.id}
-                  className="grid gap-3 rounded-lg border border-white/15 bg-white/5 p-3 sm:grid-cols-12 sm:items-end"
+                  className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3 sm:grid-cols-12 sm:items-end"
                 >
                   <div className="sm:col-span-5">
-                    <div className="font-medium text-white">{x.inventory_items?.name}</div>
+                    <div className="font-bold text-white">{x.inventory_items?.name}</div>
                     <div className="font-mono text-xs text-ink-300">{x.inventory_items?.sku}</div>
                     <div className="mt-1 text-xs">
                       <span className="text-ink-300">Minta: {fmt(minta)}</span>
@@ -1407,8 +1407,8 @@ export function RequestDetailPage() {
                     </div>
                   </div>
                   <div className="sm:col-span-3">
-                    <Label className="text-white">Qty disetujui</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Qty disetujui</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       type="number"
                       min="0"
                       value={approved[x.id] ?? ""}
@@ -1424,13 +1424,13 @@ export function RequestDetailPage() {
               );
             })}
             <div className="space-y-1.5 pt-2">
-              <Label className="text-white">Keterangan Gudang <span className="text-ink-300">(wajib bila ada yang disetujui sebagian)</span></Label>
+              <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Keterangan Gudang <span className="text-ink-300">(wajib bila ada yang disetujui sebagian)</span></Label>
               <Textarea
                 rows={2}
                 value={warehouseNote}
                 onChange={(e) => setWarehouseNote(e.target.value)}
                 placeholder="cth: stok gudang hanya 3, sisanya menunggu kiriman"
-                className="border-white/15 bg-white/10 text-sm text-white placeholder:text-ink-300"
+                className="rounded-xl border-white/10 bg-white/10 text-sm text-white placeholder:text-ink-300 font-semibold"
               />
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
@@ -1442,9 +1442,9 @@ export function RequestDetailPage() {
               </Button>
             </div>
             {showReject && (
-              <div className="space-y-2 rounded-lg border border-brand-500/25 p-3">
-                <Label className="text-white">Alasan penolakan</Label>
-                <Textarea className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+              <div className="space-y-2 rounded-xl border border-brand-500/25 bg-brand-500/5 p-3">
+                <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Alasan penolakan</Label>
+                <Textarea className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   placeholder="cth: stok kosong untuk semua item…"
@@ -1461,9 +1461,9 @@ export function RequestDetailPage() {
 
       {/* ===== PANEL SETUJUI MENUNGGU STOK ===== */}
       {!isSuperAdmin && canReview && items.some((x) => x.item_status === "menunggu_stok") && (
-        <GlassCard className="mb-4 border-info-500/30">
+        <GlassCard className="mb-4 border-warn-500/30">
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">
+            <CardTitle className="font-display text-base font-extrabold text-white">
               Menunggu Stok — setujui saat stok sudah datang
             </CardTitle>
           </CardHeader>
@@ -1473,13 +1473,13 @@ export function RequestDetailPage() {
               .map((x) => (
                 <div
                   key={x.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/15 bg-white/5 p-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3"
                 >
                   <div>
-                    <div className="font-medium text-white">{x.inventory_items?.name}</div>
+                    <div className="font-bold text-white">{x.inventory_items?.name}</div>
                     <div className="text-xs text-ink-300">
                       Qty: {fmt(Number(x.qty_requested))}
-                      {x.notes && <span className="ml-2 text-info-100">• {x.notes}</span>}
+                      {x.notes && <span className="ml-2 font-semibold text-ink-300">• {x.notes}</span>}
                     </div>
                   </div>
                   <Button
@@ -1500,7 +1500,7 @@ export function RequestDetailPage() {
         <GlassCard className="mb-4 border-warn-500/30 print:hidden">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle className="font-display text-base text-white">
+              <CardTitle className="font-display text-base font-extrabold text-white">
                 Proses Helper — isi barcode/SN lalu tandai siap
               </CardTitle>
               <p className="mt-0.5 text-xs text-ink-300">
@@ -1525,18 +1525,18 @@ export function RequestDetailPage() {
                 return (
                   <div
                     key={x.id}
-                    className="grid gap-3 rounded-lg border border-white/15 bg-white/5 p-3 sm:grid-cols-12 sm:items-end"
+                    className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3 sm:grid-cols-12 sm:items-end"
                   >
                     <div className="sm:col-span-4">
-                      <div className="font-medium text-white">{x.inventory_items?.name}</div>
+                      <div className="font-bold text-white">{x.inventory_items?.name}</div>
                       <div className="text-xs text-ink-300">
                         Qty disetujui: {fmt(Number(x.qty_approved ?? 0))}
-                        {x.status_aset && <span className="ml-2 text-info-100">• {x.status_aset}</span>}
+                        {x.status_aset && <span className="ml-2 font-bold text-white">• {x.status_aset}</span>}
                       </div>
                     </div>
                     <div className="sm:col-span-3">
-                      <Label className="text-white">Barcode (wajib)</Label>
-                      <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                      <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Barcode (wajib)</Label>
+                      <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                         id={`proc-bc-${x.id}`}
                         value={p.barcode}
                         onChange={(e) =>
@@ -1553,8 +1553,8 @@ export function RequestDetailPage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <Label className="text-white">SN (opsional)</Label>
-                      <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                      <Label className="text-xs font-extrabold uppercase tracking-wider text-white">SN (opsional)</Label>
+                      <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                         id={`proc-sn-${x.id}`}
                         value={p.sn}
                         onChange={(e) =>
@@ -1572,8 +1572,8 @@ export function RequestDetailPage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <Label className="text-white">Type barang</Label>
-                      <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                      <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Type barang</Label>
+                      <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                         value={p.type}
                         onChange={(e) =>
                           setProc((prev) => ({ ...prev, [x.id]: { ...p, type: e.target.value } }))
@@ -1613,12 +1613,12 @@ export function RequestDetailPage() {
       {!isSuperAdmin && isShippable && pendingItems.length > 0 && (
         <GlassCard className="mb-4 border-brand-500/30">
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">
+            <CardTitle className="font-display text-base font-extrabold text-white">
               Kirim Barang — catat qty kirim & no resi
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="rounded-lg border border-info-500/30 bg-info-500/10 px-3 py-2 text-xs text-white">
+            <p className="rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-white">
               Stok dipotong otomatis dari lokasi sesuai <b>Status Asset</b> tiap baris
               (ASSET BARU → STOK-BARU, RETUR → STOK-RETUR, UNREADY → STOK-UNREADY).
               Tidak perlu memilih lokasi manual.
@@ -1631,10 +1631,10 @@ export function RequestDetailPage() {
               return (
                 <div
                   key={x.id}
-                  className="grid gap-3 rounded-lg border border-white/15 bg-white/5 p-3 sm:grid-cols-12 sm:items-end"
+                  className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-3 sm:grid-cols-12 sm:items-end"
                 >
                   <div className="sm:col-span-5">
-                    <div className="font-medium text-white">{x.inventory_items?.name}</div>
+                    <div className="font-bold text-white">{x.inventory_items?.name}</div>
                     <div className="text-xs text-ink-300">
                       Sisa: {fmt(sisa)} • Terkirim: {fmt(Number(x.qty_shipped ?? 0))}
                       {x.barcode && <span className="font-mono"> • {x.barcode}</span>}
@@ -1654,8 +1654,8 @@ export function RequestDetailPage() {
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <Label className="text-white">Qty kirim</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Qty kirim</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       type="number"
                       min="0"
                       value={shipQty[x.id] ?? ""}
@@ -1663,8 +1663,8 @@ export function RequestDetailPage() {
                     />
                   </div>
                   <div className="sm:col-span-5">
-                    <Label className="text-white">No resi</Label>
-                    <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    <Label className="text-xs font-extrabold uppercase tracking-wider text-white">No resi</Label>
+                    <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                       value={shipResi[x.id] ?? ""}
                       onChange={(e) => setShipResi((p) => ({ ...p, [x.id]: e.target.value }))}
                       placeholder="No resi pengiriman"
@@ -1687,7 +1687,7 @@ export function RequestDetailPage() {
       {/* ===== DAFTAR ITEM ===== */}
       <GlassCard>
         <CardHeader>
-          <CardTitle className="font-display text-base text-white">Item Permintaan</CardTitle>
+          <CardTitle className="font-display text-base font-extrabold text-white">Item Permintaan</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -1746,7 +1746,7 @@ export function RequestDetailPage() {
                   return (
                   <tr key={x.id} className="border-b border-white/10 transition-colors hover:bg-white/5">
                     <td className="py-2 pr-3">
-                      <div className="font-medium text-white">{x.inventory_items?.name}</div>
+                      <div className="font-bold text-white">{x.inventory_items?.name}</div>
                       <div className="font-mono text-xs text-ink-300">{x.inventory_items?.sku}</div>
                     </td>
                     <td className="tnum py-2 pr-3 text-right">{fmt(Number(x.qty_requested))}</td>
@@ -1794,7 +1794,7 @@ export function RequestDetailPage() {
                       )}
                     </td>
                     <td className="py-2 pr-3 font-mono text-xs">
-                      {x.status_aset ? <span className="text-info-100">{x.status_aset}</span> : "—"}
+                      {x.status_aset ? <span className="font-bold text-white">{x.status_aset}</span> : "—"}
                     </td>
                     <td className="py-2 pr-3 font-mono text-xs">
                       {ketList.length > 0 ? (

@@ -14,7 +14,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -31,7 +31,7 @@ export function TransferPage() {
       />
       <GlassCard>
         <CardHeader>
-          <CardTitle className="text-white">Form Transfer Stok</CardTitle>
+          <CardTitle className="font-extrabold text-white">Form Transfer Stok</CardTitle>
           <CardDescription className="text-ink-300">
             Transaksi ini bersifat atomik: stok dikurangi di lokasi asal dan
             ditambahkan di lokasi tujuan dalam satu proses.

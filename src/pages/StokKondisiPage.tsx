@@ -79,7 +79,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -89,7 +89,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
   const cfg = KONDISI_CONFIG[kondisi];
@@ -531,10 +531,10 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
   };
 
   return (
-    <div className="relative space-y-5 overflow-hidden rounded-3xl bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.20),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.16),transparent)] p-5 sm:p-6">
-      {/* Cahaya latar ala dashboard (oranye + biru, blur) */}
-      <div className="animate-drift pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-warn-500/20 blur-3xl" />
-      <div className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-info-500/15 blur-3xl" />
+    <div className="relative space-y-5 overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.16),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)] p-5 sm:p-6">
+      {/* Cahaya latar hitam-merah (merah + netral, blur) */}
+      <div className="animate-drift pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand-600/15 blur-3xl" />
+      <div className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-white/5 blur-3xl" />
       <div className="relative space-y-5">
       <PageHeader
         title={cfg.title}
@@ -564,26 +564,26 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-white">TOTAL STOK AWAL</p>
-            <p className="tnum font-display text-xl font-extrabold text-white">{formatQty(totals.awal)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-white">TOTAL STOK AWAL</p>
+            <p className="tnum font-display text-2xl font-extrabold text-white">{formatQty(totals.awal)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-ok-100">TOTAL IN</p>
-            <p className="tnum font-display text-xl font-extrabold text-ok-100">+{formatQty(totals.in)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ok-100">TOTAL IN</p>
+            <p className="tnum font-display text-2xl font-extrabold text-ok-100">+{formatQty(totals.in)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="pt-4">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-brand-100">TOTAL OUT</p>
-            <p className="tnum font-display text-xl font-extrabold text-brand-100">-{formatQty(totals.out)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-brand-100">TOTAL OUT</p>
+            <p className="tnum font-display text-2xl font-extrabold text-brand-100">-{formatQty(totals.out)}</p>
           </CardContent>
         </GlassCard>
-        <GlassCard>
+        <GlassCard className="border-info-500/40">
           <CardContent className="pt-4">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-info-100">TOTAL STOK AKHIR</p>
-            <p className="tnum font-display text-xl font-extrabold text-info-100">{formatQty(totals.akhir)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-info-100">TOTAL STOK AKHIR</p>
+            <p className="tnum font-display text-[27px] font-extrabold text-info-100">{formatQty(totals.akhir)}</p>
           </CardContent>
         </GlassCard>
       </div>
@@ -591,7 +591,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
       <GlassCard>
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-semibold text-ink-300">Filter:</span>
+            <span className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Filter:</span>
             <input
               type="date"
               value={dateFrom}
@@ -636,14 +636,14 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
               <div className="space-y-2 text-white">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-medium">{row.itemName}</div>
+                    <div className="font-bold">{row.itemName}</div>
                     <div className="text-xs text-ink-300">{row.satuan}</div>
                   </div>
                   {statusBadge(row.status)}
                 </div>
                 <div className="flex items-baseline gap-2">
                   <span className="text-xs text-ink-300">Stok Akhir</span>
-                  <span className="tnum text-lg font-bold">{formatQty(row.stokAkhir)}</span>
+                  <span className="tnum text-lg font-extrabold text-info-100">{formatQty(row.stokAkhir)}</span>
                   <span className="tnum text-xs text-ink-300">
                     (Awal {formatQty(row.stokAwal)} • In +{formatQty(row.totalIn)} • Out -
                     {formatQty(row.totalOut)})

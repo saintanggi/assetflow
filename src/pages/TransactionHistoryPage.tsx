@@ -71,7 +71,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -81,7 +81,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 /** Ukuran halaman default Riwayat Transaksi (sama seperti sebelumnya). */
 const DEFAULT_PAGE_SIZE = 10;
@@ -521,7 +521,7 @@ export function TransactionHistoryPage() {
       accessorKey: "itemName",
       cell: ({ row }) => (
         <div>
-          <div className="font-medium">{row.original.item?.name ?? "—"}</div>
+          <div className="font-bold">{row.original.item?.name ?? "—"}</div>
           <div className="font-mono text-xs text-ink-300">{row.original.item?.sku ?? ""}</div>
         </div>
       ),
@@ -683,7 +683,7 @@ export function TransactionHistoryPage() {
       header: "Nomor Dokumen",
       accessorKey: "doc_number",
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.doc_number}</span>
+        <span className="font-bold">{row.original.doc_number}</span>
       ),
     },
     {
@@ -773,20 +773,20 @@ export function TransactionHistoryPage() {
             <div className="flex gap-2">
               <button
                 onClick={() => switchView("dokumen")}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${
                   view === "dokumen"
-                    ? "bg-brand-500/15 text-brand-100 ring-1 ring-brand-500/25"
-                    : "bg-white/5 text-ink-300 ring-1 ring-white/15 hover:bg-white/10"
+                    ? "bg-gradient-to-r from-brand-600 to-brand-800 text-[#ffffff] shadow-glow ring-1 ring-brand-500/40"
+                    : "bg-white/[0.05] font-bold text-ink-300 ring-1 ring-white/10 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 Per Dokumen
               </button>
               <button
                 onClick={() => switchView("baris")}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${
                   view === "baris"
-                    ? "bg-brand-500/15 text-brand-100 ring-1 ring-brand-500/25"
-                    : "bg-white/5 text-ink-300 ring-1 ring-white/15 hover:bg-white/10"
+                    ? "bg-gradient-to-r from-brand-600 to-brand-800 text-[#ffffff] shadow-glow ring-1 ring-brand-500/40"
+                    : "bg-white/[0.05] font-bold text-ink-300 ring-1 ring-white/10 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 Rincian per Barang
@@ -800,12 +800,12 @@ export function TransactionHistoryPage() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="w-full space-y-1.5 sm:max-w-xs">
-              <Label htmlFor="filter-type" className="text-white">Tipe</Label>
+              <Label htmlFor="filter-type" className="text-xs font-extrabold uppercase tracking-wider text-white">Tipe</Label>
               <Select
                 id="filter-type"
                 placeholder="Semua tipe"
                 value={typeFilter}
-                className="border-white/15 bg-white/10 text-white"
+                className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                 onValueChange={changeTypeFilter}
                 options={Object.entries(TRANSACTION_TYPE_LABELS).map(
                   ([value, label]) => ({ value, label })
@@ -813,12 +813,12 @@ export function TransactionHistoryPage() {
               />
             </div>
             <div className="w-full space-y-1.5 sm:max-w-xs">
-              <Label htmlFor="filter-status" className="text-white">Status</Label>
+              <Label htmlFor="filter-status" className="text-xs font-extrabold uppercase tracking-wider text-white">Status</Label>
               <Select
                 id="filter-status"
                 placeholder="Semua status"
                 value={statusFilter}
-                className="border-white/15 bg-white/10 text-white"
+                className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                 onValueChange={changeStatusFilter}
                 options={Object.entries(TRANSACTION_STATUS_LABELS).map(
                   ([value, label]) => ({ value, label })
@@ -892,24 +892,24 @@ export function TransactionHistoryPage() {
             </DialogHeader>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
               <div>
-                <dt className="text-ink-500">Tanggal Transaksi</dt>
-                <dd className="font-medium">{formatDate(selected.transaction_date)}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Tanggal Transaksi</dt>
+                <dd className="font-bold">{formatDate(selected.transaction_date)}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">Referensi</dt>
-                <dd className="font-medium">{selected.reference || "—"}</dd>
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Referensi</dt>
+                <dd className="font-bold">{selected.reference || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">Lokasi Asal</dt>
-                <dd className="font-medium">
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Lokasi Asal</dt>
+                <dd className="font-bold">
                   {selected.source_location_id
                     ? (locationMap[selected.source_location_id] ?? "—")
                     : "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-ink-500">Lokasi Tujuan</dt>
-                <dd className="font-medium">
+                <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Lokasi Tujuan</dt>
+                <dd className="font-bold">
                   {selected.dest_location_id
                     ? (locationMap[selected.dest_location_id] ?? "—")
                     : "—"}
@@ -917,8 +917,8 @@ export function TransactionHistoryPage() {
               </div>
               {selected.notes && (
                 <div className="col-span-2">
-                  <dt className="text-ink-500">Catatan</dt>
-                  <dd className="font-medium">{selected.notes}</dd>
+                  <dt className="text-xs font-extrabold uppercase tracking-wider text-ink-500">Catatan</dt>
+                  <dd className="font-bold">{selected.notes}</dd>
                 </div>
               )}
             </dl>
@@ -946,7 +946,7 @@ export function TransactionHistoryPage() {
                   <TableBody>
                     {detailItems.map((it) => (
                       <TableRow key={it.id}>
-                        <TableCell className="font-medium">
+                        <TableCell className="font-bold">
                           {it.inventory_items?.sku ?? "—"}
                         </TableCell>
                         <TableCell>{it.inventory_items?.name ?? "—"}</TableCell>

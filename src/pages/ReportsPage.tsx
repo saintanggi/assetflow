@@ -110,7 +110,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -120,7 +120,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 export function ReportsPage() {
   const { isSuperAdmin, hasPermission } = useAuth();
@@ -404,7 +404,7 @@ export function ReportsPage() {
       />
 
       {/* Tab */}
-      <div className="mb-6 border-b border-white/15">
+      <div className="mb-6 border-b border-white/10">
         <div className="-mb-px flex flex-wrap gap-1 overflow-x-auto">
           {TABS.map((t) => (
             <button
@@ -413,9 +413,9 @@ export function ReportsPage() {
               onClick={() => setTab(t.id)}
               aria-current={tab === t.id ? "page" : undefined}
               className={cn(
-                "whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
+                "whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
                 tab === t.id
-                  ? "border-brand-600 text-brand-200"
+                  ? "border-brand-500 font-extrabold text-white"
                   : "border-transparent text-ink-300 hover:border-white/25 hover:text-white"
               )}
             >
@@ -430,23 +430,23 @@ export function ReportsPage() {
         {(tab === "kartu" || tab === "transaksi") && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-from" className="text-white">Dari</Label>
+              <Label htmlFor="flt-from" className="text-xs font-extrabold uppercase tracking-wider text-white">Dari</Label>
               <Input
                 id="flt-from"
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-to" className="text-white">Sampai</Label>
+              <Label htmlFor="flt-to" className="text-xs font-extrabold uppercase tracking-wider text-white">Sampai</Label>
               <Input
                 id="flt-to"
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               />
             </div>
           </>
@@ -454,18 +454,18 @@ export function ReportsPage() {
         {(tab === "aset" || tab === "stok" || tab === "menipis") && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-cat" className="text-white">Kategori</Label>
+              <Label htmlFor="flt-cat" className="text-xs font-extrabold uppercase tracking-wider text-white">Kategori</Label>
               <Select
                 id="flt-cat"
                 options={categories.map((c) => ({ value: c.id, label: c.name }))}
                 placeholder="Semua kategori"
                 value={categoryId}
                 onValueChange={setCategoryId}
-                className="border-white/15 bg-white/10 text-white"
+                className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="flt-loc" className="text-white">Lokasi</Label>
+              <Label htmlFor="flt-loc" className="text-xs font-extrabold uppercase tracking-wider text-white">Lokasi</Label>
               <Select
                 id="flt-loc"
                 options={locations.map((l) => ({
@@ -475,14 +475,14 @@ export function ReportsPage() {
                 placeholder="Semua lokasi"
                 value={locationId}
                 onValueChange={setLocationId}
-                className="border-white/15 bg-white/10 text-white"
+                className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
               />
             </div>
           </>
         )}
         {tab === "aset" && (
           <div className="space-y-1.5">
-            <Label htmlFor="flt-status" className="text-white">Status</Label>
+            <Label htmlFor="flt-status" className="text-xs font-extrabold uppercase tracking-wider text-white">Status</Label>
             <Select
               id="flt-status"
               options={Object.entries(ASSET_STATUS_LABELS).map(([v, l]) => ({
@@ -492,13 +492,13 @@ export function ReportsPage() {
               placeholder="Semua status"
               value={status}
               onValueChange={setStatus}
-              className="border-white/15 bg-white/10 text-white"
+              className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
             />
           </div>
         )}
         {tab === "transaksi" && (
           <div className="space-y-1.5">
-            <Label htmlFor="flt-tipe" className="text-white">Tipe</Label>
+            <Label htmlFor="flt-tipe" className="text-xs font-extrabold uppercase tracking-wider text-white">Tipe</Label>
             <Select
               id="flt-tipe"
               options={Object.entries(TRANSACTION_TYPE_LABELS).map(([v, l]) => ({
@@ -508,20 +508,20 @@ export function ReportsPage() {
               placeholder="Semua tipe"
               value={txType}
               onValueChange={setTxType}
-              className="border-white/15 bg-white/10 text-white"
+              className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
             />
           </div>
         )}
         {tab === "kartu" && (
           <div className="space-y-1.5 lg:col-span-2">
-            <Label htmlFor="flt-sku" className="text-white">SKU Barang</Label>
+            <Label htmlFor="flt-sku" className="text-xs font-extrabold uppercase tracking-wider text-white">SKU Barang</Label>
             <Select
               id="flt-sku"
               options={items.map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` }))}
               placeholder="Pilih barang…"
               value={kartuItemId}
               onValueChange={setKartuItemId}
-              className="border-white/15 bg-white/10 text-white"
+              className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
             />
           </div>
         )}
@@ -722,7 +722,7 @@ export function ReportsPage() {
         (isSuperAdmin ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div>
-              <h2 className="mb-3 text-sm font-semibold text-white">Per Kategori</h2>
+              <h2 className="mb-3 border-l-[3px] border-brand-600 pl-2 text-sm font-extrabold uppercase tracking-wide text-white">Per Kategori</h2>
               <DataTable
                 loading={loading}
                 searchPlaceholder="Cari kategori…"
@@ -738,7 +738,7 @@ export function ReportsPage() {
               />
             </div>
             <div>
-              <h2 className="mb-3 text-sm font-semibold text-white">Per Departemen</h2>
+              <h2 className="mb-3 border-l-[3px] border-brand-600 pl-2 text-sm font-extrabold uppercase tracking-wide text-white">Per Departemen</h2>
               <DataTable
                 loading={loading}
                 searchPlaceholder="Cari departemen…"

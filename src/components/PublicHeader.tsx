@@ -9,20 +9,20 @@ export function PublicHeader() {
           <img
             src="/favicon.svg"
             alt="Logo Inventory Warehouse"
-            className="h-9 w-9 shrink-0 rounded-lg shadow-soft"
+            className="h-9 w-9 shrink-0 rounded-xl shadow-glow ring-1 ring-brand-500/30"
           />
           <div className="min-w-0">
-            <p className="truncate font-display text-[15px] font-bold leading-tight text-white">
+            <p className="truncate font-display text-[15px] font-extrabold leading-tight text-white">
               Inventory Warehouse
             </p>
-            <p className="text-xs uppercase tracking-widest text-ink-300">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-brand-100">
               Katalog Aset Publik
             </p>
           </div>
         </Link>
         <Link
           to="/login"
-          className="ml-auto rounded-lg px-3 py-2 text-sm text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
+          className="ml-auto rounded-xl px-3 py-2 text-sm font-bold text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
         >
           Masuk staf
         </Link>

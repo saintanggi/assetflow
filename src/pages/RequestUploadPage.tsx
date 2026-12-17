@@ -67,7 +67,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -77,7 +77,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 interface Preview {
   /** Semua baris valid di file (belum difilter duplikat) — dipakai ulang saat import. */
@@ -1466,12 +1466,12 @@ export function RequestUploadPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <GlassCard className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">File Excel</CardTitle>
+            <CardTitle className="font-display text-base font-extrabold text-white">File Excel</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div
               onClick={() => fileRef.current?.click()}
-              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-white/20 bg-white/5 p-8 text-center transition hover:border-white/30 hover:bg-white/10"
+              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/10 bg-white/[0.05] p-8 text-center transition hover:border-brand-500/50 hover:bg-brand-500/5"
             >
               <FileSpreadsheet className="h-10 w-10 text-brand-200" />
               <p className="text-sm text-white">
@@ -1492,7 +1492,7 @@ export function RequestUploadPage() {
             </div>
 
             {preview && (
-              <div className="space-y-3 rounded-lg border border-white/15 p-4">
+              <div className="space-y-3 rounded-xl border border-white/10 p-4">
                 {(sheetOptions.length > 1 || preview.sheetName) && (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="text-ink-300">Sheet diproses:</span>
@@ -1500,7 +1500,7 @@ export function RequestUploadPage() {
                       <select
                         value={preview.sheetName}
                         onChange={(e) => void changeSheet(e.target.value)}
-                        className="rounded-md border border-white/15 bg-white/10 px-2 py-1 text-xs text-white"
+                        className="rounded-xl border border-white/10 bg-white/10 px-2 py-1 font-semibold text-xs text-white"
                       >
                         {sheetOptions.map((sh) => (
                           <option key={sh.name} value={sh.name}>
@@ -1509,7 +1509,7 @@ export function RequestUploadPage() {
                         ))}
                       </select>
                     ) : (
-                      <span className="font-medium text-white">{preview.sheetName}</span>
+                      <span className="font-bold text-white">{preview.sheetName}</span>
                     )}
                     {sheetOptions.length > 1 && (
                       <span className="text-warn-100">
@@ -1522,8 +1522,8 @@ export function RequestUploadPage() {
                 {/* Ringkasan baris yang dibaca — counter & tabel di bawah hanya
                     menghitung baris baru, jadi tanpa kalimat ini file yang
                     semuanya sudah ada di sistem terlihat seperti kosong. */}
-                <div className="rounded-md border border-white/15 bg-white/5 p-3">
-                  <p className="text-sm font-medium text-white">
+                <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
+                  <p className="text-sm font-extrabold text-white">
                     {formatUploadPreviewSummary(
                       preview.sheetName,
                       preview.kept.length,
@@ -1540,29 +1540,29 @@ export function RequestUploadPage() {
                 </div>
                 <div className="grid grid-cols-4 gap-3 text-center">
                   <div>
-                    <p className="tnum font-display text-xl font-bold text-white">{preview.kept.length}</p>
-                    <p className="text-xs text-ink-300">Baris diimpor</p>
+                    <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">{preview.kept.length}</p>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Baris diimpor</p>
                   </div>
                   <div>
-                    <p className="tnum font-display text-xl font-bold text-white">{preview.groups}</p>
-                    <p className="text-xs text-ink-300">Permintaan</p>
+                    <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">{preview.groups}</p>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Permintaan</p>
                   </div>
                   <div>
-                    <p className="tnum font-display text-xl font-bold text-white">
+                    <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">
                       {preview.lines.reduce((s, l) => s + l.qty, 0)}
                     </p>
-                    <p className="text-xs text-ink-300">Total qty</p>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Total qty</p>
                   </div>
                   <div>
-                    <p className={`tnum font-display text-xl font-bold ${preview.unmatched.length > 0 ? "text-warn-100" : "text-brand-100"}`}>
+                    <p className={`tnum font-display text-[27px] font-extrabold leading-tight ${preview.unmatched.length > 0 ? "text-warn-100" : "text-brand-100"}`}>
                       {preview.unmatched.length}
                     </p>
-                    <p className="text-xs text-ink-300">Barang baru</p>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Barang baru</p>
                   </div>
                 </div>
 
                 {qtyBreakdown && (
-                  <div className="rounded-md border border-white/15 bg-white/5 p-3 text-xs leading-relaxed text-ink-300">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3 text-xs leading-relaxed text-ink-300">
                     <p>
                       Dari total{" "}
                       <span className="tnum font-semibold text-white">{qtyBreakdown.total} qty</span>:{" "}
@@ -1590,7 +1590,7 @@ export function RequestUploadPage() {
                     {qtyBreakdown.pending > 0 && (
                       <p className="mt-1">
                         Barang PENDING tidak mengurangi stok dan tidak hilang — tercatat di menu{" "}
-                        <span className="font-medium text-white">Sisa Belum Terkirim</span>, bisa dikirim
+                        <span className="font-bold text-white">Sisa Belum Terkirim</span>, bisa dikirim
                         nanti setelah stok tersedia.
                       </p>
                     )}
@@ -1598,7 +1598,7 @@ export function RequestUploadPage() {
                 )}
 
                 {preview.fulfillments.length > 0 && (
-                  <div className="rounded-md border border-ok-500/25 bg-ok-500/15 p-3">
+                  <div className="rounded-xl border border-ok-500/25 bg-ok-500/10 p-3">
                     <p className="flex items-center gap-2 text-sm font-semibold text-ok-100">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       {preview.fulfillments.length} barang pending akan otomatis terkirim
@@ -1613,7 +1613,7 @@ export function RequestUploadPage() {
                       {preview.fulfillments.map((f, i) => (
                         <li key={`${f.ticket}-${f.itemName}-${f.kodeKondisi}-${i}`} className="flex flex-wrap gap-x-2">
                           <span className="font-mono">{f.ticket}</span>
-                          <span className="font-medium text-white">{f.itemName}</span>
+                          <span className="font-bold text-white">{f.itemName}</span>
                           <span>({asetLabelOf(f.kodeKondisi)})</span>
                           <span className="tnum">
                             lunasi {f.fulfillQty}
@@ -1630,7 +1630,7 @@ export function RequestUploadPage() {
                 {preview.dateRange && (
                   <p className="text-xs text-ink-300">
                     Tanggal pengiriman di file:{" "}
-                    <span className="font-medium text-white">
+                    <span className="font-bold text-white">
                       {preview.dateRange.min === preview.dateRange.max
                         ? formatDate(preview.dateRange.min)
                         : `${formatDate(preview.dateRange.min)} – ${formatDate(preview.dateRange.max)}`}
@@ -1640,13 +1640,13 @@ export function RequestUploadPage() {
                 )}
 
                 {deductStock && minusLoading && (
-                  <div className="flex gap-2 rounded-md bg-white/5 p-3 text-xs text-ink-300">
+                  <div className="flex gap-2 rounded-xl bg-white/5 p-3 text-xs font-semibold text-ink-300">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>Mengecek stok saat ini…</div>
                   </div>
                 )}
                 {deductStock && minusWarnings && minusWarnings.length > 0 && (
-                  <div className="rounded-md border border-brand-500/25 bg-brand-500/15 p-3">
+                  <div className="rounded-xl border border-brand-500/25 bg-brand-500/10 p-3">
                     <p className="flex items-center gap-2 text-sm font-semibold text-brand-100">
                       <AlertTriangle className="h-4 w-4 shrink-0" />
                       Stok akan minus — {minusWarnings.length} barang
@@ -1660,7 +1660,7 @@ export function RequestUploadPage() {
                     <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs text-brand-100">
                       {minusWarnings.map((w, i) => (
                         <li key={`${w.itemName}-${w.kondisi}-${i}`} className="flex flex-wrap gap-x-2">
-                          <span className="font-medium text-white">{w.itemName}</span>
+                          <span className="font-bold text-white">{w.itemName}</span>
                           <span>({asetLabelOf(w.kondisi)})</span>
                           <span className="tnum">
                             Stok {w.stockNow} · keluar {w.qtyOut} · sisa {w.projected}
@@ -1671,16 +1671,16 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {deductStock && minusWarnings && minusWarnings.length === 0 && !minusLoading && (
-                  <div className="flex gap-2 rounded-md bg-ok-500/15 p-3 text-xs text-ok-100">
+                  <div className="flex gap-2 rounded-xl bg-ok-500/15 p-3 text-xs font-semibold text-ok-100">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <div>Stok cukup — tidak ada barang yang akan minus.</div>
                   </div>
                 )}
 
                 {/* Rincian qty per barang — dipakai untuk mengecek qty sudah sama dengan file */}
-                <div className="max-h-72 overflow-auto rounded-md border border-white/15">
+                <div className="max-h-72 overflow-auto rounded-xl border border-white/10">
                   <table className="w-full text-xs">
-                    <thead className="sticky top-0 border-b border-white/15 bg-shell text-left text-xs font-semibold uppercase tracking-wide text-ink-300 backdrop-blur">
+                    <thead className="sticky top-0 border-b border-white/10 bg-shell text-left text-xs font-semibold uppercase tracking-wide text-ink-300 backdrop-blur">
                       <tr>
                         <th className="px-2 py-1.5 font-medium">Nama barang</th>
                         <th className="px-2 py-1.5 font-medium">Status asset</th>
@@ -1706,7 +1706,7 @@ export function RequestUploadPage() {
                             ? `Keluar dari ${l.kodeKondisi}`
                             : "Dicatat terkirim — stok tidak berubah";
                         return (
-                        <tr key={`${l.itemKey}-${l.kodeKondisi}-${l.isPending}-${i}`} className="border-t border-white/15 transition-colors hover:bg-white/5">
+                        <tr key={`${l.itemKey}-${l.kodeKondisi}-${l.isPending}-${i}`} className="border-t border-white/10 transition-colors hover:bg-white/5">
                           <td className="px-2 py-1.5 text-white">
                             {nameOf(l)}
                             {!preview.idByName.has(normalizeItemName(l.itemName)) && (
@@ -1729,7 +1729,7 @@ export function RequestUploadPage() {
                 </div>
 
                 {preview.unmatched.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       {preview.unmatched.length} nama barang tidak ada di master:{" "}
@@ -1740,7 +1740,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.skipped.length > 0 && (
-                  <div className="rounded-md border border-warn-500/25 bg-warn-500/15 p-3">
+                  <div className="rounded-xl border border-warn-500/25 bg-warn-500/10 p-3">
                     <p className="flex items-center gap-2 text-sm font-semibold text-warn-100">
                       <AlertTriangle className="h-4 w-4 shrink-0" />
                       Sudah ada di sistem — dilewati (tidak diimpor ulang)
@@ -1753,9 +1753,9 @@ export function RequestUploadPage() {
                       Qty di bawah hanya untuk pengecekan — baris ini tidak diimpor ulang dan
                       stok tidak berubah.
                     </p>
-                    <div className="mt-2 max-h-72 overflow-auto rounded-md border border-white/15">
+                    <div className="mt-2 max-h-72 overflow-auto rounded-xl border border-white/10">
                       <table className="w-full text-xs">
-                        <thead className="sticky top-0 border-b border-white/15 bg-shell text-left text-xs font-semibold uppercase tracking-wide text-ink-300 backdrop-blur">
+                        <thead className="sticky top-0 border-b border-white/10 bg-shell text-left text-xs font-semibold uppercase tracking-wide text-ink-300 backdrop-blur">
                           <tr>
                             <th className="px-2 py-1.5 font-medium">Nama barang</th>
                             <th className="px-2 py-1.5 font-medium">Status asset</th>
@@ -1767,7 +1767,7 @@ export function RequestUploadPage() {
                           {skippedGroups.map((g) => (
                             <tr
                               key={`${g.itemName}-${g.kodeKondisi}`}
-                              className="border-t border-white/15 transition-colors hover:bg-white/5"
+                              className="border-t border-white/10 transition-colors hover:bg-white/5"
                             >
                               <td className="px-2 py-1.5 text-white">{g.itemName}</td>
                               <td className="px-2 py-1.5 text-ink-300">{g.statusLabel}</td>
@@ -1781,8 +1781,8 @@ export function RequestUploadPage() {
                           ))}
                         </tbody>
                         <tfoot>
-                          <tr className="border-t border-white/15">
-                            <td className="px-2 py-1.5 font-medium text-white" colSpan={2}>
+                          <tr className="border-t border-white/10">
+                            <td className="px-2 py-1.5 font-bold text-white" colSpan={2}>
                               Total dilewati
                             </td>
                             <td className="tnum px-2 py-1.5 text-right font-semibold text-white">
@@ -1798,7 +1798,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.lines.some((l) => l.qtyFile > 0 && l.qty > l.qtyFile) && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       Ada barang yang jumlah baris/barcode-nya lebih banyak dari angka QTY di file, jadi qty
@@ -1813,7 +1813,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.rows.some((r) => !r.ticket) && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">
@@ -1828,7 +1828,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.rows.some((r) => !r.dateExplicit) && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       {preview.rows.filter((r) => !r.dateExplicit).length} baris tanpa tanggal di file (baris{" "}
@@ -1840,7 +1840,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.rows.some((r) => r.qtyUnreadable) && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       Kolom QTY tidak terbaca sebagai angka di baris{" "}
@@ -1851,7 +1851,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.statusWarnings.unknownTerkirim.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">STATUS TERKIRIM tidak dikenal</span> — diperlakukan
@@ -1865,7 +1865,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.statusWarnings.unknownStatusAset.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">STATUS ASSET tidak dikenal</span> — diperlakukan
@@ -1878,7 +1878,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.statusWarnings.emptyTerkirimRowNos.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       {preview.statusWarnings.emptyTerkirimRowNos.length} baris STATUS TERKIRIM-nya
@@ -1890,7 +1890,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.missingColumns.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">
@@ -1906,7 +1906,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.rows.some((r) => r.dateInvalid) && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">Tanggal tidak bisa dibaca / mustahil</span>{" "}
@@ -1920,7 +1920,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.inactiveUnmatched.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-danger-500/15 p-3 text-xs text-danger-100">
+                  <div className="flex gap-2 rounded-xl bg-brand-500/15 p-3 text-xs font-semibold text-brand-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">
@@ -1934,7 +1934,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.droppedRows.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-danger-500/15 p-3 text-xs text-danger-100">
+                  <div className="flex gap-2 rounded-xl bg-brand-500/15 p-3 text-xs font-semibold text-brand-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">
@@ -1951,7 +1951,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.skippedSheets.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       <span className="font-semibold">{formatSkippedSheetsNote(preview.skippedSheets)}</span>{" "}
@@ -1961,7 +1961,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.sheetOptions.length > 1 && (
-                  <div className="flex gap-2 rounded-md bg-info-500/15 p-3 text-xs text-info-100">
+                  <div className="flex gap-2 rounded-xl border border-warn-500/30 bg-warn-500/10 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       File ini punya {preview.sheetOptions.length} sheet data. Yang diproses hanya{" "}
@@ -1976,7 +1976,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.dupsInFile.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-warn-500/15 p-3 text-xs text-warn-100">
+                  <div className="flex gap-2 rounded-xl bg-warn-500/15 p-3 text-xs font-semibold text-warn-100">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       {preview.dupsInFile.length} baris punya tiket + barang + barcode/resi sama di dalam file
@@ -1986,7 +1986,7 @@ export function RequestUploadPage() {
                   </div>
                 )}
                 {preview.existingTickets.length > 0 && (
-                  <div className="flex gap-2 rounded-md bg-white/5 p-3 text-xs text-ink-300">
+                  <div className="flex gap-2 rounded-xl bg-white/5 p-3 text-xs font-semibold text-ink-300">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <div>
                       Tiket {preview.existingTickets.slice(0, 5).join(", ")}
@@ -2002,12 +2002,12 @@ export function RequestUploadPage() {
 
             {result && (
               <div className="space-y-3">
-                <div className="flex gap-2 rounded-md bg-brand-500/15 p-3 text-sm text-brand-100">
+                <div className="flex gap-2 rounded-xl border border-brand-500/25 bg-brand-500/10 p-3 text-sm font-semibold text-brand-100">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
                   <p>{result}</p>
                 </div>
                 {failList.length > 0 && (
-                  <div className="rounded-md border border-brand-500/25 bg-brand-500/15 p-3">
+                  <div className="rounded-xl border border-brand-500/25 bg-brand-500/10 p-3">
                     <p className="mb-2 text-sm font-semibold text-brand-100">
                       Rincian kegagalan ({failList.length}):
                     </p>
@@ -2029,7 +2029,7 @@ export function RequestUploadPage() {
         <div className="space-y-4">
         <GlassCard>
           <CardHeader>
-            <CardTitle className="font-display text-base text-white">Opsi Import</CardTitle>
+            <CardTitle className="font-display text-base font-extrabold text-white">Opsi Import</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <label className="flex cursor-pointer items-start gap-2">
@@ -2040,7 +2040,7 @@ export function RequestUploadPage() {
                 className="mt-1 accent-brand-600"
               />
               <span>
-                <span className="block text-sm font-medium text-white">Kurangi stok otomatis</span>
+                <span className="block text-sm font-extrabold text-white">Kurangi stok otomatis</span>
                 <span className="block text-xs text-ink-300">
                   Buat transaksi barang keluar untuk tiap pengiriman. Matikan jika dokumen sudah lama dan stok sudah sesuai.
                 </span>
@@ -2054,7 +2054,7 @@ export function RequestUploadPage() {
                 className="mt-1 accent-brand-600"
               />
               <span>
-                <span className="block text-sm font-medium text-white">Buat barang baru otomatis</span>
+                <span className="block text-sm font-extrabold text-white">Buat barang baru otomatis</span>
                 <span className="block text-xs text-ink-300">
                   Nama barang yang tidak cocok dengan master akan dibuatkan data barang baru.
                 </span>
@@ -2066,7 +2066,7 @@ export function RequestUploadPage() {
             </Button>
             {importing && progress && <p className="text-xs text-ink-300">{progress}</p>}
             <div className="text-xs text-ink-300">
-              <Label className="mb-1 block text-white">Cara pakai</Label>
+              <Label className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-white">Cara pakai</Label>
               1. Download template, isi datanya.
               <br />
               2. Upload file yang sudah terisi (sheet terbaru otomatis dipakai).

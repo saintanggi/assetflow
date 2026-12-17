@@ -49,7 +49,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -370,7 +370,7 @@ export function StockOpnamePage() {
 
       <GlassCard>
         <CardHeader>
-          <CardTitle className="text-white">Langkah 1 — Input Hasil Hitung</CardTitle>
+          <CardTitle className="font-extrabold text-white">Langkah 1 — Input Hasil Hitung</CardTitle>
           <CardDescription className="text-ink-300">
             Pilih lokasi, muat barang, lalu isi hasil perhitungan fisik setiap
             barang.
@@ -379,8 +379,8 @@ export function StockOpnamePage() {
         <CardContent className="space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="w-full space-y-1.5 sm:max-w-sm">
-              <Label className="text-white" htmlFor="opname-location">Lokasi</Label>
-              <Select className="border-white/15 bg-white/10 text-white"
+              <Label className="text-xs font-extrabold uppercase tracking-wider text-white" htmlFor="opname-location">Lokasi</Label>
+              <Select className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                 id="opname-location"
                 options={locationOptions}
                 placeholder="Pilih lokasi"
@@ -400,14 +400,14 @@ export function StockOpnamePage() {
                   <div className="relative w-full sm:w-56">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
                     <Input
-                      className="border-white/15 bg-white/10 pl-9 text-white placeholder:text-ink-300"
+                      className="rounded-xl border-white/10 bg-white/10 pl-9 text-white placeholder:text-ink-300 font-semibold"
                       placeholder="Filter SKU / nama barang…"
                       value={lineFilter}
                       onChange={(e) => setLineFilter(e.target.value)}
                     />
                   </div>
                   <Input
-                    className="w-52 border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                    className="rounded-xl w-52 border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                     placeholder="Scan barcode / SKU (+1)…"
                     value={scanInput}
                     onChange={(e) => setScanInput(e.target.value)}
@@ -423,7 +423,7 @@ export function StockOpnamePage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white"
+                    className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
                     onClick={() => setScanOpen(true)}
                   >
                     <ScanLine className="mr-1.5 h-4 w-4" /> Pindai (+1)
@@ -441,7 +441,7 @@ export function StockOpnamePage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white"
+                    className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
                     onClick={() => {
                       setLines((prev) =>
                         prev.map((l) =>
@@ -470,11 +470,11 @@ export function StockOpnamePage() {
                       key={l.itemId}
                       className={lastScannedId === l.itemId ? "bg-ok-500/15" : undefined}
                     >
-                      <TableCell className="font-medium">{l.sku}</TableCell>
+                      <TableCell className="font-bold">{l.sku}</TableCell>
                       <TableCell>{l.name}</TableCell>
                       <TableCell className="text-right">{formatQty(l.systemQty)}</TableCell>
                       <TableCell>
-                        <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                        <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                           type="number"
                           min={0}
                           step="any"
@@ -500,7 +500,7 @@ export function StockOpnamePage() {
 
       <GlassCard>
         <CardHeader>
-          <CardTitle className="text-white">Langkah 2 — Daftar Opname & Finalisasi</CardTitle>
+          <CardTitle className="font-extrabold text-white">Langkah 2 — Daftar Opname & Finalisasi</CardTitle>
           <CardDescription className="text-ink-300">
             Finalisasi draft opname akan memposting selisih sebagai transaksi
             penyesuaian stok.
@@ -528,12 +528,12 @@ export function StockOpnamePage() {
                   const v = varianceStats(c);
                   return (
                     <TableRow key={c.id}>
-                      <TableCell className="font-medium">{c.doc_number}</TableCell>
+                      <TableCell className="font-bold">{c.doc_number}</TableCell>
                       <TableCell>{formatDate(c.created_at)}</TableCell>
                       <TableCell>{locationLabel(c.location_id)}</TableCell>
                       <TableCell
                         className={`text-right font-medium ${
-                          v.changedItems > 0 ? "text-warn-200" : "text-ink-300"
+                          v.changedItems > 0 ? "text-warn-100" : "text-ink-300"
                         }`}
                       >
                         {v.changedItems === 0 ? (

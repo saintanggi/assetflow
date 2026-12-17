@@ -99,11 +99,11 @@ export function RolesPage() {
         description="Atur izin bawaan untuk setiap peran."
       />
 
-      <div className="mb-6 flex items-start gap-3 rounded-xl border border-info-500/25 bg-info-500/10 p-4 text-sm text-info-100">
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-info-100" />
+      <div className="mb-6 flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-4 text-sm text-white">
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-brand-500" />
         <div>
-          <p className="font-semibold">Cara kerja matriks izin</p>
-          <p className="mt-1 text-info-100">
+          <p className="font-extrabold">Cara kerja matriks izin</p>
+          <p className="mt-1 font-medium text-ink-300">
             Setiap peran memiliki izin bawaan. Izin khusus per pengguna (di halaman Pengguna) akan
             menimpa izin peran: centang berarti diberikan, tidak dicentang berarti dicabut untuk
             pengguna tersebut. Izin <span className="font-mono font-semibold">assets.publish</span>{" "}

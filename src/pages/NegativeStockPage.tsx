@@ -37,7 +37,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -46,7 +46,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 /* Badge jenis stok: token teks ikut tema (terang di mode gelap, tua di mode
  * terang) supaya tulisan tetap tebal jelas kontras di kedua mode. */
@@ -256,10 +256,10 @@ export function NegativeStockPage() {
         <GlassCard>
           <CardContent className="flex items-center justify-between pt-6">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-wide text-ink-300">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
                 Baris Stok Minus
               </p>
-              <p className="tnum mt-1 text-3xl font-extrabold text-brand-200">
+              <p className="tnum mt-1 font-display text-3xl font-extrabold text-brand-200">
                 {loading ? "…" : summary.rowCount}
               </p>
               <p className="mt-0.5 text-xs font-semibold text-ink-300">
@@ -274,10 +274,10 @@ export function NegativeStockPage() {
 
         <GlassCard>
           <CardContent className="pt-6">
-            <p className="text-xs font-extrabold uppercase tracking-wide text-ink-300">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
               Total Unit Kurang
             </p>
-            <p className="tnum mt-1 text-3xl font-extrabold text-white">
+            <p className="tnum mt-1 font-display text-3xl font-extrabold text-white">
               {loading ? "…" : fmt(summary.totalShortage)}
             </p>
             <p className="mt-0.5 text-xs font-semibold text-ink-300">
@@ -288,10 +288,10 @@ export function NegativeStockPage() {
 
         <GlassCard>
           <CardContent className="pt-6">
-            <p className="text-xs font-extrabold uppercase tracking-wide text-ink-300">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
               Asset Baru / Retur
             </p>
-            <p className="tnum mt-1 text-3xl font-extrabold text-white">
+            <p className="tnum mt-1 font-display text-3xl font-extrabold text-white">
               {loading ? "…" : `${summary.baruCount} / ${summary.returCount}`}
             </p>
             <p className="mt-0.5 text-xs font-semibold text-ink-300">
@@ -302,10 +302,10 @@ export function NegativeStockPage() {
 
         <GlassCard>
           <CardContent className="pt-6">
-            <p className="text-xs font-extrabold uppercase tracking-wide text-ink-300">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
               Unready
             </p>
-            <p className="tnum mt-1 text-3xl font-extrabold text-white">
+            <p className="tnum mt-1 font-display text-3xl font-extrabold text-white">
               {loading ? "…" : summary.unreadyCount}
             </p>
             <p className="mt-0.5 text-xs font-semibold text-ink-300">

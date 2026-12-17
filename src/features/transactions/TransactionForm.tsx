@@ -117,9 +117,9 @@ function newRow(): ItemRow {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 const DARK_INPUT =
-  "border-white/15 bg-white/10 text-white placeholder:text-ink-300";
+  "rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold";
 
 export function TransactionForm({
   typeLabel,
@@ -778,7 +778,7 @@ export function TransactionForm({
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="trx-date" className="text-white">Tanggal</Label>
+          <Label htmlFor="trx-date" className="text-xs font-extrabold uppercase tracking-wider text-white">Tanggal</Label>
           <Input
             id="trx-date"
             type="date"
@@ -790,7 +790,7 @@ export function TransactionForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="trx-ref" className="text-white">Referensi (opsional)</Label>
+          <Label htmlFor="trx-ref" className="text-xs font-extrabold uppercase tracking-wider text-white">Referensi (opsional)</Label>
           <Input
             id="trx-ref"
             value={reference}
@@ -802,41 +802,41 @@ export function TransactionForm({
         </div>
         {needSource && !isKeluar && (
           <div className="space-y-1.5">
-            <Label htmlFor="trx-source" className="text-white">Lokasi Asal</Label>
+            <Label htmlFor="trx-source" className="text-xs font-extrabold uppercase tracking-wider text-white">Lokasi Asal</Label>
             <Select
               id="trx-source"
               options={locationOptions}
               placeholder="Pilih lokasi asal"
               value={sourceId}
               onValueChange={setSourceId}
-              className="border-white/15 bg-white/10 text-white"
+              className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
             />
           </div>
         )}
         {needDest && !isMasuk && (
           <div className="space-y-1.5">
-            <Label htmlFor="trx-dest" className="text-white">Lokasi Tujuan</Label>
+            <Label htmlFor="trx-dest" className="text-xs font-extrabold uppercase tracking-wider text-white">Lokasi Tujuan</Label>
             <Select
               id="trx-dest"
               options={locationOptions}
               placeholder="Pilih lokasi tujuan"
               value={destId}
               onValueChange={setDestId}
-              className="border-white/15 bg-white/10 text-white"
+              className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
             />
           </div>
         )}
         {usesJenisStok && (
           <>
             <div className="space-y-1.5">
-              <Label htmlFor="trx-jenis" className="text-white">Jenis Stok</Label>
+              <Label htmlFor="trx-jenis" className="text-xs font-extrabold uppercase tracking-wider text-white">Jenis Stok</Label>
               <Select
                 id="trx-jenis"
                 options={[...JENIS_STOK_OPTIONS]}
                 placeholder="Pilih jenis stok"
                 value={jenisStok}
                 onValueChange={setJenisStok}
-                className="border-white/15 bg-white/10 text-white"
+                className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
               />
               {jenisStok && lokasiByJenis[jenisStok] && (
                 <p className="text-xs text-ink-300">
@@ -845,7 +845,7 @@ export function TransactionForm({
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="trx-gerai" className="text-white">Gerai (opsional)</Label>
+              <Label htmlFor="trx-gerai" className="text-xs font-extrabold uppercase tracking-wider text-white">Gerai (opsional)</Label>
               <Input
                 id="trx-gerai"
                 list="trx-gerai-list"
@@ -862,7 +862,7 @@ export function TransactionForm({
               </datalist>
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="trx-sj-photo" className="text-white">
+              <Label htmlFor="trx-sj-photo" className="text-xs font-extrabold uppercase tracking-wider text-white">
                 Foto Surat Jalan (wajib, minimal 1)
               </Label>
               {photos.length > 0 && (
@@ -870,14 +870,14 @@ export function TransactionForm({
                   {photos.map((p, idx) => (
                     <div
                       key={p.id}
-                      className="relative flex w-28 flex-col overflow-hidden rounded-lg border border-white/15 bg-white/5"
+                      className="relative flex w-28 flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.05]"
                     >
                       <img
                         src={p.preview}
                         alt={`Foto surat jalan ${idx + 1}`}
                         className="h-24 w-full object-cover"
                       />
-                      <span className="absolute left-1 top-1 rounded bg-ink-900/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#ffffff]">
+                      <span className="absolute left-1 top-1 rounded bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#ffffff]">
                         #{idx + 1}
                       </span>
                       <button
@@ -885,7 +885,7 @@ export function TransactionForm({
                         aria-label={`Hapus foto ${idx + 1}`}
                         onClick={() => removePhoto(p.id)}
                         disabled={submitting}
-                        className="absolute right-1 top-1 rounded bg-ink-900/80 p-1 text-[#ffffff] transition hover:bg-brand-600 disabled:opacity-50"
+                        className="absolute right-1 top-1 rounded bg-black/80 p-1 text-[#ffffff] transition hover:bg-brand-600 disabled:opacity-50"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -902,7 +902,7 @@ export function TransactionForm({
               <div className="flex flex-wrap items-center gap-2">
                 <label
                   htmlFor="trx-sj-photo"
-                  className={`${DARK_OUTLINE_BTN} inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm ${
+                  className={`${DARK_OUTLINE_BTN} inline-flex cursor-pointer items-center rounded-xl border px-3 py-2 text-sm font-bold ${
                     photos.length >= MAX_PROOF_PHOTOS || submitting
                       ? "pointer-events-none opacity-50"
                       : ""
@@ -944,7 +944,7 @@ export function TransactionForm({
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label className="text-white">Daftar Barang</Label>
+          <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Daftar Barang</Label>
           <Button
             type="button"
             variant="outline"
@@ -966,7 +966,7 @@ export function TransactionForm({
           return (
           <div
             key={row.key}
-            className="grid gap-2 rounded-lg border border-white/15 bg-white/5 p-3 sm:grid-cols-[1fr_140px_44px]"
+            className="grid gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-3 sm:grid-cols-[1fr_140px_44px]"
           >
             <div className="relative">
               <Input
@@ -980,7 +980,7 @@ export function TransactionForm({
               {liveAvail !== null && (
                 <p
                   className={`mt-1 text-xs font-medium ${
-                    isShort ? "text-brand-200" : "text-ok-200"
+                    isShort ? "text-brand-200" : "text-ok-100"
                   }`}
                 >
                   {loadingBalances
@@ -991,7 +991,7 @@ export function TransactionForm({
                 </p>
               )}
               {row.open && (
-                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-white/15 bg-shell/95 text-white shadow-lg backdrop-blur-xl">
+                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-white/10 bg-shell/95 text-white shadow-lg backdrop-blur-xl">
                   {row.searching ? (
                     <div className="px-3 py-2 text-sm text-ink-300">Mencari…</div>
                   ) : row.results.length === 0 ? (
@@ -1010,7 +1010,7 @@ export function TransactionForm({
                         }}
                       >
                         <span>
-                          <span className="font-medium">{r.sku}</span>
+                          <span className="font-bold">{r.sku}</span>
                           <span className="text-ink-300"> — {r.name}</span>
                         </span>
                         {needSource && effectiveSourceId && (
@@ -1054,7 +1054,7 @@ export function TransactionForm({
             {isMasuk && (
               <div className="space-y-2 border-t border-white/10 pt-2 sm:col-span-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-white">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-white">
                     Barcode unit (opsional)
                     {row.barcodes.length > 0 && (
                       <span className="text-ink-300"> • {row.barcodes.length} barcode</span>
@@ -1089,7 +1089,7 @@ export function TransactionForm({
                       <span
                         key={code}
                         title={row.barcodeNotes[code] ?? code}
-                        className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-xs text-white"
+                        className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/10 px-2 py-0.5 font-mono text-xs text-white"
                       >
                         {code}
                         <button
@@ -1106,7 +1106,7 @@ export function TransactionForm({
                   </div>
                 )}
                 {Object.entries(row.barcodeNotes).map(([code, note]) => (
-                  <p key={code} className="text-xs text-ok-200">
+                  <p key={code} className="text-xs text-ok-100">
                     {code} — {note}
                   </p>
                 ))}
@@ -1118,7 +1118,7 @@ export function TransactionForm({
                       aria-label={`Tempel barcode baris ${idx + 1}`}
                       value={row.pasteText}
                       onChange={(e) => updateRow(row.key, { pasteText: e.target.value })}
-                      className="border-white/15 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
+                      className="rounded-xl border-white/10 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300 font-semibold"
                     />
                     <Button
                       type="button"
@@ -1148,7 +1148,7 @@ export function TransactionForm({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="trx-notes" className="text-white">Catatan (opsional)</Label>
+        <Label htmlFor="trx-notes" className="text-xs font-extrabold uppercase tracking-wider text-white">Catatan (opsional)</Label>
         <Textarea
           id="trx-notes"
           value={notes}
@@ -1161,7 +1161,7 @@ export function TransactionForm({
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting || (needSource && loadingBalances)}>
+        <Button type="submit" className="px-6" disabled={submitting || (needSource && loadingBalances)}>
           {submitting
             ? "Memposting…"
             : needSource && loadingBalances

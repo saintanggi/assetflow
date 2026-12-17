@@ -45,12 +45,12 @@ const FEATURES: Feature[] = [
 
 export function LandingPage() {
   return (
-    <div className="bg-ink-50 text-[#1F2937]">
+    <div className="bg-shell text-white">
       {/* Hero */}
       <section className="relative overflow-hidden">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(198,40,40,0.10),transparent_60%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(220,38,38,0.13),transparent_60%)]"
         />
         <div className="relative mx-auto flex max-w-7xl flex-col items-center px-4 py-20 text-center sm:py-28">
           <img
@@ -58,10 +58,11 @@ export function LandingPage() {
             alt="Logo Inventory Warehouse"
             className="mb-6 h-14 w-14 rounded-2xl shadow-soft"
           />
-          <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+          <div className="mb-5 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <h1 className="font-display text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
             Inventory Warehouse
           </h1>
-          <p className="mt-4 max-w-2xl text-base text-ink-700 sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base font-semibold text-ink-300 sm:text-lg">
             Sistem informasi manajemen aset tetap dan persediaan gudang — pencatatan
             akurat, pelacakan real-time, dan transparansi penuh untuk operasional
             perusahaan Anda.
@@ -69,14 +70,14 @@ export function LandingPage() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               to="/publik"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-6 text-base font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
             >
               Lihat Katalog Publik
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               to="/login"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-ink-200 bg-ink-100 px-6 text-base font-medium text-[#1F2937] backdrop-blur transition-colors hover:bg-ink-100"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-6 text-base font-bold text-white backdrop-blur transition-colors hover:border-brand-500/40 hover:bg-white/10"
             >
               Masuk
             </Link>
@@ -95,7 +96,7 @@ export function LandingPage() {
               intensity={0.7}
               aria-label="Brankas aset — gerakkan kursor untuk memutar dial"
             />
-            <p className="mt-2 text-xs text-ink-500">
+            <p className="mt-2 text-xs font-semibold text-ink-300">
               Gerakkan kursor di atas brankas — putar dialnya sampai bautnya
               terbuka.
             </p>
@@ -104,12 +105,12 @@ export function LandingPage() {
       </section>
 
       {/* Fitur */}
-      <section className="relative border-t border-ink-200 bg-ink-50">
+      <section className="relative border-t border-white/10">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:py-20">
-          <h2 className="text-center font-display text-2xl font-bold sm:text-3xl">
+          <h2 className="text-center font-display text-2xl font-extrabold text-white sm:text-3xl">
             Semua kebutuhan aset dalam satu platform
           </h2>
-          <p className="mx-auto mt-3 max-w-xl text-center text-sm text-ink-500 sm:text-base">
+          <p className="mx-auto mt-3 max-w-xl text-center text-sm font-semibold text-ink-300 sm:text-base">
             Dirancang untuk tim operasional, gudang, dan manajemen — mudah dipakai,
             aman, dan dapat diaudit.
           </p>
@@ -117,13 +118,13 @@ export function LandingPage() {
             {FEATURES.map(({ icon: Icon, title, description }) => (
               <div
                 key={title}
-                className="rounded-xl border border-ink-200 bg-[#ffffff] p-6 shadow-card transition-colors hover:border-brand-200 hover:shadow-pop"
+                className="rounded-xl border border-white/10 bg-white/[0.05] p-6 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors hover:border-brand-500/40 hover:bg-white/[0.09]"
               >
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-600/20">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/15 text-brand-100 ring-1 ring-inset ring-brand-500/25">
                   <Icon className="h-5 w-5" />
                 </div>
-                <h3 className="mt-4 text-base font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-ink-500">{description}</p>
+                <h3 className="mt-4 text-base font-bold text-white">{title}</h3>
+                <p className="mt-2 text-sm font-medium leading-relaxed text-ink-300">{description}</p>
               </div>
             ))}
           </div>
@@ -131,18 +132,18 @@ export function LandingPage() {
       </section>
 
       {/* CTA bawah */}
-      <section className="border-t border-ink-200">
+      <section className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-col items-center px-4 py-14 text-center">
-          <h2 className="font-display text-xl font-bold sm:text-2xl">
+          <h2 className="font-display text-xl font-extrabold text-white sm:text-2xl">
             Jelajahi katalog aset yang dipublikasikan
           </h2>
-          <p className="mt-2 max-w-md text-sm text-ink-500">
+          <p className="mt-2 max-w-md text-sm font-semibold text-ink-300">
             Katalog publik dapat diakses siapa pun tanpa perlu masuk — cukup pindai
             QR code pada aset.
           </p>
           <Link
             to="/publik"
-            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
+            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-6 text-base font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
           >
             Buka Katalog Publik
             <ArrowRight className="h-4 w-4" />

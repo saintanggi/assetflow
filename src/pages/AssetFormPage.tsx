@@ -70,7 +70,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -80,7 +80,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 export function AssetFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -355,14 +355,14 @@ export function AssetFormPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <GlassCard className="lg:col-span-2">
             <CardHeader>
-              <CardTitle className="text-white">Data Aset</CardTitle>
+              <CardTitle className="font-extrabold text-white">Data Aset</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <div>
                 <Label className="text-white" htmlFor="asset_code">Kode Aset *</Label>
                 <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" id="asset_code" {...register("asset_code")} placeholder="AST-0001" />
                 {fieldError("asset_code") && (
-                  <p className="mt-1 text-xs text-brand-200">{fieldError("asset_code")}</p>
+                  <p className="mt-1 text-xs font-bold text-brand-200">{fieldError("asset_code")}</p>
                 )}
               </div>
               <div>
@@ -375,14 +375,14 @@ export function AssetFormPage() {
                   placeholder="ast-0001"
                 />
                 {fieldError("public_code") && (
-                  <p className="mt-1 text-xs text-brand-200">{fieldError("public_code")}</p>
+                  <p className="mt-1 text-xs font-bold text-brand-200">{fieldError("public_code")}</p>
                 )}
               </div>
               <div className="sm:col-span-2">
                 <Label className="text-white" htmlFor="name">Nama Aset *</Label>
                 <Input className="border-white/15 bg-white/10 text-white placeholder:text-ink-300" id="name" {...register("name")} placeholder="Laptop Dell Latitude 5440" />
                 {fieldError("name") && (
-                  <p className="mt-1 text-xs text-brand-200">{fieldError("name")}</p>
+                  <p className="mt-1 text-xs font-bold text-brand-200">{fieldError("name")}</p>
                 )}
               </div>
               <div>
@@ -396,7 +396,7 @@ export function AssetFormPage() {
                   })}
                 />
                 {fieldError("category_id") && (
-                  <p className="mt-1 text-xs text-brand-200">{fieldError("category_id")}</p>
+                  <p className="mt-1 text-xs font-bold text-brand-200">{fieldError("category_id")}</p>
                 )}
               </div>
               <div>
@@ -410,7 +410,7 @@ export function AssetFormPage() {
                   })}
                 />
                 {fieldError("location_id") && (
-                  <p className="mt-1 text-xs text-brand-200">{fieldError("location_id")}</p>
+                  <p className="mt-1 text-xs font-bold text-brand-200">{fieldError("location_id")}</p>
                 )}
               </div>
               <div>
@@ -451,7 +451,7 @@ export function AssetFormPage() {
                   })}
                 />
                 {fieldError("purchase_price") && (
-                  <p className="mt-1 text-xs text-brand-200">{fieldError("purchase_price")}</p>
+                  <p className="mt-1 text-xs font-bold text-brand-200">{fieldError("purchase_price")}</p>
                 )}
               </div>
               <div>
@@ -480,7 +480,7 @@ export function AssetFormPage() {
               {canPublish && (
                 <div className="flex items-center gap-2 sm:col-span-2">
                   <Checkbox id="is_published" {...register("is_published")} className="border-white/30 bg-white/10" />
-                  <Label htmlFor="is_published" className="font-normal text-white">
+                  <Label htmlFor="is_published" className="font-bold text-white">
                     Publikasikan (halaman publik dapat diakses via QR code)
                   </Label>
                 </div>
@@ -491,19 +491,19 @@ export function AssetFormPage() {
           <div className="space-y-6">
             <GlassCard>
               <CardHeader>
-                <CardTitle className="text-white">Foto Aset</CardTitle>
+                <CardTitle className="font-extrabold text-white">Foto Aset</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {photoPreview && (
                   <img
                     src={photoPreview}
                     alt="Pratinjau foto aset"
-                    className="h-40 w-full rounded-lg border border-white/15 object-cover"
+                    className="h-40 w-full rounded-xl border border-white/10 object-cover"
                   />
                 )}
                 <Label
                   htmlFor="photo"
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 px-4 py-6 text-sm text-ink-500 hover:bg-white/10 text-white"
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm font-bold text-white hover:border-brand-400/60 hover:bg-white/10"
                 >
                   <Upload className="h-4 w-4" />
                   {photoFile ? photoFile.name : "Pilih foto (opsional, maks 5 MB)"}

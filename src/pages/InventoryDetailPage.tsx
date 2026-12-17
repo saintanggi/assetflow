@@ -44,7 +44,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -54,7 +54,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 const ITEM_SELECT =
   "*, asset_categories(code,name), units(code,name), locations!inventory_items_location_id_fkey(code,name), suppliers(code,name)";
@@ -295,23 +295,23 @@ export function InventoryDetailPage() {
       <div className="grid gap-6">
         <GlassCard>
           <CardHeader>
-            <CardTitle className="text-white">Informasi Barang</CardTitle>
+            <CardTitle className="font-extrabold text-white">Informasi Barang</CardTitle>
           </CardHeader>
           <CardContent>
             {item.photo_url ? (
               <img
                 src={item.photo_url}
                 alt={item.name}
-                className="mb-4 h-40 w-full rounded-lg border border-white/15 object-cover"
+                className="mb-4 h-40 w-full rounded-xl border border-white/10 object-cover"
               />
             ) : null}
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
               {infoRows.map((r) => (
                 <div key={r.label} className="flex flex-col">
-                  <dt className="text-xs font-medium uppercase tracking-wide text-ink-300">
+                  <dt className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
                     {r.label}
                   </dt>
-                  <dd className="mt-0.5 text-sm font-medium text-white">{r.value}</dd>
+                  <dd className="mt-0.5 text-sm font-bold text-white">{r.value}</dd>
                 </div>
               ))}
             </dl>
@@ -329,7 +329,7 @@ export function InventoryDetailPage() {
 
       <GlassCard className="mt-6">
         <CardHeader>
-          <CardTitle className="text-white">Stok per Lokasi</CardTitle>
+          <CardTitle className="font-extrabold text-white">Stok per Lokasi</CardTitle>
         </CardHeader>
         <CardContent>
           {balances.length === 0 ? (
@@ -352,7 +352,7 @@ export function InventoryDetailPage() {
                   <TableRow key={b.location_id}>
                     <TableCell>{b.locations?.name ?? "—"}</TableCell>
                     <TableCell>{b.locations?.warehouses?.name ?? "—"}</TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell className="tnum text-right font-extrabold">
                       {formatQty(b.qty)}
                     </TableCell>
                   </TableRow>
@@ -369,7 +369,7 @@ export function InventoryDetailPage() {
 
       <GlassCard className="mt-6">
         <CardHeader>
-          <CardTitle className="text-white">Kartu Stok</CardTitle>
+          <CardTitle className="font-extrabold text-white">Kartu Stok</CardTitle>
         </CardHeader>
         <CardContent>
           {ledger.length === 0 ? (
@@ -404,7 +404,7 @@ export function InventoryDetailPage() {
                         : "—"}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-medium ${
+                      className={`tnum text-right font-extrabold ${
                         Number(l.qty_change) >= 0 ? "text-ok-100" : "text-brand-100"
                       }`}
                     >

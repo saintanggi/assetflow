@@ -36,7 +36,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -218,12 +218,12 @@ export function SuperAdminDashboardPage() {
         <PageHeader title="Panel Super Admin" description="Ringkasan sistem & peringatan" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 w-full" />
+            <Skeleton key={i} className="h-28 w-full bg-white/10" />
           ))}
         </div>
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
-          <Skeleton className="h-72 w-full" />
-          <Skeleton className="h-72 w-full" />
+          <Skeleton className="h-72 w-full bg-white/10" />
+          <Skeleton className="h-72 w-full bg-white/10" />
         </div>
       </div>
     );
@@ -242,14 +242,14 @@ export function SuperAdminDashboardPage() {
           value={totalUsers.toLocaleString("id-ID")}
           description="Akun terdaftar"
           icon={Users}
-          accent="navy"
+          accent="neutral"
         />
         <StatCard
           title="Total Aset"
           value={totalAssets.toLocaleString("id-ID")}
           description="Aset aktif (tidak diarsip)"
           icon={Boxes}
-          accent="blue"
+          accent="red"
         />
         <StatCard
           title="Total Nilai Aset"
@@ -263,15 +263,15 @@ export function SuperAdminDashboardPage() {
           value={txThisMonth.toLocaleString("id-ID")}
           description="Dokumen transaksi tercatat"
           icon={ArrowLeftRight}
-          accent="yellow"
+          accent="neutral"
         />
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <GlassCard>
           <CardHeader>
-            <CardTitle className="text-base text-white">Aktivitas Terakhir</CardTitle>
-            <CardDescription className="text-ink-300">5 kejadian terbaru di audit log</CardDescription>
+            <CardTitle className="text-base font-extrabold text-white">Aktivitas Terakhir</CardTitle>
+            <CardDescription className="font-semibold text-ink-300">5 kejadian terbaru di audit log</CardDescription>
           </CardHeader>
           <CardContent>
             {audit.length === 0 ? (
@@ -281,18 +281,18 @@ export function SuperAdminDashboardPage() {
                 {audit.map((row) => (
                   <li key={row.id} className="flex items-start justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-white">
+                      <p className="truncate text-sm font-bold text-white">
                         {row.action}
-                        <span className="ml-2 font-normal text-ink-300">
+                        <span className="ml-2 font-semibold text-ink-300">
                           {row.entity_type}
                           {row.entity_id ? ` • ${row.entity_id.slice(0, 8)}` : ""}
                         </span>
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-ink-300">
+                      <p className="mt-0.5 truncate text-xs font-semibold text-ink-300">
                         {auditActor(row)}
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs text-ink-300" title={formatDateTime(row.created_at)}>
+                    <span className="shrink-0 text-xs font-semibold text-ink-300" title={formatDateTime(row.created_at)}>
                       {timeAgo(row.created_at)}
                     </span>
                   </li>
@@ -304,8 +304,8 @@ export function SuperAdminDashboardPage() {
 
         <GlassCard>
           <CardHeader>
-            <CardTitle className="text-base text-white">Peringatan Stok Rendah</CardTitle>
-            <CardDescription className="text-ink-300">5 SKU dengan selisih stok vs minimum terendah</CardDescription>
+            <CardTitle className="text-base font-extrabold text-white">Peringatan Stok Rendah</CardTitle>
+            <CardDescription className="font-semibold text-ink-300">5 SKU dengan selisih stok vs minimum terendah</CardDescription>
           </CardHeader>
           <CardContent>
             {lowStock.length === 0 ? (
@@ -315,15 +315,15 @@ export function SuperAdminDashboardPage() {
                 {lowStock.map((item) => (
                   <li key={item.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="rounded-lg bg-warn-500/15 p-2">
+                      <div className="rounded-xl bg-warn-500/15 p-2 ring-1 ring-inset ring-warn-500/25">
                         <TriangleAlert className="h-4 w-4 text-warn-100" />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-white">
+                        <p className="truncate text-sm font-bold text-white">
                           {item.name}
-                          <span className="ml-2 font-mono text-xs text-ink-300">{item.sku}</span>
+                          <span className="ml-2 font-mono text-xs font-bold text-ink-300">{item.sku}</span>
                         </p>
-                        <p className="mt-0.5 text-xs text-ink-300">
+                        <p className="mt-0.5 text-xs font-semibold text-ink-300">
                           Stok {formatQty(item.balance)} / Min {formatQty(item.minStock)}
                         </p>
                       </div>
@@ -341,7 +341,7 @@ export function SuperAdminDashboardPage() {
 
       <GlassCard className="mt-6">
         <CardHeader>
-          <CardTitle className="text-base text-white">Aksi Cepat</CardTitle>
+          <CardTitle className="text-base font-extrabold text-white">Aksi Cepat</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -349,14 +349,14 @@ export function SuperAdminDashboardPage() {
               <Link
                 key={to}
                 to={to}
-                className="flex items-center gap-3 rounded-xl border border-white/15 p-4 transition-colors hover:border-white/25 hover:bg-white/[0.09]"
+                className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-4 transition-colors hover:border-brand-500/40 hover:bg-white/[0.09]"
               >
-                <div className="rounded-lg bg-white/10 p-2.5 text-white">
+                <div className="rounded-xl bg-brand-500/15 p-2.5 text-brand-100 ring-1 ring-inset ring-brand-500/25">
                   <Icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-white">{title}</p>
-                  <p className="text-xs text-ink-300">{description}</p>
+                  <p className="text-sm font-bold text-white">{title}</p>
+                  <p className="text-xs font-semibold text-ink-300">{description}</p>
                 </div>
               </Link>
             ))}

@@ -10,7 +10,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -27,9 +27,9 @@ export function ForbiddenPage() {
           <div className="rounded-full bg-brand-500/15 p-4 ring-1 ring-inset ring-brand-500/25">
             <ShieldAlert className="h-8 w-8 text-brand-200" />
           </div>
-          <p className="tnum font-mono text-sm font-semibold text-ink-300">403</p>
-          <h1 className="font-display text-xl font-bold text-white">Akses Ditolak</h1>
-          <p className="max-w-sm text-sm text-ink-300">
+          <p className="tnum font-mono text-sm font-extrabold tracking-widest text-brand-100">403</p>
+          <h1 className="font-display text-2xl font-extrabold text-white">Akses Ditolak</h1>
+          <p className="max-w-sm text-sm font-semibold text-ink-300">
             Anda tidak memiliki izin untuk mengakses halaman ini. Hubungi administrator jika Anda
             merasa ini keliru.
           </p>

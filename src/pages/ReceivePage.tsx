@@ -40,7 +40,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -378,7 +378,7 @@ export function ReceivePage() {
       />
       <GlassCard className="mb-4">
         <CardHeader>
-          <CardTitle className="text-white">Upload Template Barcode</CardTitle>
+          <CardTitle className="font-extrabold text-white">Upload Template Barcode</CardTitle>
           <CardDescription className="text-ink-300">
             Terima banyak barang sekaligus dari file .xlsx — tiap kelompok tanggal,
             jenis stok, gerai, dan referensi yang sama diposting sebagai satu
@@ -393,7 +393,7 @@ export function ReceivePage() {
               type="button"
               variant="outline"
               onClick={handleDownloadTemplate}
-              className="border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white"
+              className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
             >
               <Download className="mr-2 h-4 w-4" /> Unduh Template
             </Button>
@@ -402,7 +402,7 @@ export function ReceivePage() {
               variant="outline"
               onClick={() => fileInputRef.current?.click()}
               disabled={parsing}
-              className="border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white"
+              className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
             >
               <FileUp className="mr-2 h-4 w-4" />
               {parsing ? "Membaca file…" : "Upload Template"}
@@ -420,7 +420,7 @@ export function ReceivePage() {
             <div className="space-y-3">
               <p className="text-sm text-white">
                 {fileName} —{" "}
-                <span className="font-medium text-ok-200">{okRows.length} baris OK</span>
+                <span className="font-medium text-ok-100">{okRows.length} baris OK</span>
                 {errRows.length > 0 && (
                   <span className="font-medium text-brand-200">
                     {" "}• {errRows.length} baris error
@@ -428,7 +428,7 @@ export function ReceivePage() {
                 )}
               </p>
               {preview.length > 500 && (
-                <p className="flex items-start gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-warn-100">
+                <p className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-sm text-warn-100">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
                     Batch besar: {preview.length} baris — akan diposting sebagai{" "}
@@ -438,8 +438,8 @@ export function ReceivePage() {
                 </p>
               )}
               {/* S-2: foto SJ template (wajib, minimal 1 per file). */}
-              <div className="space-y-2 rounded-lg border border-white/15 bg-white/5 p-3">
-                <p className="text-sm font-medium text-white">
+              <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.05] p-3">
+                <p className="text-sm font-extrabold text-white">
                   Foto Surat Jalan (wajib, minimal 1)
                 </p>
                 <p className="text-xs text-ink-300">
@@ -452,7 +452,7 @@ export function ReceivePage() {
                     <img
                       src={templatePhotoPreview}
                       alt="Foto surat jalan template"
-                      className="h-20 w-28 rounded-lg border border-white/15 object-cover"
+                      className="h-20 w-28 rounded-xl border border-white/10 object-cover"
                     />
                     <span className="truncate text-xs text-ink-300" title={templatePhoto?.name}>
                       {templatePhoto?.name}
@@ -463,7 +463,7 @@ export function ReceivePage() {
                       size="sm"
                       onClick={handleTemplatePhotoRemove}
                       disabled={gasRunning}
-                      className="border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white"
+                      className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
                     >
                       Hapus foto
                     </Button>
@@ -475,7 +475,7 @@ export function ReceivePage() {
                     variant="outline"
                     onClick={() => photoInputRef.current?.click()}
                     disabled={gasRunning}
-                    className="border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white"
+                    className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
                   >
                     <FileUp className="mr-2 h-4 w-4" />
                     {templatePhoto ? "Ganti foto…" : "Pilih foto…"}
@@ -494,9 +494,9 @@ export function ReceivePage() {
                   </p>
                 )}
               </div>
-              <div className="max-h-96 overflow-auto rounded-lg border border-white/15">
+              <div className="max-h-96 overflow-auto rounded-xl border border-white/10">
                 <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 bg-shell text-xs text-ink-300">
+                  <thead className="sticky top-0 bg-shell text-xs font-extrabold uppercase tracking-wider text-ink-300">
                     <tr>
                       <th className="px-3 py-2">Baris</th>
                       <th className="px-3 py-2">Barang</th>
@@ -527,7 +527,7 @@ export function ReceivePage() {
                         <td className="px-3 py-2 font-mono text-xs">{r.barcode ?? "—"}</td>
                         <td className="px-3 py-2">
                           {r.ok ? (
-                            <span className="font-medium text-ok-200">OK</span>
+                            <span className="font-medium text-ok-100">OK</span>
                           ) : (
                             <span className="font-medium text-brand-200">
                               {r.errors.join("; ")}
@@ -568,8 +568,8 @@ export function ReceivePage() {
           )}
 
           {gasResults && (
-            <div className="space-y-2 rounded-lg border border-white/15 bg-white/5 p-3">
-              <p className="text-sm font-medium text-white">Hasil Gas</p>
+            <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.05] p-3">
+              <p className="text-sm font-extrabold text-white">Hasil Gas</p>
               {allGroupsPosted && (
                 <p className="text-xs text-ink-300">
                   Semua kelompok sudah terposting — Gas ulang tidak akan memposting ulang kelompok ini.
@@ -581,7 +581,7 @@ export function ReceivePage() {
                   {r.gerai ? ` • ${r.gerai}` : ""}
                   {r.referensi ? ` • Ref ${r.referensi}` : ""} —{" "}
                   {r.docNumber ? (
-                    <span className="font-medium text-ok-200">
+                    <span className="font-medium text-ok-100">
                       {r.docNumber} berhasil diposting
                     </span>
                   ) : (
@@ -601,9 +601,9 @@ export function ReceivePage() {
           )}
         </CardContent>
       </GlassCard>
-      <GlassCard>
+      <GlassCard className="border-ok-500/30">
         <CardHeader>
-          <CardTitle className="text-white">Form Barang Masuk</CardTitle>
+          <CardTitle className="font-extrabold text-white">Form Barang Masuk</CardTitle>
           <CardDescription className="text-ink-300">
             Transaksi ini menambah stok di lokasi tujuan.
           </CardDescription>

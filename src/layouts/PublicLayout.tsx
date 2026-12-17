@@ -1,19 +1,15 @@
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
 import { Toaster } from "sonner";
 import { useTheme } from "../context/ThemeContext";
 
 /**
- * Shell publik (landing, katalog, auth). Rute auth memakai tema gelap sistem
- * (sama seperti halaman login & dashboard); landing dan katalog tetap terang
- * seperti sebelumnya.
+ * Shell publik (landing, katalog, auth). Semua rute publik mengikuti tema
+ * aplikasi: hitam elegan di mode gelap, terang terbaca di mode terang
+ * (token ikut tema di halaman-halamannya).
  */
-const DARK_ROUTES = ["/login", "/lupa-password", "/reset-password"];
-
 export function PublicLayout() {
-  const { pathname } = useLocation();
   const { theme } = useTheme();
-  // Rute auth gelap hanya di mode gelap; di mode terang halaman login pun terang.
-  const dark = theme === "dark" && DARK_ROUTES.includes(pathname);
+  const dark = theme === "dark";
   return (
     <div className={`flex min-h-screen flex-col ${dark ? "bg-shell" : "bg-ink-50"}`}>
       <header
@@ -28,10 +24,10 @@ export function PublicLayout() {
             <img
               src="/favicon.svg"
               alt="Logo Inventory Warehouse"
-              className="h-9 w-9 rounded-xl shadow-soft"
+              className="h-9 w-9 rounded-xl shadow-glow ring-1 ring-brand-500/30"
             />
             <span
-              className={`font-display text-lg font-bold ${dark ? "text-white" : "text-[#1F2937]"}`}
+              className={`font-display text-lg font-extrabold ${dark ? "text-white" : "text-[#1F2937]"}`}
             >
               Inventory Warehouse
             </span>
@@ -39,7 +35,7 @@ export function PublicLayout() {
           <nav className="flex items-center gap-2 sm:gap-4">
             <Link
               to="/publik"
-              className={`text-sm font-medium ${
+              className={`text-sm font-bold ${
                 dark ? "text-ink-300 hover:text-white" : "text-ink-500 hover:text-brand-700"
               }`}
             >
@@ -47,7 +43,7 @@ export function PublicLayout() {
             </Link>
             <Link
               to="/login"
-              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
+              className="rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-4 py-2 text-sm font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
             >
               Masuk
             </Link>
@@ -65,7 +61,7 @@ export function PublicLayout() {
         }
       >
         <div
-          className={`mx-auto max-w-7xl px-4 text-center text-sm ${
+          className={`mx-auto max-w-7xl px-4 text-center text-sm font-semibold ${
             dark ? "text-ink-300" : "text-ink-500"
           }`}
         >

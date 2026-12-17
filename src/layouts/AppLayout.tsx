@@ -221,7 +221,7 @@ function NavEntry({
                 className={({ isActive }) =>
                   cn(
                     "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
-                    isActive && "bg-info-600 font-extrabold text-[#ffffff] hover:bg-info-600 hover:text-[#ffffff]"
+                    isActive && "bg-gradient-to-r from-brand-600 to-brand-800 font-extrabold text-[#ffffff] shadow-glow hover:text-[#ffffff]"
                   )
                 }
               >
@@ -246,7 +246,7 @@ function NavEntry({
       className={({ isActive }) =>
         cn(
           "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
-          isActive && "bg-info-600 font-extrabold text-[#ffffff] hover:bg-info-600 hover:text-[#ffffff]",
+          isActive && "bg-gradient-to-r from-brand-600 to-brand-800 font-extrabold text-[#ffffff] shadow-glow hover:text-[#ffffff]",
           collapsed && "justify-center px-2"
         )
       }
@@ -559,7 +559,7 @@ function BottomNav({
               </span>
               {item.label}
               {isActive && (
-                <span className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-info-600" />
+                <span className="absolute inset-x-6 top-0 h-0.5 rounded-b-full bg-brand-600" />
               )}
             </Link>
           );
@@ -704,10 +704,10 @@ export function AppLayout(): ReactNode {
   const totalNotif = queueCounts.diajukan + queueCounts.aktif + queueCounts.sisa + queueCounts.lowStock;
 
   return (
-    <div className="relative flex min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
+    <div className="relative flex min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.13),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)]">
       {/* Cahaya latar kaca (oranye + biru), diam di belakang seluruh aplikasi */}
-      <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl" />
-      <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl" />
+      <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/10 blur-3xl" />
+      <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-white/5 blur-3xl" />
       {/* Sidebar desktop */}
       <aside
         className={cn(

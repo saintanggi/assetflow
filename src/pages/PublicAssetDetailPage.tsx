@@ -18,8 +18,8 @@ import { ASSET_CONDITION_LABELS, ASSET_STATUS_LABELS } from "../types/database";
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase tracking-wide text-ink-500">{label}</p>
-      <div className="mt-1 text-sm text-[#1F2937]">{children}</div>
+      <p className="text-xs font-extrabold uppercase tracking-widest text-ink-500">{label}</p>
+      <div className="mt-1 text-sm font-semibold text-[#1F2937]">{children}</div>
     </div>
   );
 }
@@ -64,15 +64,15 @@ export function PublicAssetDetailPage() {
   }, [publicCode]);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
-      {/* Cahaya latar kaca (oranye + biru) */}
-      <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl" />
-      <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl" />
+    <div className="relative min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.13),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)]">
+      {/* Cahaya latar hitam-merah (merah + netral) */}
+      <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/10 blur-3xl" />
+      <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-white/5 blur-3xl" />
       <PublicHeader />
       <div className="animate-page-in relative mx-auto max-w-4xl px-4 py-8">
       <Link
         to="/publik"
-        className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-brand-200 hover:underline"
+        className="mb-6 inline-flex items-center gap-1.5 text-sm font-bold text-brand-100 hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
         Kembali ke katalog
@@ -102,7 +102,7 @@ export function PublicAssetDetailPage() {
               action={
                 <Link
                   to="/publik"
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-[#ffffff] shadow-soft transition-all hover:bg-brand-700"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-4 py-2 text-sm font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
                 >
                   Lihat katalog publik
                 </Link>
@@ -118,7 +118,7 @@ export function PublicAssetDetailPage() {
           />
           <Card>
             <CardContent className="p-6 sm:p-8">
-              <div className="mb-6 overflow-hidden rounded-xl bg-ink-100">
+              <div className="mb-6 overflow-hidden rounded-xl bg-ink-100 ring-1 ring-ink-200">
               {asset.photo_url ? (
                 <img
                   src={asset.photo_url}

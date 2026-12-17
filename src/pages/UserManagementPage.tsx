@@ -36,7 +36,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 export function UserManagementPage() {
   const { isSuperAdmin } = useAuth();
@@ -233,7 +233,7 @@ export function UserManagementPage() {
             <select
               value={fRole}
               onChange={(e) => setFRole(e.target.value)}
-              className="w-full rounded-md border border-ink-200 bg-[#ffffff] px-3 py-2 text-sm text-[#1F2937]"
+              className="w-full rounded-xl border border-ink-200 bg-[#ffffff] px-3 py-2 text-sm font-semibold text-[#1F2937]"
             >
               <option value="helper" className="text-white">Helper Gudang</option>
               <option value="admin_gudang" className="text-white">Admin Gudang</option>

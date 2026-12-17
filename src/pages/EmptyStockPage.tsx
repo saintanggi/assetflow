@@ -43,7 +43,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -52,13 +52,13 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 const MOVEMENT_BADGE_CLASS: Record<MovementClass, string> = {
-  fast: "border-danger-400/40 bg-danger-500/20 text-danger-200",
-  medium: "border-warn-400/40 bg-warn-500/20 text-warn-200",
-  slow: "border-brand-400/40 bg-brand-500/20 text-brand-200",
-  never: "border-white/20 bg-white/10 text-ink-300",
+  fast: "border-brand-500/60 bg-brand-500/25 font-extrabold text-brand-100",
+  medium: "border-warn-500/40 bg-warn-500/20 text-warn-100",
+  slow: "border-white/25 bg-white/10 text-white",
+  never: "border-white/10 bg-white/[0.05] text-ink-300",
 };
 
 interface RpcEmptyStockRow {
@@ -188,7 +188,7 @@ export function EmptyStockPage() {
           <div>
             <Link
               to={`/persediaan/${row.original.itemId}`}
-              className="font-medium text-white hover:text-brand-200 hover:underline"
+              className="font-bold text-white hover:text-brand-200 hover:underline"
             >
               {row.original.name}
             </Link>
@@ -205,11 +205,11 @@ export function EmptyStockPage() {
         accessorKey: "qtyTotal",
         cell: ({ row }) => (
           <div className="tnum text-xs">
-            <span className={row.original.qtyBaru <= 0 ? "font-semibold text-danger-300" : "text-ok-300"}>
+            <span className={row.original.qtyBaru <= 0 ? "font-extrabold text-brand-200" : "font-bold text-ok-100"}>
               {fmt(row.original.qtyBaru)}
             </span>
             <span className="mx-1 text-ink-400">/</span>
-            <span className={row.original.qtyRetur > 0 ? "text-warn-300" : "text-ink-300"}>
+            <span className={row.original.qtyRetur > 0 ? "font-bold text-warn-100" : "text-ink-300"}>
               {fmt(row.original.qtyRetur)}
             </span>
             <span className="mx-1 text-ink-400">/</span>
@@ -222,7 +222,7 @@ export function EmptyStockPage() {
         accessorKey: "pendingReqQty",
         cell: ({ row }) =>
           row.original.pendingReqQty > 0 ? (
-            <Badge className="border-danger-400/40 bg-danger-500/20 text-danger-200">
+            <Badge className="border-brand-500/60 bg-brand-500/25 font-extrabold text-brand-100">
               Butuh {fmt(row.original.pendingReqQty)}
             </Badge>
           ) : (
@@ -234,7 +234,7 @@ export function EmptyStockPage() {
         accessorKey: "outQty",
         cell: ({ row }) => (
           <div className="tnum text-xs">
-            <div className="font-medium text-white">
+            <div className="font-bold text-white">
               {row.original.outFreq}x ({fmt(row.original.outQty)} {row.original.unitCode})
             </div>
             <div className="text-ink-300">
@@ -382,13 +382,13 @@ export function EmptyStockPage() {
           <GlassCard className={cn(scope === "total" && movement === "all" && "border-brand-400/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
                   Kosong Total (= 0)
                 </p>
-                <p className="tnum mt-1 text-3xl font-bold text-white">{kpi.totalCount}</p>
+                <p className="tnum mt-1 font-display text-3xl font-extrabold text-white">{kpi.totalCount}</p>
                 <p className="mt-0.5 text-xs text-ink-300">Semua kondisi kosong</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-500/20 text-danger-300">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/20 text-brand-200">
                 <PackageX className="h-5 w-5" />
               </div>
             </CardContent>
@@ -399,13 +399,13 @@ export function EmptyStockPage() {
           <GlassCard className={cn(scope === "ready" && movement === "all" && "border-brand-400/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
                   Kosong Siap Kirim
                 </p>
-                <p className="tnum mt-1 text-3xl font-bold text-warn-300">{kpi.readyCount}</p>
+                <p className="tnum mt-1 font-display text-3xl font-extrabold text-warn-100">{kpi.readyCount}</p>
                 <p className="mt-0.5 text-xs text-ink-300">Baru + Retur = 0</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-warn-500/20 text-warn-300">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-warn-500/20 text-warn-100">
                 <AlertOctagon className="h-5 w-5" />
               </div>
             </CardContent>
@@ -413,16 +413,16 @@ export function EmptyStockPage() {
         </button>
 
         <button type="button" className="text-left" onClick={() => setMovement("fast")}>
-          <GlassCard className={cn(movement === "fast" && "border-danger-400/50 bg-white/[0.11]")}>
+          <GlassCard className={cn(movement === "fast" && "border-brand-400/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
                   Prioritas Restock
                 </p>
-                <p className="tnum mt-1 text-3xl font-bold text-danger-300">{kpi.priorityCount}</p>
+                <p className="tnum mt-1 font-display text-3xl font-extrabold text-brand-200">{kpi.priorityCount}</p>
                 <p className="mt-0.5 text-xs text-ink-300">Sering keluar / ada antrean</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-danger-500/20 text-danger-300">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/20 text-brand-200">
                 <Flame className="h-5 w-5" />
               </div>
             </CardContent>
@@ -433,13 +433,13 @@ export function EmptyStockPage() {
           <GlassCard className={cn(movement === "slow" && "border-brand-400/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
+                <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
                   Slow / Jarang Keluar
                 </p>
-                <p className="tnum mt-1 text-3xl font-bold text-brand-300">{kpi.slowOrNeverCount}</p>
+                <p className="tnum mt-1 font-display text-3xl font-extrabold text-white">{kpi.slowOrNeverCount}</p>
                 <p className="mt-0.5 text-xs text-ink-300">Tidak keluar {days} hr terakhir</p>
               </div>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500/20 text-brand-300">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-ink-300">
                 <Turtle className="h-5 w-5" />
               </div>
             </CardContent>
@@ -459,10 +459,10 @@ export function EmptyStockPage() {
                   type="button"
                   onClick={() => setScope(sc)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
                     scope === sc
-                      ? "bg-brand-600 text-[#ffffff]"
-                      : "border border-white/15 bg-white/5 text-ink-300 hover:bg-white/10 hover:text-white"
+                      ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                      : "border border-white/10 bg-white/[0.05] text-ink-300 hover:border-brand-400/60 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {sc === "total"
@@ -483,10 +483,10 @@ export function EmptyStockPage() {
                   type="button"
                   onClick={() => setDays(d)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 font-medium transition-colors",
+                    "rounded-md px-2.5 py-1 font-bold transition-colors",
                     days === d
-                      ? "bg-white/20 text-white"
-                      : "bg-white/5 text-ink-300 hover:bg-white/10 hover:text-white"
+                      ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                      : "bg-white/[0.05] text-ink-300 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {d} hr
@@ -504,10 +504,10 @@ export function EmptyStockPage() {
                   type="button"
                   onClick={() => setMovement(mv)}
                   className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                    "rounded-full px-3 py-1 text-xs font-bold transition-colors",
                     movement === mv
-                      ? "bg-[#ffffff] text-ink-900"
-                      : "border border-white/15 bg-white/5 text-ink-300 hover:bg-white/10 hover:text-white"
+                      ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                      : "border border-white/10 bg-white/[0.05] text-ink-300 hover:border-brand-400/60 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {mv === "all" ? "Semua Pergerakan" : MOVEMENT_SHORT_LABELS[mv]}
@@ -529,11 +529,11 @@ export function EmptyStockPage() {
 
           <p className="text-xs text-ink-300">
             Aturan klasifikasi ({days} hari terakhir):{" "}
-            <span className="text-danger-200 font-medium">Sering Keluar (Fast)</span> = keluar ≥ 3x
-            atau ≥ 10 unit · <span className="text-warn-200 font-medium">Sedang</span> = keluar 1–2x
-            · <span className="text-brand-200 font-medium">Slow Moving</span> = tidak keluar dalam{" "}
+            <span className="font-bold text-brand-200">Sering Keluar (Fast)</span> = keluar ≥ 3x
+            atau ≥ 10 unit · <span className="font-bold text-warn-100">Sedang</span> = keluar 1–2x
+            · <span className="font-bold text-white">Slow Moving</span> = tidak keluar dalam{" "}
             {days} hari (pernah keluar sebelumnya) ·{" "}
-            <span className="text-ink-300 font-medium">Belum Pernah</span> = belum pernah tercatat
+            <span className="font-bold text-ink-300">Belum Pernah</span> = belum pernah tercatat
             keluar.
           </p>
         </CardContent>
@@ -555,7 +555,7 @@ export function EmptyStockPage() {
                   <div className="min-w-0">
                     <Link
                       to={`/persediaan/${r.itemId}`}
-                      className="font-medium text-white hover:underline"
+                      className="font-bold text-white hover:underline"
                     >
                       {r.name}
                     </Link>
@@ -570,7 +570,7 @@ export function EmptyStockPage() {
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-300">
                   <span>
-                    Baru: <b className="tnum text-danger-300">{fmt(r.qtyBaru)}</b>
+                    Baru: <b className="tnum text-brand-200">{fmt(r.qtyBaru)}</b>
                   </span>
                   <span>
                     Retur: <b className="tnum">{fmt(r.qtyRetur)}</b>
@@ -582,7 +582,7 @@ export function EmptyStockPage() {
                     </b>
                   </span>
                   {r.pendingReqQty > 0 && (
-                    <span className="font-semibold text-danger-300">
+                    <span className="font-extrabold text-brand-200">
                       Antrean: {fmt(r.pendingReqQty)}
                     </span>
                   )}

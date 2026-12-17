@@ -31,11 +31,11 @@ const accentTitle: Record<NonNullable<StatCardProps["accent"]>, string> = {
 
 export function StatCard({ title, value, description, icon: Icon, accent = "neutral" }: StatCardProps) {
   return (
-    <div className="rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]">
+    <div className="rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]">
       <CardContent className="flex items-start justify-between gap-4 p-5">
         <div className="min-w-0 space-y-1">
           <p className={cn("text-xs font-extrabold uppercase tracking-widest", accentTitle[accent])}>{title}</p>
-          <p className="tnum mt-1 font-display text-2xl font-extrabold text-white">{value}</p>
+          <p className="tnum mt-1 font-display text-[27px] font-extrabold text-white">{value}</p>
           {description && <p className="truncate text-xs font-semibold text-ink-300">{description}</p>}
         </div>
         {Icon && (

@@ -135,15 +135,15 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-[calc(100vh-4rem)] overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
+    <div className="relative flex min-h-[calc(100vh-4rem)] overflow-hidden bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.13),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)]">
       {/* Orbs latar — sama seperti dashboard & katalog publik */}
       <div
         aria-hidden
-        className="animate-drift pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl"
+        className="animate-drift pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/10 blur-3xl"
       />
       <div
         aria-hidden
-        className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl"
+        className="animate-drift-slow pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-white/5 blur-3xl"
       />
       {/* Lingkaran melayang — gaya animasi video login (balon putih lembut) */}
       <div
@@ -158,12 +158,12 @@ export function LoginPage() {
       />
       <div
         aria-hidden
-        className="animate-float-slow pointer-events-none absolute right-[36%] top-[64%] h-16 w-16 rounded-full bg-info-500/10 blur-xl"
+        className="animate-float-slow pointer-events-none absolute right-[36%] top-[64%] h-16 w-16 rounded-full bg-brand-600/10 blur-xl"
         style={{ animationDelay: "-11s" }}
       />
 
       {/* Panel kiri — branding */}
-      <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden border-r border-white/10 bg-white/[0.04] p-12 lg:flex">
+      <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden border-r border-white/10 bg-white/[0.05] p-12 lg:flex">
         <div className="flex items-center gap-3">
           <img
             src="/favicon.svg"
@@ -171,25 +171,26 @@ export function LoginPage() {
             className="h-10 w-10 rounded-xl shadow-soft"
           />
           <div>
-            <p className="font-display text-lg font-bold leading-tight text-white">
+            <p className="font-display text-lg font-extrabold leading-tight text-white">
               Inventory Warehouse
             </p>
-            <p className="text-xs uppercase tracking-widest text-brand-200">
+            <p className="text-xs font-extrabold uppercase tracking-widest text-brand-100">
               Command Center
             </p>
           </div>
         </div>
         <div>
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-medium text-white">
-            <ShieldCheck className="h-3.5 w-3.5 text-brand-200" />
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-bold text-white">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand-100" />
             Sistem terpadu aset & gudang
           </div>
-          <h2 className="font-display text-4xl font-bold leading-tight tracking-tight text-white">
+          <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight text-white">
             Operasional gudang,
             <br />
             dalam satu kendali.
           </h2>
-          <p className="mt-4 max-w-md text-ink-300">
+          <p className="mt-4 max-w-md font-semibold text-ink-300">
             Pencatatan aset tetap, persediaan, dan transaksi dalam satu command
             center yang akurat, transparan, dan siap diaudit.
           </p>
@@ -201,15 +202,15 @@ export function LoginPage() {
             ].map(([t, d]) => (
               <div
                 key={t}
-                className="rounded-xl border border-white/15 bg-white/[0.07] p-3"
+                className="rounded-xl border border-white/10 bg-white/[0.05] p-3"
               >
-                <p className="font-display text-sm font-bold text-brand-200">{t}</p>
-                <p className="mt-1 text-xs text-ink-300">{d}</p>
+                <p className="font-display text-sm font-extrabold uppercase tracking-widest text-brand-100">{t}</p>
+                <p className="mt-1 text-xs font-semibold text-ink-300">{d}</p>
               </div>
             ))}
           </div>
         </div>
-        <p className="text-xs text-ink-300">
+        <p className="text-xs font-semibold text-ink-300">
           © {new Date().getFullYear()} Inventory Warehouse — Sistem Informasi Manajemen Aset &amp; Gudang
         </p>
       </div>
@@ -223,7 +224,8 @@ export function LoginPage() {
               alt="Logo Inventory Warehouse"
               className="mb-3 h-12 w-12 rounded-xl shadow-soft lg:hidden"
             />
-            <CardTitle className="font-display text-2xl text-[#1F2937]">Selamat datang kembali</CardTitle>
+            <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+            <CardTitle className="font-display text-2xl font-extrabold text-[#1F2937]">Selamat datang kembali</CardTitle>
             <CardDescription>
               Masuk untuk mengakses command center operasional.
             </CardDescription>
@@ -238,11 +240,11 @@ export function LoginPage() {
                     autoComplete="username"
                     placeholder=" "
                     {...register("username")}
-                    className="peer h-14 rounded-full border-ink-200 bg-ink-100/70 px-5 pb-2 pt-6 focus-visible:border-info-500 focus-visible:ring-info-500/40"
+                    className="peer h-14 rounded-full border-ink-200 bg-ink-100/70 px-5 pb-2 pt-6 focus-visible:border-brand-500 focus-visible:ring-brand-500/40"
                   />
                   <Label
                     htmlFor="username"
-                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-all duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-info-600 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
+                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-all duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-brand-700 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
                   >
                     Username
                   </Label>
@@ -258,12 +260,12 @@ export function LoginPage() {
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
                     placeholder=" "
-                    className="peer h-14 rounded-full border-ink-200 bg-ink-100/70 px-5 pb-2 pr-12 pt-6 focus-visible:border-info-500 focus-visible:ring-info-500/40"
+                    className="peer h-14 rounded-full border-ink-200 bg-ink-100/70 px-5 pb-2 pr-12 pt-6 focus-visible:border-brand-500 focus-visible:ring-brand-500/40"
                     {...register("password")}
                   />
                   <Label
                     htmlFor="password"
-                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-all duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-info-600 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
+                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-all duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-brand-700 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
                   >
                     Kata sandi
                   </Label>
@@ -279,7 +281,7 @@ export function LoginPage() {
                 <div className="flex justify-end">
                   <Link
                     to="/lupa-password"
-                    className="text-xs font-medium text-brand-700 hover:text-brand-700"
+                    className="text-xs font-bold text-brand-700 hover:text-brand-700"
                   >
                     Lupa kata sandi?
                   </Link>
@@ -289,7 +291,7 @@ export function LoginPage() {
                 )}
               </div>
               {formError && (
-                <p className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-600">
+                <p className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-600">
                   {formError}
                 </p>
               )}
@@ -333,7 +335,7 @@ export function LoginPage() {
               ) : (
                 <Button
                   type="submit"
-                  className="h-12 w-full rounded-full bg-[#ffffff] text-base font-semibold text-info-700 shadow-soft ring-1 ring-info-500/30 transition-all duration-300 hover:bg-gradient-to-r hover:from-info-500 hover:to-info-600 hover:text-[#ffffff] hover:ring-info-600/40 focus-visible:ring-info-500"
+                  className="h-12 w-full rounded-full bg-gradient-to-b from-brand-500 to-brand-700 text-base font-extrabold text-[#ffffff] shadow-glow transition-all duration-300 hover:from-brand-600 hover:to-brand-800 focus-visible:ring-brand-500"
                   disabled={isSubmitting}
                 >
                   {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -341,7 +343,7 @@ export function LoginPage() {
                 </Button>
               )}
             </form>
-            <p className="mt-6 text-center text-sm text-ink-500">
+            <p className="mt-6 text-center text-sm font-semibold text-ink-500">
               Belum punya akun? Hubungi administrator sistem Anda.
             </p>
           </CardContent>

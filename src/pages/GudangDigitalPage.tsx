@@ -32,7 +32,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -63,17 +63,17 @@ function PodCard({
       to={to}
       aria-label={`${tag} — ${title}`}
       className={cn(
-        "absolute block w-[132px] rounded-xl border border-white/15 bg-white/[0.07] p-2.5 shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-white/25 sm:w-[170px] sm:p-3 lg:w-[210px]",
+        "absolute block w-[132px] rounded-xl border border-white/10 bg-white/[0.05] p-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-500/40 sm:w-[170px] sm:p-3 lg:w-[210px]",
         className
       )}
     >
-      <p className="text-[9px] font-bold uppercase tracking-wider text-brand-200 sm:text-[10px]">
+      <p className="text-[9px] font-extrabold uppercase tracking-widest text-brand-100 sm:text-[10px]">
         {tag}
       </p>
-      <p className="mt-0.5 text-[13px] font-bold leading-tight text-white sm:text-sm">
+      <p className="mt-0.5 text-[13px] font-extrabold leading-tight text-white sm:text-sm">
         {title}
       </p>
-      <div className="mt-1 space-y-0.5 text-[11px] leading-snug text-ink-300 sm:text-xs">
+      <div className="mt-1 space-y-0.5 text-[11px] font-semibold leading-snug text-ink-300 sm:text-xs">
         {children}
       </div>
       {status && (
@@ -319,16 +319,17 @@ export function GudangDigitalPage() {
     if (!loading && error) {
       return (
         <div className="space-y-5">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <h1 className="font-display text-[26px] font-extrabold tracking-tight text-white">
             Gudang Digital
           </h1>
           <GlassCard>
             <CardContent className="p-6 text-center">
               <AlertTriangle className="mx-auto h-8 w-8 text-warn-500" />
-              <p className="mt-3 font-semibold text-white">
+              <p className="mt-3 font-bold text-white">
                 Gagal memuat data gudang digital
               </p>
-              <p className="mt-1 text-sm text-ink-300">{error}</p>
+              <p className="mt-1 text-sm font-semibold text-ink-300">{error}</p>
               <Button className="mt-4" onClick={() => setReloadKey((k) => k + 1)}>
                 <RefreshCw className="mr-2 h-4 w-4" /> Muat ulang
               </Button>
@@ -362,11 +363,12 @@ export function GudangDigitalPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
           <div className="flex items-center gap-2.5">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+            <h1 className="font-display text-[26px] font-extrabold tracking-tight text-white">
               Gudang Digital
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-500/30 bg-ok-500/10 px-2.5 py-1 text-xs font-semibold uppercase tracking-widest text-ok-100">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-500/30 bg-ok-500/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-ok-100">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ok-500 opacity-75 motion-reduce:animate-none" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-ok-500" />
@@ -374,7 +376,7 @@ export function GudangDigitalPage() {
               Live
             </span>
           </div>
-          <p className="mt-1 text-sm text-ink-300">
+          <p className="mt-1 text-sm font-semibold text-ink-300">
             {now} — denah gudang dengan angka live, klik zona untuk membuka menunya
           </p>
         </div>
@@ -406,18 +408,18 @@ export function GudangDigitalPage() {
               points="430,250 560,315 430,380 300,315"
               className="fill-white/[0.04] stroke-white/10"
             />
-            {/* tint zona di lantai + jalur jalan kuning */}
+            {/* tint zona di lantai + jalur jalan merah */}
             <polygon
               points="150,240 300,240 300,330 150,330"
-              className="fill-brand-500/5"
+              className="fill-ok-500/5"
             />
             <polygon
               points="560,180 740,180 740,330 560,330"
-              className="fill-warn-500/5"
+              className="fill-white/5"
             />
             <polygon
               points="560,400 740,400 740,540 560,540"
-              className="fill-info-500/5"
+              className="fill-brand-500/5"
             />
             <polygon
               points="150,390 300,390 300,540 150,540"
@@ -425,27 +427,27 @@ export function GudangDigitalPage() {
             />
             <polyline
               points="200,300 430,400 660,300"
-              className="fill-none stroke-warn-500 opacity-30"
+              className="fill-none stroke-brand-500 opacity-30"
               strokeWidth={9}
               strokeLinejoin="round"
             />
             <polyline
               points="200,300 430,400 660,300"
-              className="fill-none stroke-warn-700 opacity-60"
+              className="fill-none stroke-brand-700 opacity-60"
               strokeWidth={1.5}
               strokeDasharray="8 8"
               strokeLinejoin="round"
             />
-            {/* rak penyimpanan 2 baris, penuh box (kuning) */}
+            {/* rak penyimpanan 2 baris, rangka netral + box merah brand */}
             <g>
               <polygon
                 points="600,190 730,255 730,215 600,150"
-                className="fill-warn-50 stroke-warn-600"
+                className="fill-ink-100 stroke-ink-400"
                 strokeWidth={1.2}
               />
-              <polygon points="600,190 730,255 730,275 600,210" className="fill-warn-500" />
-              <polygon points="730,255 760,240 760,260 730,275" className="fill-warn-600" />
-              <g className="fill-warn-500 stroke-warn-700" strokeWidth={0.6}>
+              <polygon points="600,190 730,255 730,275 600,210" className="fill-ink-200" />
+              <polygon points="730,255 760,240 760,260 730,275" className="fill-ink-300" />
+              <g className="fill-brand-600 stroke-brand-800" strokeWidth={0.6}>
                 <rect x="612" y="168" width="18" height="14" />
                 <rect x="636" y="180" width="18" height="14" />
                 <rect x="660" y="192" width="18" height="14" />
@@ -455,12 +457,12 @@ export function GudangDigitalPage() {
               </g>
               <polygon
                 points="600,250 730,315 730,275 600,210"
-                className="fill-warn-50 stroke-warn-600"
+                className="fill-ink-100 stroke-ink-400"
                 strokeWidth={1.2}
               />
-              <polygon points="600,250 730,315 730,335 600,270" className="fill-warn-500" />
-              <polygon points="730,315 760,300 760,320 730,335" className="fill-warn-600" />
-              <g className="fill-warn-500 stroke-warn-700" strokeWidth={0.6}>
+              <polygon points="600,250 730,315 730,335 600,270" className="fill-ink-200" />
+              <polygon points="730,315 760,300 760,320 730,335" className="fill-ink-300" />
+              <g className="fill-brand-600 stroke-brand-800" strokeWidth={0.6}>
                 <rect x="612" y="228" width="18" height="14" />
                 <rect x="636" y="240" width="18" height="14" />
                 <rect x="660" y="252" width="18" height="14" />
@@ -468,46 +470,46 @@ export function GudangDigitalPage() {
                 <rect x="708" y="276" width="18" height="14" />
               </g>
             </g>
-            {/* tumpukan box penerimaan (merah) */}
+            {/* tumpukan box penerimaan (hijau — Barang Masuk) */}
             <g>
               <polygon
                 points="150,290 200,315 200,265 150,240"
-                className="fill-brand-500 stroke-brand-600"
+                className="fill-ok-500 stroke-ok-600"
               />
-              <polygon points="200,315 250,290 250,265 200,290" className="fill-brand-600" />
+              <polygon points="200,315 250,290 250,265 200,290" className="fill-ok-600" />
               <polygon
                 points="150,265 200,290 250,265 200,240"
-                className="fill-brand-50 stroke-brand-600"
+                className="fill-ok-50 stroke-ok-600"
               />
               <polygon
                 points="175,240 215,260 215,220 175,200"
-                className="fill-brand-500 stroke-brand-600"
+                className="fill-ok-500 stroke-ok-600"
               />
-              <polygon points="215,260 255,240 255,220 215,240" className="fill-brand-600" />
+              <polygon points="215,260 255,240 255,220 215,240" className="fill-ok-600" />
               <polygon
                 points="175,220 215,240 255,220 215,200"
-                className="fill-brand-50 stroke-brand-600"
+                className="fill-ok-50 stroke-ok-600"
               />
             </g>
-            {/* tumpukan box pengiriman (biru) */}
+            {/* tumpukan box pengiriman (merah — Barang Keluar) */}
             <g>
               <polygon
                 points="610,500 670,530 670,480 610,450"
-                className="fill-info-500 stroke-info-600"
+                className="fill-brand-500 stroke-brand-600"
               />
-              <polygon points="670,530 730,500 730,480 670,500" className="fill-info-600" />
+              <polygon points="670,530 730,500 730,480 670,500" className="fill-brand-600" />
               <polygon
                 points="610,480 670,510 730,480 670,450"
-                className="fill-info-50 stroke-info-600"
+                className="fill-brand-50 stroke-brand-600"
               />
               <polygon
                 points="635,450 675,470 675,430 635,410"
-                className="fill-info-500 stroke-info-600"
+                className="fill-brand-500 stroke-brand-600"
               />
-              <polygon points="675,470 715,450 715,430 675,450" className="fill-info-600" />
+              <polygon points="675,470 715,450 715,430 675,450" className="fill-brand-600" />
               <polygon
                 points="635,430 675,450 715,430 675,410"
-                className="fill-info-50 stroke-info-600"
+                className="fill-brand-50 stroke-brand-600"
               />
             </g>
             {/* conveyor rak -> pengiriman, box berjalan di atasnya */}
@@ -523,13 +525,13 @@ export function GudangDigitalPage() {
               <g className="gd-belt">
                 <polygon
                   points="560,382 580,392 580,378 560,368"
-                  className="fill-warn-500 stroke-warn-700"
+                  className="fill-brand-500 stroke-brand-700"
                 />
               </g>
               <g className="gd-belt gd-belt-delay">
                 <polygon
                   points="560,382 580,392 580,378 560,368"
-                  className="fill-warn-500 stroke-warn-700"
+                  className="fill-brand-500 stroke-brand-700"
                 />
               </g>
             </g>
@@ -593,26 +595,26 @@ export function GudangDigitalPage() {
                 className="fill-[#FFEDD5] stroke-[#EA580C]"
               />
             </g>
-            {/* kantor pusat (kaca biru) */}
+            {/* kantor pusat (kaca hitam netral, atap tint merah) */}
             <g>
               <polygon
                 points="430,300 520,345 520,255 430,210"
-                className="fill-navy-200 stroke-navy-600"
+                className="fill-white/[0.08] stroke-white/25"
                 strokeWidth={1.5}
               />
               <polygon
                 points="520,345 610,300 610,210 520,255"
-                className="fill-navy-300 stroke-navy-600"
+                className="fill-white/[0.12] stroke-white/25"
                 strokeWidth={1.5}
               />
               <polygon
                 points="430,210 520,255 610,210 520,165"
-                className="fill-navy-100 stroke-navy-600"
+                className="fill-brand-500/20 stroke-brand-600"
                 strokeWidth={1.5}
               />
-              <line x1="475" y1="232" x2="475" y2="322" className="stroke-navy-600/50" />
-              <line x1="565" y1="232" x2="565" y2="322" className="stroke-navy-600/50" />
-              <line x1="430" y1="255" x2="610" y2="255" className="stroke-navy-600/50" />
+              <line x1="475" y1="232" x2="475" y2="322" className="stroke-white/15" />
+              <line x1="565" y1="232" x2="565" y2="322" className="stroke-white/15" />
+              <line x1="430" y1="255" x2="610" y2="255" className="stroke-white/15" />
             </g>
             {/* unready kecil */}
             <g>
@@ -649,21 +651,21 @@ export function GudangDigitalPage() {
                   path="M 200,300 L 430,400 L 660,300"
                 />
                 <g className="gd-bob">
-                  <WorkerFigure shirt="fill-brand-600" box />
+                  <WorkerFigure shirt="fill-ink-400" box />
                 </g>
               </g>
             )}
             {data.workers.shipping && (
               <g transform="translate(648,478)">
                 <g className="gd-bob">
-                  <WorkerFigure shirt="fill-info-600" box />
+                  <WorkerFigure shirt="fill-brand-600" box />
                 </g>
               </g>
             )}
             {data.workers.rack && (
               <g transform="translate(650,360)">
                 <g className="gd-bob-slow">
-                  <WorkerFigure shirt="fill-warn-600" scanner />
+                  <WorkerFigure shirt="fill-ink-500" scanner />
                 </g>
               </g>
             )}
@@ -687,7 +689,7 @@ export function GudangDigitalPage() {
             tag="Penerimaan"
             title="Barang Masuk"
             status="Lancar"
-            className="left-[2.7%] top-[2.5%]"
+            className="left-[2.7%] top-[2.5%] border-ok-500/30 bg-ok-500/10"
           >
             <p>
               Masuk {monthLabel}: <b className="text-white">{fmt(data.inboundMonth)} unit</b>
@@ -717,7 +719,7 @@ export function GudangDigitalPage() {
             title="Barang Keluar"
             status={data.pendingTickets > 0 ? "Ada pending" : "Lancar"}
             tone={data.pendingTickets > 0 ? "warn" : "ok"}
-            className="bottom-[2.5%] right-[2.7%]"
+            className="bottom-[2.5%] right-[2.7%] border-brand-500/40 bg-brand-500/10"
           >
             <p>
               Keluar {monthLabel}: <b className="text-white">{fmt(data.outboundMonth)} unit</b>
@@ -762,21 +764,21 @@ export function GudangDigitalPage() {
         {/* Panel Perlu Tindakan */}
         <GlassCard>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-display text-base text-white">
+            <CardTitle className="flex items-center gap-2 font-display text-base font-extrabold text-white">
               Perlu Tindakan
               <span className="tnum flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-[#ffffff]">
                 {actionCount}
               </span>
             </CardTitle>
-            <p className="mt-0.5 text-xs text-ink-300">
+            <p className="mt-0.5 text-xs font-semibold text-ink-300">
               Hanya yang tidak bisa diputuskan sistem — sisanya sudah jalan sendiri.
             </p>
           </CardHeader>
           <CardContent className="space-y-3">
             {actionCount === 0 && (
-              <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-4">
+              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-4">
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-ok-500" />
-                <p className="text-sm text-white">
+                <p className="text-sm font-semibold text-white">
                   Semua beres — tidak ada antrean hari ini.
                 </p>
               </div>
@@ -785,17 +787,17 @@ export function GudangDigitalPage() {
               <Link
                 key={item.id}
                 to={`/persediaan/${item.id}`}
-                className="block rounded-xl border border-white/15 bg-white/5 p-3 transition hover:-translate-y-0.5 hover:border-white/25"
+                className="block rounded-xl border border-white/10 bg-white/[0.05] p-3 transition hover:-translate-y-0.5 hover:border-brand-500/40"
               >
                 <span className="flex items-start gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-500/15 text-brand-100 ring-1 ring-brand-500/25">
                     <AlertTriangle className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-white">
+                    <span className="block truncate text-sm font-bold text-white">
                       {item.name}
                     </span>
-                    <span className="block text-xs text-ink-300">
+                    <span className="block text-xs font-semibold text-ink-300">
                       Stok siap pakai {fmt(item.stock)} • Buffer {fmt(item.buffer)}
                     </span>
                   </span>
@@ -809,17 +811,17 @@ export function GudangDigitalPage() {
             {data.pendingTickets > 0 && (
               <Link
                 to="/permintaan/sisa"
-                className="block rounded-xl border border-white/15 bg-white/5 p-3 transition hover:-translate-y-0.5 hover:border-white/25"
+                className="block rounded-xl border border-white/10 bg-white/[0.05] p-3 transition hover:-translate-y-0.5 hover:border-brand-500/40"
               >
                 <span className="flex items-start gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-warn-500/15 text-warn-100 ring-1 ring-warn-500/25">
                     <Hourglass className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-white">
+                    <span className="block truncate text-sm font-bold text-white">
                       {fmt(data.pendingTickets)} tiket belum terkirim
                     </span>
-                    <span className="block text-xs text-ink-300">
+                    <span className="block text-xs font-semibold text-ink-300">
                       {fmt(data.pendingItems)} item masih pending di Sisa Belum Terkirim.
                     </span>
                   </span>
@@ -833,7 +835,7 @@ export function GudangDigitalPage() {
             {data.criticalCount > data.criticalTop.length && (
               <Link
                 to="/persediaan/peringatan-stok"
-                className="block text-center text-xs font-medium text-ink-300 transition-colors hover:text-white"
+                className="block text-center text-xs font-bold text-ink-300 transition-colors hover:text-white"
               >
                 Lihat {fmt(data.criticalCount - data.criticalTop.length)} item kritis lainnya →
               </Link>
@@ -842,7 +844,7 @@ export function GudangDigitalPage() {
         </GlassCard>
       </div>
 
-      <p className="text-xs text-ink-300">
+      <p className="text-xs font-semibold text-ink-300">
         Angka diperbarui setiap kali halaman dibuka • Gudang Utama • Masuk &amp; keluar
         dihitung dari tanggal transaksi bulan berjalan ({monthLabel}). Pekerja di denah
         muncul mengikuti pekerjaan yang berjalan — tiket pending, stok kritis, dan

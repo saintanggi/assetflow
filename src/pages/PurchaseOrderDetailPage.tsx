@@ -23,7 +23,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -33,7 +33,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 const fmtRp = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 const fmt = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 3 });
@@ -292,7 +292,7 @@ export function PurchaseOrderDetailPage() {
             Estimasi datang: {new Date(po.expected_date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
           </span>
         )}
-        <span className="tnum ml-auto text-lg font-bold text-white">Total: {fmtRp(po.total_amount)}</span>
+        <span className="tnum ml-auto font-display text-xl font-extrabold text-white">Total: {fmtRp(po.total_amount)}</span>
       </div>
 
       {po.notes && (
@@ -305,11 +305,11 @@ export function PurchaseOrderDetailPage() {
 
       <GlassCard>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-white">Item PO</CardTitle>
+          <CardTitle className="font-extrabold text-white">Item PO</CardTitle>
           {canReceive && (
             <div className="flex flex-wrap items-center gap-2">
               <Input
-                className="w-56 border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                className="rounded-xl w-56 border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                 placeholder="Scan / ketik SKU atau barcode…"
                 value={scanInput}
                 onChange={(e) => setScanInput(e.target.value)}
@@ -337,7 +337,7 @@ export function PurchaseOrderDetailPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wide text-ink-300">
+                <tr className="border-b border-white/10 text-left text-xs font-extrabold uppercase tracking-wider text-ink-300">
                   <th className="py-2 pr-2">Barang</th>
                   <th className="py-2 pr-2 text-right">Pesan</th>
                   <th className="py-2 pr-2 text-right">Diterima</th>
@@ -356,12 +356,12 @@ export function PurchaseOrderDetailPage() {
                     )}
                   >
                     <td className="py-2 pr-2">
-                      <div className="font-medium">{it.name}</div>
+                      <div className="font-bold">{it.name}</div>
                       <div className="font-mono text-xs text-ink-300">{it.sku}</div>
                     </td>
                     <td className="tnum py-2 pr-2 text-right">{fmt(it.qty_ordered)}</td>
                     <td className="tnum py-2 pr-2 text-right">{fmt(it.qty_received)}</td>
-                    <td className="tnum py-2 pr-2 text-right font-semibold">{fmt(remaining(it))}</td>
+                    <td className="tnum py-2 pr-2 text-right font-extrabold text-white">{fmt(remaining(it))}</td>
                     <td className="tnum py-2 pr-2 text-right">{fmtRp(it.unit_price)}</td>
                     {canReceive && (
                       <td className="py-2 text-right">
@@ -370,7 +370,7 @@ export function PurchaseOrderDetailPage() {
                           min="0"
                           max={remaining(it)}
                           step="any"
-                          className="ml-auto w-24 border-white/15 bg-white/10 text-right text-white placeholder:text-ink-300"
+                          className="rounded-xl ml-auto w-24 border-white/10 bg-white/10 text-right text-white placeholder:text-ink-300 font-semibold"
                           placeholder="0"
                           value={receiveQty[it.id] ?? ""}
                           disabled={remaining(it) <= 0}
@@ -388,11 +388,11 @@ export function PurchaseOrderDetailPage() {
           </div>
 
           {canReceive && (
-            <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-white/15 pt-4">
+            <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-white/10 pt-4">
               <div className="min-w-48">
-                <Label className="text-white">Lokasi Tujuan *</Label>
+                <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Lokasi Tujuan *</Label>
                 <Select
-                  className="border-white/15 bg-white/10 text-white"
+                  className="rounded-xl border-white/10 bg-white/10 font-semibold text-white"
                   value={locationId}
                   onValueChange={setLocationId}
                   placeholder="Pilih lokasi…"

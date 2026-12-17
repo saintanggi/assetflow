@@ -55,7 +55,7 @@ const ITEM_SELECT = "*, asset_categories(code,name), units(code,name)";
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 
 type StockStatus = "habis" | "menipis" | "aman";
@@ -719,13 +719,13 @@ export function InventoryListPage() {
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <span>
                 Baru:{" "}
-                <span className="tnum font-semibold text-ok-100">
+                <span className="tnum font-extrabold text-ok-100">
                   {formatQty(row.stock_baru)}
                 </span>
               </span>
               <span>
                 Retur:{" "}
-                <span className="tnum font-semibold text-warn-100">
+                <span className="tnum font-extrabold text-warn-100">
                   {formatQty(row.stock_retur)}
                 </span>
               </span>

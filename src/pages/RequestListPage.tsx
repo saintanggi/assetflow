@@ -55,7 +55,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -65,7 +65,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white";
 
 /** Ukuran halaman default Permintaan (sama seperti sebelumnya). */
 const DEFAULT_PAGE_SIZE = 15;
@@ -534,7 +534,7 @@ export function RequestListPage() {
       accessorKey: "branch_name",
       cell: ({ row }) => (
         <div>
-          <div className="font-medium">{row.original.branch_name}</div>
+          <div className="font-bold">{row.original.branch_name}</div>
           {row.original.branch_code && (
             <div className="font-mono text-xs text-ink-300">{row.original.branch_code}</div>
           )}
@@ -619,7 +619,7 @@ export function RequestListPage() {
               setPageIndex(0);
             }}
           >
-            <Label htmlFor="req-track" className="mb-1 block text-xs text-ink-300">
+            <Label htmlFor="req-track" className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-ink-300">
               Lacak Database (No Tiket, Gerai, No Resi, Barcode, atau Serial Number)
             </Label>
             <div className="flex gap-2">
@@ -628,7 +628,7 @@ export function RequestListPage() {
                 value={serverQuery}
                 onChange={(e) => setServerQuery(e.target.value)}
                 placeholder="Ketik resi, barcode, SN, no tiket, atau nama gerai…"
-                className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+                className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               />
               <Button type="submit" variant="outline" className={DARK_OUTLINE_BTN} disabled={loading}>
                 <Search className="mr-1 h-4 w-4" /> Cari
@@ -636,23 +636,23 @@ export function RequestListPage() {
             </div>
           </form>
           <div className="sm:col-span-2">
-            <Label htmlFor="req-from" className="mb-1 block text-xs text-ink-300">Dari Tanggal</Label>
+            <Label htmlFor="req-from" className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-ink-300">Dari Tanggal</Label>
             <Input
               id="req-from"
               type="date"
               value={dateFrom}
               onChange={(e) => changeDateFrom(e.target.value)}
-              className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+              className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
             />
           </div>
           <div className="sm:col-span-2">
-            <Label htmlFor="req-to" className="mb-1 block text-xs text-ink-300">Sampai Tanggal</Label>
+            <Label htmlFor="req-to" className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-ink-300">Sampai Tanggal</Label>
             <Input
               id="req-to"
               type="date"
               value={dateTo}
               onChange={(e) => changeDateTo(e.target.value)}
-              className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+              className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
             />
           </div>
           <div className="sm:col-span-2">
@@ -680,10 +680,10 @@ export function RequestListPage() {
           <button
             key={t.id}
             onClick={() => changeTab(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+            className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${
               tab === t.id
-                ? "bg-brand-500/15 text-brand-100 ring-1 ring-brand-500/25"
-                : "bg-white/[0.07] text-ink-300 ring-1 ring-white/15 hover:bg-white/10"
+                ? "bg-gradient-to-r from-brand-600 to-brand-800 text-[#ffffff] shadow-glow ring-1 ring-brand-500/40"
+                : "bg-white/[0.05] font-bold text-ink-300 ring-1 ring-white/10 hover:bg-white/10 hover:text-white"
             }`}
           >
             {t.label}
@@ -736,7 +736,7 @@ export function RequestListPage() {
               </Badge>
             </div>
             <div>
-              <div className="font-medium">{row.branch_name}</div>
+              <div className="font-bold">{row.branch_name}</div>
               {row.branch_code && (
                 <div className="font-mono text-xs text-ink-300">{row.branch_code}</div>
               )}

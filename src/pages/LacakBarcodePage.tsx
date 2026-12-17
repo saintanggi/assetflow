@@ -30,7 +30,7 @@ type SearchState =
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 function kondisiLabel(kondisi: string | null): string {
   const k = (kondisi ?? "").trim().toUpperCase();
@@ -83,7 +83,7 @@ function HistoryRow({
   return (
     <div className="flex items-start justify-between gap-4 py-2">
       <span className="text-sm text-ink-300">{label}</span>
-      <span className="text-right text-sm font-medium text-white">{value ?? "—"}</span>
+      <span className="text-right text-sm font-bold text-white">{value ?? "—"}</span>
     </div>
   );
 }
@@ -141,7 +141,7 @@ export function LacakBarcodePage() {
         description="Cari satu unit barang berdasarkan barcode/SN-nya untuk melihat barang, kondisi, status, dan riwayat masuk–keluar unit tersebut."
       />
 
-      <div className="rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl">
+      <div className="rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
         <CardContent className="p-5">
           <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
             <label htmlFor="lacak-barcode-input" className="sr-only">
@@ -187,11 +187,11 @@ export function LacakBarcodePage() {
 
       {state.kind === "not-found" && (
         <div
-          className="mt-6 rounded-2xl border border-white/15 bg-white/[0.07] p-6 text-center backdrop-blur-xl"
+          className="mt-6 rounded-xl border border-white/10 bg-white/[0.05] p-6 text-center backdrop-blur-xl"
           role="status"
         >
-          <PackageSearch className="mx-auto h-8 w-8 text-ink-300" />
-          <p className="mt-3 font-medium text-white">Barcode tidak ditemukan</p>
+          <PackageSearch className="mx-auto h-8 w-8 text-brand-200" />
+          <p className="mt-3 font-extrabold text-white">Barcode tidak ditemukan</p>
           <p className="mt-1 text-sm text-ink-300">
             Barcode “{state.code}” tidak ada di tabel barcode per unit
             (inventory_unit_barcodes)
@@ -204,10 +204,10 @@ export function LacakBarcodePage() {
 
       {state.kind === "error" && (
         <div
-          className="mt-6 rounded-2xl border border-white/15 bg-white/[0.07] p-6 text-center backdrop-blur-xl"
+          className="mt-6 rounded-xl border border-white/10 bg-white/[0.05] p-6 text-center backdrop-blur-xl"
           role="alert"
         >
-          <p className="font-medium text-white">Gagal melacak barcode</p>
+          <p className="font-extrabold text-white">Gagal melacak barcode</p>
           <p className="mt-1 text-sm text-ink-300">{state.message}</p>
         </div>
       )}
@@ -215,18 +215,18 @@ export function LacakBarcodePage() {
       {state.kind === "found" && (
         <div className="mt-6 space-y-4">
           {state.details.length > 1 && (
-            <p className="rounded-2xl border border-white/15 bg-white/[0.07] px-5 py-3 text-sm text-ink-300 backdrop-blur-xl" role="status">
+            <p className="rounded-xl border border-white/10 bg-white/[0.05] px-5 py-3 text-sm text-ink-300 backdrop-blur-xl" role="status">
               Barcode ini terdaftar di {state.details.length} unit — pasangan
               indoor/outdoor yang berbagi satu nomor barcode.
             </p>
           )}
           {state.details.map((detail) => (
             <div key={`${detail.item_id}|${detail.kondisi}`} className="space-y-4">
-          <div className="rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl">
+          <div className="rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
             <CardContent className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg font-bold text-white">
+                  <h2 className="font-display text-lg font-extrabold text-white">
                     {detail.item_name ?? "—"}
                   </h2>
                   <p className="mt-0.5 font-mono text-sm text-ink-300">
@@ -255,9 +255,9 @@ export function LacakBarcodePage() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-white/15 bg-white/[0.07] backdrop-blur-xl">
+            <div className="rounded-xl border border-white/10 bg-white/[0.05] backdrop-blur-xl">
               <CardContent className="p-5">
-                <h3 className="text-sm font-semibold uppercase tracking-widest text-ink-300">
+                <h3 className="text-sm font-extrabold uppercase tracking-widest text-ink-300">
                   Riwayat Masuk
                 </h3>
                 <div className="mt-2 divide-y divide-white/10">
@@ -272,9 +272,9 @@ export function LacakBarcodePage() {
               </CardContent>
             </div>
 
-            <div className="rounded-2xl border border-white/15 bg-white/[0.07] backdrop-blur-xl">
+            <div className="rounded-xl border border-white/10 bg-white/[0.05] backdrop-blur-xl">
               <CardContent className="p-5">
-                <h3 className="text-sm font-semibold uppercase tracking-widest text-ink-300">
+                <h3 className="text-sm font-extrabold uppercase tracking-widest text-ink-300">
                   Riwayat Keluar
                 </h3>
                 <div className="mt-2 divide-y divide-white/10">

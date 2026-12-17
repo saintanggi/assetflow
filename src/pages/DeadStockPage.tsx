@@ -22,7 +22,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -32,7 +32,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/20 bg-white/10 text-white hover:border-white/25 hover:bg-white/15 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
 
 
 interface DeadRow {
@@ -54,7 +54,7 @@ const deadColumns: ColumnDef<DeadRow, unknown>[] = [
     accessorKey: "name",
     cell: ({ row }) => (
       <div>
-        <div className="font-medium">{row.original.name}</div>
+        <div className="font-bold">{row.original.name}</div>
         {row.original.brand && <div className="text-xs text-ink-300">{row.original.brand}</div>}
       </div>
     ),
@@ -193,7 +193,7 @@ export function DeadStockPage() {
             <select
               value={threshold}
               onChange={(e) => setThreshold(Number(e.target.value))}
-              className="h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm text-white"
+              className="h-9 rounded-lg border border-white/15 bg-white/10 px-2 text-sm font-bold text-white"
             >
               <option value={30}>Tidak bergerak ≥ 30 hari</option>
               <option value={60}>Tidak bergerak ≥ 60 hari</option>
@@ -210,20 +210,20 @@ export function DeadStockPage() {
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <GlassCard>
           <CardContent className="p-5">
-            <p className="text-xs font-medium uppercase tracking-widest text-ink-300">Item Dead Stock</p>
-            <p className="tnum mt-2 text-3xl font-bold text-white">{rows.length.toLocaleString("id-ID")}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Item Dead Stock</p>
+            <p className="tnum mt-2 font-display text-3xl font-extrabold text-white">{rows.length.toLocaleString("id-ID")}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="p-5">
-            <p className="text-xs font-medium uppercase tracking-widest text-ink-300">Total Unit Mengendap</p>
-            <p className="tnum mt-2 text-3xl font-bold text-white">{fmt(totalUnits)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Total Unit Mengendap</p>
+            <p className="tnum mt-2 font-display text-3xl font-extrabold text-white">{fmt(totalUnits)}</p>
           </CardContent>
         </GlassCard>
         <GlassCard>
           <CardContent className="p-5">
-            <p className="text-xs font-medium uppercase tracking-widest text-ink-300">Nilai Modal Mengendap</p>
-            <p className="tnum mt-2 text-3xl font-bold text-white">{fmtRp(totalValue)}</p>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Nilai Modal Mengendap</p>
+            <p className="tnum mt-2 font-display text-3xl font-extrabold text-white">{fmtRp(totalValue)}</p>
           </CardContent>
         </GlassCard>
       </div>

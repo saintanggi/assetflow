@@ -105,10 +105,10 @@ export function PublicDashboardPage() {
   }, [debouncedQ, kategori]);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(245,158,11,0.14),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(59,130,246,0.12),transparent)]">
-      {/* Cahaya latar kaca (oranye + biru) */}
-      <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-warn-500/10 blur-3xl" />
-      <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-info-500/10 blur-3xl" />
+    <div className="relative min-h-screen overflow-x-clip bg-shell bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(220,38,38,0.13),transparent),radial-gradient(800px_480px_at_0%_110%,rgba(255,255,255,0.05),transparent)]">
+      {/* Cahaya latar hitam-merah (merah + netral) */}
+      <div className="animate-drift pointer-events-none fixed -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/10 blur-3xl" />
+      <div className="animate-drift-slow pointer-events-none fixed -bottom-24 -left-24 h-96 w-96 rounded-full bg-white/5 blur-3xl" />
       <PublicHeader />
       <div className="animate-page-in relative mx-auto max-w-7xl px-4 py-8">
       <PageHeader
@@ -123,7 +123,7 @@ export function PublicDashboardPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari nama, merek, atau model aset…"
-            className="border-white/15 bg-white/10 pl-9 text-white placeholder:text-ink-300 focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
+            className="border-white/10 bg-white/[0.05] pl-9 font-semibold text-white placeholder:text-ink-300 focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
           />
         </div>
         <div className="w-full sm:w-64">
@@ -132,7 +132,7 @@ export function PublicDashboardPage() {
             value={kategori}
             onValueChange={setKategori}
             options={categories.map((c) => ({ value: c.id, label: c.name }))}
-            className="border-white/15 bg-white/10 text-white focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
+            className="border-white/10 bg-white/[0.05] font-semibold text-white focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
           />
         </div>
       </div>
@@ -165,7 +165,7 @@ export function PublicDashboardPage() {
           {assets.map((asset, i) => (
             <Card
               key={asset.sku}
-              className="animate-glass-in overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(2,6,23,0.35)]"
+              className="animate-glass-in overflow-hidden transition-all hover:-translate-y-1 hover:border-brand-500/50 hover:shadow-[0_16px_40px_rgba(0,0,0,0.40)]"
               style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
             >
               <div className="aspect-[4/3] w-full bg-ink-100">
@@ -183,8 +183,8 @@ export function PublicDashboardPage() {
                 )}
               </div>
               <CardContent className="space-y-2 p-4">
-                <h3 className="line-clamp-1 font-semibold text-[#1F2937]">{asset.name}</h3>
-                <p className="line-clamp-1 text-sm text-ink-500">
+                <h3 className="line-clamp-1 font-bold text-[#1F2937]">{asset.name}</h3>
+                <p className="line-clamp-1 text-sm font-semibold text-ink-500">
                   {asset.category ?? "Tanpa kategori"}
                   {[asset.brand, asset.model].filter(Boolean).length > 0 &&
                     ` • ${[asset.brand, asset.model].filter(Boolean).join(" ")}`}
@@ -201,20 +201,20 @@ export function PublicDashboardPage() {
                 </div>
                 <div className="space-y-1 pt-1 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-ink-500">Stok Baru</span>
-                    <b className="text-ok-600">
+                    <span className="font-semibold text-ink-500">Stok Baru</span>
+                    <b className="tnum font-extrabold text-ok-600">
                       {Number(asset.stock_baru ?? 0).toLocaleString("id-ID")}
                     </b>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-ink-500">Stok Retur</span>
-                    <b className="text-warn-600">
+                    <span className="font-semibold text-ink-500">Stok Retur</span>
+                    <b className="tnum font-extrabold text-warn-600">
                       {Number(asset.stock_retur ?? 0).toLocaleString("id-ID")}
                     </b>
                   </div>
                   <div className="flex items-center justify-between border-t border-ink-100 pt-1">
-                    <span className="font-medium text-ink-700">Total Stok</span>
-                    <b className="text-[#1F2937]">
+                    <span className="font-bold text-ink-700">Total Stok</span>
+                    <b className="tnum text-sm font-extrabold text-info-700">
                       {Number(asset.total_stock).toLocaleString("id-ID")}
                     </b>
                   </div>
@@ -232,13 +232,13 @@ export function PublicDashboardPage() {
             <button
               onClick={() => void loadAssets(assets.length, true)}
               disabled={loadingMore}
-              className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/20 disabled:opacity-50"
+              className="rounded-xl border border-white/10 bg-white/[0.05] px-4 py-2 text-sm font-bold text-white backdrop-blur transition-colors hover:border-brand-500/40 hover:bg-white/10 disabled:opacity-50"
             >
               {loadingMore ? "Memuat…" : "Muat lebih banyak"}
             </button>
           )}
           {lastUpdated && (
-            <p className="text-xs text-ink-300">
+            <p className="text-xs font-semibold text-ink-300">
               Terakhir diperbarui:{" "}
               {lastUpdated.toLocaleTimeString("id-ID", {
                 hour: "2-digit",

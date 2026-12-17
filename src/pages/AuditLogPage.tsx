@@ -329,23 +329,23 @@ export function AuditLogPage() {
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-2xl">
         <div className="space-y-1.5">
-          <Label htmlFor="flt-aksi" className="text-white">Filter aksi</Label>
+          <Label htmlFor="flt-aksi" className="text-xs font-extrabold uppercase tracking-wider text-white">Filter aksi</Label>
           <Input
             id="flt-aksi"
             value={aksiFilter}
             onChange={(e) => setAksiFilter(e.target.value)}
             placeholder="cth. create, update, delete…"
-            className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+            className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="flt-entitas" className="text-white">Filter tipe entitas</Label>
+          <Label htmlFor="flt-entitas" className="text-xs font-extrabold uppercase tracking-wider text-white">Filter tipe entitas</Label>
           <Input
             id="flt-entitas"
             value={entitasFilter}
             onChange={(e) => setEntitasFilter(e.target.value)}
             placeholder="cth. assets, inventory_items…"
-            className="border-white/15 bg-white/10 text-white placeholder:text-ink-300"
+            className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
           />
         </div>
       </div>
@@ -366,7 +366,7 @@ export function AuditLogPage() {
             size="sm"
             disabled={loadingMore}
             onClick={() => void fetchLogs(logs.length)}
-            className="border-white/20 bg-white/10 text-white hover:bg-white/15 hover:text-white"
+            className="border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/40 hover:bg-white/10 hover:text-white"
           >
             {loadingMore ? "Memuat…" : `Muat ${AUDIT_PAGE_SIZE} log lebih lama`}
           </Button>
@@ -399,7 +399,7 @@ export function AuditLogPage() {
             <TableBody>
               {changed.map((d) => (
                 <TableRow key={d.key}>
-                  <TableCell className="font-medium">{fieldLabel(d.key)}</TableCell>
+                  <TableCell className="font-bold">{fieldLabel(d.key)}</TableCell>
                   <TableCell className="break-words">{formatValue(d.key, d.old, lookups)}</TableCell>
                   <TableCell className="break-words">{formatValue(d.key, d.next, lookups)}</TableCell>
                 </TableRow>
@@ -431,7 +431,7 @@ export function AuditLogPage() {
               <TableBody>
                 {record.map((r) => (
                   <TableRow key={r.key}>
-                    <TableCell className="font-medium">{fieldLabel(r.key)}</TableCell>
+                    <TableCell className="font-bold">{fieldLabel(r.key)}</TableCell>
                     <TableCell className="break-words">{formatValue(r.key, r.value, lookups)}</TableCell>
                   </TableRow>
                 ))}
