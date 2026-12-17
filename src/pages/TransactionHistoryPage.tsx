@@ -4,7 +4,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { fetchAllPages } from "../lib/supabasePagination";
+import { chunkArray, fetchAllPages } from "../lib/supabasePagination";
+import { displayResi } from "../lib/transactionLogRpc";
 import {
   fetchTransactionHistoryPage,
   type TransactionHistoryDocRow,
@@ -96,7 +97,9 @@ type LineRow = {
   status_aset: string | null;
   notes: string | null;
   created_at: string;
-  tx: { doc_number: string; transaction_date: string; type: TransactionType; status: TransactionStatus } | null;
+  tx: { doc_number: string; transaction_date: string; type: TransactionType; status: TransactionStatus; reference?: string | null } | null;
+  /** Reference transaksi (No SJ/PO manual) untuk kolom No Resi / No SJ. */
+  reference: string;
   item: { sku: string; name: string } | null;
   /** Kolom datar agar pencarian DataTable (getValue) bisa menemukan nama barang / nomor dokumen / tipe. */
   itemName: string;
@@ -152,7 +155,41 @@ function toLineRow(r: TransactionHistoryLineRow): LineRow {
     itemName: r.itemNameFull,
     docNumber: r.docNumber,
     typeLabel: r.typeLabel,
+    // RPC baris tidak membawa reference; diisi enrichLineReferences().
+    reference: "",
   };
+}
+
+/**
+ * Isi reference (No SJ/PO) baris rincian dari transaksi induknya — query
+ * baca tampilan saja, RPC/data tidak diubah. Gagal = reference tetap
+ * kosong (kolom tampil seperti sebelumnya), tidak menggagalkan halaman.
+ */
+async function enrichLineReferences(rows: LineRow[]): Promise<LineRow[]> {
+  const need = rows.filter((r) => !(r.resi ?? "").trim() && !r.reference);
+  if (need.length === 0) return rows;
+  const refById = new Map<string, string>();
+  try {
+    for (const batch of chunkArray(need.map((r) => r.id), 100)) {
+      const { data, error } = await supabase
+        .from("inventory_transaction_items")
+        .select("id, inventory_transactions(reference)")
+        .in("id", batch);
+      if (error) throw error;
+      for (const row of (data ?? []) as {
+        id: string;
+        inventory_transactions: { reference: string | null } | { reference: string | null }[] | null;
+      }[]) {
+        const tx = Array.isArray(row.inventory_transactions)
+          ? row.inventory_transactions[0]
+          : row.inventory_transactions;
+        if (tx?.reference) refById.set(row.id, tx.reference);
+      }
+    }
+  } catch {
+    return rows;
+  }
+  return rows.map((r) => ({ ...r, reference: refById.get(r.id) ?? r.reference }));
 }
 
 /** Normalisasi pencarian toleran — sama seperti RPC & DataTable. */
@@ -172,6 +209,7 @@ function matchesDocSearch(row: DocRow, query: string): boolean {
     row.type,
     row.status,
     row.locationText,
+    row.reference,
     row.created_by,
   ].some((v) => v != null && normSearch(String(v)).includes(q));
 }
@@ -185,6 +223,7 @@ function matchesLineSearch(row: LineRow, query: string): boolean {
     String(row.qty),
     row.typeLabel,
     row.resi,
+    displayResi(row),
     row.gerai,
     row.status_aset,
     row.docNumber,
@@ -279,7 +318,7 @@ export function TransactionHistoryPage() {
           .from("inventory_transaction_items")
           .select(
             "id, qty, resi, gerai, status_aset, notes, created_at, " +
-              "inventory_transactions!inner(doc_number, transaction_date, type, status), " +
+              "inventory_transactions!inner(doc_number, transaction_date, type, status, reference), " +
               "inventory_items!inner(sku, name)"
           )
           .order("created_at", { ascending: false })
@@ -306,6 +345,7 @@ export function TransactionHistoryPage() {
         itemName: `${item?.name ?? ""} ${item?.sku ?? ""}`.trim(),
         docNumber: tx?.doc_number ?? "",
         typeLabel: tx ? TRANSACTION_TYPE_LABELS[tx.type] : "",
+        reference: tx?.reference ?? "",
       };
     });
   };
@@ -399,7 +439,7 @@ export function TransactionHistoryPage() {
           page: linePageIndex + 1,
           pageSize: linePageSize,
         });
-        setLineRows(res.rows.map((r) => toLineRow(r as TransactionHistoryLineRow)));
+        setLineRows(await enrichLineReferences(res.rows.map((r) => toLineRow(r as TransactionHistoryLineRow))));
         setLineTotal(res.totalCount);
         if (res.rows.length === 0 && linePageIndex > 0 && res.totalCount > 0) {
           setLinePageIndex(linePageIndex - 1);
@@ -504,7 +544,12 @@ export function TransactionHistoryPage() {
           "—"
         ),
     },
-    { header: "Resi", accessorKey: "resi", cell: ({ row }) => row.original.resi ?? "—" },
+    {
+      header: "No Resi / No SJ",
+      id: "resi",
+      accessorFn: (row) => displayResi(row),
+      cell: ({ row }) => displayResi(row.original) || "—",
+    },
     { header: "Gerai", accessorKey: "gerai", cell: ({ row }) => row.original.gerai ?? "—" },
     {
       header: "Status Asset",
@@ -537,7 +582,7 @@ export function TransactionHistoryPage() {
         pageSize: 10,
         exportMode: true,
       });
-      all = res.rows.map((r) => toLineRow(r as TransactionHistoryLineRow));
+      all = await enrichLineReferences(res.rows.map((r) => toLineRow(r as TransactionHistoryLineRow)));
     } catch {
       try {
         const legacy = await fetchLegacyLineRows();
@@ -561,7 +606,7 @@ export function TransactionHistoryPage() {
         SKU: r.item?.sku ?? "",
         Qty: r.qty,
         Tipe: r.tx ? TRANSACTION_TYPE_LABELS[r.tx.type] : "",
-        Resi: r.resi ?? "",
+        "No Resi / No SJ": displayResi(r),
         Gerai: r.gerai ?? "",
         "Status Asset": r.status_aset ?? "",
         "No Dokumen": r.tx?.doc_number ?? "",
@@ -811,7 +856,7 @@ export function TransactionHistoryPage() {
               columns={lineColumns}
               data={lineRows}
               loading={loading}
-              searchPlaceholder="Cari tanggal, barang, resi, gerai…"
+              searchPlaceholder="Cari tanggal, barang, resi/SJ, gerai…"
               searchValue={searchLine}
               onSearchChange={setSearchLine}
               emptyTitle="Tidak ada rincian"
@@ -893,7 +938,7 @@ export function TransactionHistoryPage() {
                       <TableHead>Nama</TableHead>
                       <TableHead className="text-right">Qty</TableHead>
                       <TableHead>Status Asset</TableHead>
-                      <TableHead>Resi</TableHead>
+                      <TableHead>Resi / SJ</TableHead>
                       <TableHead>Gerai</TableHead>
                       <TableHead className="text-right">Harga Satuan</TableHead>
                     </TableRow>
@@ -907,7 +952,7 @@ export function TransactionHistoryPage() {
                         <TableCell>{it.inventory_items?.name ?? "—"}</TableCell>
                         <TableCell className="text-right">{formatQty(it.qty)}</TableCell>
                         <TableCell>{it.status_aset ?? "—"}</TableCell>
-                        <TableCell className="max-w-[160px] truncate" title={it.resi ?? ""}>{it.resi ?? "—"}</TableCell>
+                        <TableCell className="max-w-[160px] truncate" title={displayResi({ resi: it.resi ?? "", reference: selected.reference ?? "" })}>{displayResi({ resi: it.resi ?? "", reference: selected.reference ?? "" }) || "—"}</TableCell>
                         <TableCell>{it.gerai ?? "—"}</TableCell>
                         <TableCell className="text-right">
                           {formatQty(it.unit_price)}

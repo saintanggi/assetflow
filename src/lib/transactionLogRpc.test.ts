@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildTransactionLogRpcArgs,
   classifyJenisStok,
+  displayResi,
   fetchTransactionDetailRows,
   fetchTransactionLog,
   mapLedgerRowToLogRow,
@@ -260,5 +261,30 @@ describe("mapLedgerRowToLogRow + fetchTransactionDetailRows", () => {
   it("transaksi tanpa baris → array kosong", async () => {
     const rows = await fetchTransactionDetailRows(makeClient({}), "tx-kosong");
     expect(rows).toEqual([]);
+  });
+});
+
+describe("displayResi — kolom No Resi / No SJ", () => {
+  it("resi ada → resi yang tampil, reference diabaikan", () => {
+    expect(displayResi({ resi: "999007705313", reference: "SJ-123" })).toBe("999007705313");
+    expect(
+      displayResi({ resi: "999007705313\n999007705340", reference: "REQ-KIRIM/REQ-2026-000463" })
+    ).toBe("999007705313\n999007705340");
+  });
+
+  it("resi kosong + No SJ di reference → SJ yang tampil", () => {
+    expect(displayResi({ resi: "", reference: "SJ-C250394" })).toBe("SJ-C250394");
+    expect(displayResi({ resi: "  ", reference: "  PO-3100012892  " })).toBe("PO-3100012892");
+  });
+
+  it("reference internal tidak bocor ke kolom", () => {
+    expect(displayResi({ resi: "", reference: "REQ-KIRIM/REQ-2026-000463" })).toBe("");
+    expect(displayResi({ resi: "", reference: "KOREKSI-ADMIN/2026-12-16" })).toBe("");
+    expect(displayResi({ resi: "", reference: "req-kirim/REQ-2026-000463" })).toBe("");
+  });
+
+  it("keduanya kosong → kosong", () => {
+    expect(displayResi({ resi: "", reference: "" })).toBe("");
+    expect(displayResi({ resi: " ", reference: " " })).toBe("");
   });
 });

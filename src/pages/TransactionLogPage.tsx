@@ -13,6 +13,7 @@ import { exportToExcel } from "../lib/excel";
 import { sortLogRowsOldestFirst } from "../lib/transactionLog";
 import {
   classifyJenisStok,
+  displayResi,
   fetchTransactionDetailRows,
   fetchTransactionLog,
   TRANSACTION_LOG_EXPORT_LIMIT,
@@ -209,9 +210,10 @@ export function TransactionLogPage() {
       cell: ({ row }) => row.original.ticket || "—",
     },
     {
-      header: "No Resi",
-      accessorKey: "resi",
-      cell: ({ row }) => row.original.resi || "—",
+      header: "No Resi / No SJ",
+      id: "resi",
+      accessorFn: (row) => displayResi(row),
+      cell: ({ row }) => displayResi(row.original) || "—",
     },
     {
       header: "Kode",
@@ -379,7 +381,7 @@ export function TransactionLogPage() {
           Ticket: r.ticket,
           "No Dokumen": r.docNumber,
           Tipe: txnTypeLabel(r.txnType),
-          "No Resi": r.resi,
+          "No Resi / No SJ": displayResi(r),
           Gerai: r.gerai,
           SKU: r.sku,
           Barcode: r.barcode,
@@ -519,7 +521,7 @@ export function TransactionLogPage() {
             onSearchChange={setSearchQuery}
             compact
             onRowClick={setDetailRow}
-            searchPlaceholder="Cari tanggal, tiket, resi, barang, gerai, jenis stok…"
+            searchPlaceholder="Cari tanggal, tiket, resi/SJ, barang, gerai, jenis stok…"
             emptyTitle="Tidak ada log"
             emptyDescription="Belum ada pergerakan barang pada filter saat ini."
             pageSize={pageSize}
@@ -563,8 +565,8 @@ export function TransactionLogPage() {
                 <dd className="font-medium">{detailRow.ticket || "—"}</dd>
               </div>
               <div>
-                <dt className="text-ink-500">No Resi</dt>
-                <dd className="font-medium">{detailRow.resi || "—"}</dd>
+                <dt className="text-ink-500">No Resi / No SJ</dt>
+                <dd className="font-medium">{displayResi(detailRow) || "—"}</dd>
               </div>
               <div>
                 <dt className="text-ink-500">Lokasi</dt>
@@ -615,7 +617,7 @@ export function TransactionLogPage() {
                     <TableHead className="text-right">Perubahan</TableHead>
                     <TableHead className="text-right">Stok Setelah</TableHead>
                     <TableHead>Status Asset</TableHead>
-                    <TableHead>Resi</TableHead>
+                    <TableHead>Resi / SJ</TableHead>
                     <TableHead>Gerai</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -649,8 +651,8 @@ export function TransactionLogPage() {
                             <span className="ml-1 text-[10px] text-warn-100">(koreksi)</span>
                           )}
                         </TableCell>
-                        <TableCell className="max-w-[160px] truncate" title={r.resi}>
-                          {r.resi || "—"}
+                        <TableCell className="max-w-[160px] truncate" title={displayResi(r)}>
+                          {displayResi(r) || "—"}
                         </TableCell>
                         <TableCell>{r.gerai || "—"}</TableCell>
                       </TableRow>

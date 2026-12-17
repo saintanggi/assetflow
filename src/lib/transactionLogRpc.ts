@@ -67,6 +67,28 @@ export function classifyJenisStok(code: string): { label: string; variant: "succ
   return null;
 }
 
+/**
+ * Nilai tampil kolom "No Resi / No SJ" Log Transaksi.
+ *
+ * Resi pengiriman tampil apa adanya. Transaksi manual Barang Masuk/Keluar
+ * tidak punya resi — No SJ/PO yang diinput di kolom Referensi
+ * (inventory_transactions.reference) yang ditampilkan, supaya enak dicari
+ * tanpa membuka detail. Reference internal sistem (REQ-KIRIM/… dari upload
+ * pengiriman, KOREKSI-ADMIN/… dari koreksi jenis stok) TIDAK boleh bocor
+ * ke kolom ini.
+ */
+export function displayResi(row: {
+  resi?: string | null;
+  reference?: string | null;
+}): string {
+  const resi = (row.resi ?? "").trim();
+  if (resi) return resi;
+  const reference = (row.reference ?? "").trim();
+  if (!reference) return "";
+  if (/^(REQ-KIRIM|KOREKSI-ADMIN)\//i.test(reference)) return "";
+  return reference;
+}
+
 /** Bangun argumen RPC dari state filter halaman (halaman 1-based). */
 export function buildTransactionLogRpcArgs(
   filters: TransactionLogFilters,
