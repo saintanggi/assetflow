@@ -207,7 +207,7 @@ function StatTile({
       className={cn("animate-glass-in relative overflow-hidden", to && "h-full")}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-500/70 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-brand-600/60" />
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div>
@@ -590,7 +590,7 @@ export function DashboardPage() {
       {/* Command header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-brand-600" />
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-[26px] font-extrabold tracking-tight text-white">
               Command Center
@@ -837,7 +837,7 @@ export function DashboardPage() {
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-800 transition-all"
+                    className="h-full rounded-full bg-brand-600 transition-all"
                     style={{ width: `${Math.max(4, (l.qty / maxLoc) * 100)}%` }}
                   />
                 </div>

@@ -102,7 +102,7 @@ export function PublicAssetDetailPage() {
               action={
                 <Link
                   to="/publik"
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-4 py-2 text-sm font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-all"
                 >
                   Lihat katalog publik
                 </Link>

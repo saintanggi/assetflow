@@ -46,7 +46,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const DARK_OUTLINE_BTN =
-  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/60 hover:bg-white/10 hover:text-white";
 
 /* Badge jenis stok: token teks ikut tema (terang di mode gelap, tua di mode
  * terang) supaya tulisan tetap tebal jelas kontras di kedua mode. */

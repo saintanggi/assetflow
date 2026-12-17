@@ -1824,7 +1824,7 @@ export function RequestDetailPage() {
                           {items.length > 1 && (
                             <Button
                               variant="outline"
-                              className="border-brand-500/40 bg-brand-500/10 text-brand-200 hover:border-brand-400/60 hover:bg-brand-500/20 hover:text-white"
+                              className="border-brand-500/40 bg-brand-500/10 text-brand-200 hover:border-brand-500/60 hover:bg-brand-500/20 hover:text-white"
                               size="sm"
                               onClick={() => setDeleteTarget(x)}
                               title="Hapus baris item (stok terkirim otomatis dikembalikan)"

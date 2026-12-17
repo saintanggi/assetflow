@@ -775,7 +775,7 @@ export function TransactionHistoryPage() {
                 onClick={() => switchView("dokumen")}
                 className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${
                   view === "dokumen"
-                    ? "bg-gradient-to-r from-brand-600 to-brand-800 text-[#ffffff] shadow-glow ring-1 ring-brand-500/40"
+                    ? "bg-brand-600 text-[#ffffff] ring-1 ring-brand-500/40"
                     : "bg-white/[0.05] font-bold text-ink-300 ring-1 ring-white/10 hover:bg-white/10 hover:text-white"
                 }`}
               >
@@ -785,7 +785,7 @@ export function TransactionHistoryPage() {
                 onClick={() => switchView("baris")}
                 className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${
                   view === "baris"
-                    ? "bg-gradient-to-r from-brand-600 to-brand-800 text-[#ffffff] shadow-glow ring-1 ring-brand-500/40"
+                    ? "bg-brand-600 text-[#ffffff] ring-1 ring-brand-500/40"
                     : "bg-white/[0.05] font-bold text-ink-300 ring-1 ring-white/10 hover:bg-white/10 hover:text-white"
                 }`}
               >

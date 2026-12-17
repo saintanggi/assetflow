@@ -113,10 +113,10 @@ export function ResetPasswordPage() {
       />
       <Card className="relative w-full max-w-md shadow-card">
         <CardHeader className="space-y-1">
-          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 shadow-glow">
+          <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600">
             <KeyRound className="h-5 w-5 text-[#ffffff]" />
           </div>
-          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-brand-600" />
           <CardTitle className="font-display text-2xl font-extrabold text-[#1F2937]">Atur kata sandi baru</CardTitle>
           <CardDescription>
             Masukkan kata sandi baru untuk akun Anda.
@@ -160,7 +160,7 @@ export function ResetPasswordPage() {
               </p>
               <Link
                 to="/lupa-password"
-                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-4 py-2 text-sm font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-all"
               >
                 Minta tautan baru
               </Link>

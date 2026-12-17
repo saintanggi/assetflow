@@ -319,7 +319,7 @@ export function GudangDigitalPage() {
     if (!loading && error) {
       return (
         <div className="space-y-5">
-          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-brand-600" />
           <h1 className="font-display text-[26px] font-extrabold tracking-tight text-white">
             Gudang Digital
           </h1>
@@ -363,7 +363,7 @@ export function GudangDigitalPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-brand-600" />
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-[26px] font-extrabold tracking-tight text-white">
               Gudang Digital

@@ -7,8 +7,8 @@ type Size = "default" | "sm" | "lg" | "icon";
 
 const variantClasses: Record<Variant, string> = {
   default:
-    "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] font-extrabold shadow-glow hover:from-brand-600 hover:to-brand-800 active:to-brand-900",
-  destructive: "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] font-extrabold shadow-glow hover:from-brand-600 hover:to-brand-800 active:to-brand-900",
+    "bg-brand-600 text-[#ffffff] font-extrabold hover:bg-brand-700 active:bg-brand-800",
+  destructive: "bg-brand-600 text-[#ffffff] font-extrabold hover:bg-brand-700 active:bg-brand-800",
   outline: "border border-ink-200 bg-[#ffffff] text-[#1F2937] hover:bg-ink-50 hover:border-ink-300",
   secondary: "bg-ink-100 text-[#1F2937] hover:bg-ink-200",
   ghost: "text-ink-600 hover:bg-ink-100 hover:text-[#1F2937]",

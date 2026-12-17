@@ -180,7 +180,7 @@ export function LoginPage() {
           </div>
         </div>
         <div>
-          <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-2 h-[3px] w-12 rounded-full bg-brand-600" />
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-bold text-white">
             <ShieldCheck className="h-3.5 w-3.5 text-brand-100" />
             Sistem terpadu aset & gudang
@@ -224,7 +224,7 @@ export function LoginPage() {
               alt="Logo Inventory Warehouse"
               className="mb-3 h-12 w-12 rounded-xl shadow-soft lg:hidden"
             />
-            <div className="mb-2 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+            <div className="mb-2 h-[3px] w-12 rounded-full bg-brand-600" />
             <CardTitle className="font-display text-2xl font-extrabold text-[#1F2937]">Selamat datang kembali</CardTitle>
             <CardDescription>
               Masuk untuk mengakses command center operasional.
@@ -335,7 +335,7 @@ export function LoginPage() {
               ) : (
                 <Button
                   type="submit"
-                  className="h-12 w-full rounded-full bg-gradient-to-b from-brand-500 to-brand-700 text-base font-extrabold text-[#ffffff] shadow-glow transition-all duration-300 hover:from-brand-600 hover:to-brand-800 focus-visible:ring-brand-500"
+                  className="h-12 w-full rounded-full bg-brand-600 text-base font-extrabold text-[#ffffff] transition-all duration-300 focus-visible:ring-brand-500"
                   disabled={isSubmitting}
                 >
                   {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}

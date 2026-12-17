@@ -221,7 +221,7 @@ function NavEntry({
                 className={({ isActive }) =>
                   cn(
                     "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
-                    isActive && "bg-gradient-to-r from-brand-600 to-brand-800 font-extrabold text-[#ffffff] shadow-glow hover:text-[#ffffff]"
+                    isActive && "bg-brand-600 font-extrabold text-[#ffffff] hover:text-[#ffffff]"
                   )
                 }
               >
@@ -246,7 +246,7 @@ function NavEntry({
       className={({ isActive }) =>
         cn(
           "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-bold text-white/80 transition-colors hover:bg-white/10 hover:text-white",
-          isActive && "bg-gradient-to-r from-brand-600 to-brand-800 font-extrabold text-[#ffffff] shadow-glow hover:text-[#ffffff]",
+          isActive && "bg-brand-600 font-extrabold text-[#ffffff] hover:text-[#ffffff]",
           collapsed && "justify-center px-2"
         )
       }

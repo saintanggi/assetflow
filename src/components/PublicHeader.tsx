@@ -9,7 +9,7 @@ export function PublicHeader() {
           <img
             src="/favicon.svg"
             alt="Logo Inventory Warehouse"
-            className="h-9 w-9 shrink-0 rounded-xl shadow-glow ring-1 ring-brand-500/30"
+            className="h-9 w-9 shrink-0 rounded-xl ring-1 ring-brand-500/30"
           />
           <div className="min-w-0">
             <p className="truncate font-display text-[15px] font-extrabold leading-tight text-white">

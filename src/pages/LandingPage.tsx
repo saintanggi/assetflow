@@ -58,7 +58,7 @@ export function LandingPage() {
             alt="Logo Inventory Warehouse"
             className="mb-6 h-14 w-14 rounded-2xl shadow-soft"
           />
-          <div className="mb-5 h-[3px] w-12 rounded-full bg-gradient-to-r from-brand-500 to-brand-800" />
+          <div className="mb-5 h-[3px] w-12 rounded-full bg-brand-600" />
           <h1 className="font-display text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
             Inventory Warehouse
           </h1>
@@ -70,7 +70,7 @@ export function LandingPage() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               to="/publik"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-6 text-base font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-base font-extrabold text-[#ffffff] transition-all"
             >
               Lihat Katalog Publik
               <ArrowRight className="h-4 w-4" />
@@ -143,7 +143,7 @@ export function LandingPage() {
           </p>
           <Link
             to="/publik"
-            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-6 text-base font-extrabold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
+            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-base font-extrabold text-[#ffffff] transition-all"
           >
             Buka Katalog Publik
             <ArrowRight className="h-4 w-4" />

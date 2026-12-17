@@ -30,7 +30,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/60 hover:bg-white/10 hover:text-white";
 
 interface LabelItem {
   kind: "asset" | "item";
@@ -182,7 +182,7 @@ export function LabelPrintPage() {
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition",
               activeTab === "standard"
-                ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                ? "bg-brand-600 text-[#ffffff]"
                 : "text-ink-300 hover:bg-white/10 hover:text-white"
             )}
           >
@@ -194,7 +194,7 @@ export function LabelPrintPage() {
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition",
               activeTab === "serial"
-                ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                ? "bg-brand-600 text-[#ffffff]"
                 : "text-ink-300 hover:bg-white/10 hover:text-white"
             )}
           >

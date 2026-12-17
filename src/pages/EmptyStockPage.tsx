@@ -52,7 +52,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 const DARK_OUTLINE_BTN =
-  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/60 hover:bg-white/10 hover:text-white";
 
 const MOVEMENT_BADGE_CLASS: Record<MovementClass, string> = {
   fast: "border-brand-500/60 bg-brand-500/25 font-extrabold text-brand-100",
@@ -175,7 +175,7 @@ export function EmptyStockPage() {
         cell: ({ row }) => (
           <Link
             to={`/persediaan/${row.original.itemId}`}
-            className="font-mono text-xs text-brand-300 hover:underline"
+            className="font-mono text-xs text-brand-500 hover:underline"
           >
             {row.original.sku}
           </Link>
@@ -379,7 +379,7 @@ export function EmptyStockPage() {
       {/* 4 Kartu KPI */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <button type="button" className="text-left" onClick={() => { setScope("total"); setMovement("all"); }}>
-          <GlassCard className={cn(scope === "total" && movement === "all" && "border-brand-400/50 bg-white/[0.11]")}>
+          <GlassCard className={cn(scope === "total" && movement === "all" && "border-brand-500/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
@@ -396,7 +396,7 @@ export function EmptyStockPage() {
         </button>
 
         <button type="button" className="text-left" onClick={() => { setScope("ready"); setMovement("all"); }}>
-          <GlassCard className={cn(scope === "ready" && movement === "all" && "border-brand-400/50 bg-white/[0.11]")}>
+          <GlassCard className={cn(scope === "ready" && movement === "all" && "border-brand-500/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
@@ -413,7 +413,7 @@ export function EmptyStockPage() {
         </button>
 
         <button type="button" className="text-left" onClick={() => setMovement("fast")}>
-          <GlassCard className={cn(movement === "fast" && "border-brand-400/50 bg-white/[0.11]")}>
+          <GlassCard className={cn(movement === "fast" && "border-brand-500/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
@@ -430,7 +430,7 @@ export function EmptyStockPage() {
         </button>
 
         <button type="button" className="text-left" onClick={() => setMovement("slow")}>
-          <GlassCard className={cn(movement === "slow" && "border-brand-400/50 bg-white/[0.11]")}>
+          <GlassCard className={cn(movement === "slow" && "border-brand-500/50 bg-white/[0.11]")}>
             <CardContent className="flex items-center justify-between pt-6">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">
@@ -461,8 +461,8 @@ export function EmptyStockPage() {
                   className={cn(
                     "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
                     scope === sc
-                      ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
-                      : "border border-white/10 bg-white/[0.05] text-ink-300 hover:border-brand-400/60 hover:bg-white/10 hover:text-white"
+                      ? "bg-brand-600 text-[#ffffff]"
+                      : "border border-white/10 bg-white/[0.05] text-ink-300 hover:border-brand-500/60 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {sc === "total"
@@ -485,7 +485,7 @@ export function EmptyStockPage() {
                   className={cn(
                     "rounded-md px-2.5 py-1 font-bold transition-colors",
                     days === d
-                      ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                      ? "bg-brand-600 text-[#ffffff]"
                       : "bg-white/[0.05] text-ink-300 hover:bg-white/10 hover:text-white"
                   )}
                 >
@@ -506,8 +506,8 @@ export function EmptyStockPage() {
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-bold transition-colors",
                     movement === mv
-                      ? "bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
-                      : "border border-white/10 bg-white/[0.05] text-ink-300 hover:border-brand-400/60 hover:bg-white/10 hover:text-white"
+                      ? "bg-brand-600 text-[#ffffff]"
+                      : "border border-white/10 bg-white/[0.05] text-ink-300 hover:border-brand-500/60 hover:bg-white/10 hover:text-white"
                   )}
                 >
                   {mv === "all" ? "Semua Pergerakan" : MOVEMENT_SHORT_LABELS[mv]}

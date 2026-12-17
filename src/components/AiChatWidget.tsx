@@ -40,7 +40,7 @@ function FileDownloadButton({ file }: { file: ChatFile }) {
           toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.")
         )
       }
-      className="mt-2 flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 px-2.5 py-1.5 text-xs font-bold text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800"
+      className="mt-2 flex items-center gap-1.5 rounded-xl bg-brand-600 px-2.5 py-1.5 text-xs font-bold text-[#ffffff] transition-all"
     >
       <Download className="h-3.5 w-3.5" />
       Unduh {file.nama_file} ({file.baris.length} baris)
@@ -117,7 +117,7 @@ export function AiChatWidget() {
           aria-label="Tanya Agent"
           className="fixed bottom-[7.5rem] right-4 z-50 flex h-[min(480px,calc(100dvh-11rem))] w-[calc(100vw-2rem)] max-w-[380px] flex-col overflow-hidden rounded-xl border border-white/10 bg-shell/95 shadow-[0_18px_48px_rgba(0,0,0,0.45)] backdrop-blur-xl print:hidden lg:bottom-24 lg:right-6"
         >
-          <div className="flex items-center gap-2.5 border-b border-white/10 bg-gradient-to-r from-brand-600/15 to-transparent px-4 py-3">
+          <div className="flex items-center gap-2.5 border-b border-white/10 bg-brand-600/15 px-4 py-3">
             <AgentMascot className="h-9 w-9 shrink-0 rounded-full" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-display text-sm font-extrabold text-white">Tanya Agent</p>
@@ -146,7 +146,7 @@ export function AiChatWidget() {
                   className={cn(
                     "max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm font-medium leading-relaxed",
                     m.role === "user"
-                      ? "rounded-br-md bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow"
+                      ? "rounded-br-md bg-brand-600 text-[#ffffff]"
                       : m.isError
                         ? "rounded-bl-md border border-warn-500/40 bg-warn-500/10 text-white"
                         : "rounded-bl-md border border-white/10 bg-white/[0.07] text-white"
@@ -213,7 +213,7 @@ export function AiChatWidget() {
               type="submit"
               disabled={sending || !input.trim()}
               aria-label="Kirim pertanyaan"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-brand-500 to-brand-700 text-[#ffffff] shadow-glow transition-all hover:from-brand-600 hover:to-brand-800 disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-[#ffffff] transition-all disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>
@@ -227,7 +227,7 @@ export function AiChatWidget() {
         aria-label={open ? "Tutup Agent" : "Tanya Agent"}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="group fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-gradient-to-b from-brand-500 to-brand-700 py-2.5 pl-2.5 pr-4 text-sm font-extrabold text-[#ffffff] shadow-glow transition-transform hover:scale-105 print:hidden lg:bottom-6 lg:right-6"
+        className="group fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-full bg-brand-600 py-2.5 pl-2.5 pr-4 text-sm font-extrabold text-[#ffffff] transition-transform hover:scale-105 print:hidden lg:bottom-6 lg:right-6"
       >
         {open ? (
           <X className="h-5 w-5" />

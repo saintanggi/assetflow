@@ -80,7 +80,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 /** Tombol outline di atas kaca gelap (ganti bawaan putih). */
 const DARK_OUTLINE_BTN =
-  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-400/60 hover:bg-white/10 hover:text-white";
+  "border-white/10 bg-white/[0.05] font-bold text-white hover:border-brand-500/60 hover:bg-white/10 hover:text-white";
 
 export function AssetFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -503,7 +503,7 @@ export function AssetFormPage() {
                 )}
                 <Label
                   htmlFor="photo"
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm font-bold text-white hover:border-brand-400/60 hover:bg-white/10"
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm font-bold text-white hover:border-brand-500/60 hover:bg-white/10"
                 >
                   <Upload className="h-4 w-4" />
                   {photoFile ? photoFile.name : "Pilih foto (opsional, maks 5 MB)"}
