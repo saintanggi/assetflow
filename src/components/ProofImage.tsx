@@ -93,7 +93,7 @@ export function ProofImage({ url, label, variant = "thumb" }: ProofImageProps) {
   const displayUrls = resolvedUrls.length === rawUrls.length ? resolvedUrls : rawUrls;
   if (displayUrls.length === 0) {
     return variant === "large" ? (
-      <p className="text-sm text-ink-300">Belum ada foto surat jalan.</p>
+      <p className="text-sm font-semibold text-[#4B5563]">Belum ada foto surat jalan.</p>
     ) : (
       <span className="text-ink-300">—</span>
     );

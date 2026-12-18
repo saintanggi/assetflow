@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { createContext, forwardRef, useContext } from "react";
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
 import { useTheme } from "../../context/ThemeContext";
@@ -9,10 +9,17 @@ export interface TableDarkProps {
   dark?: boolean;
 }
 
-/** Pakai tema aplikasi bila prop dark tidak diisi eksplisit. */
+/** Nilai dark dari <Table> induk — merambat ke TableHeader/TableRow/
+ *  TableHead di dalamnya supaya satu prop di <Table> cukup, mis.
+ *  <Table dark={false}> di dalam Dialog terang membuat seluruh tabel
+ *  terang walau tema aplikasi gelap. */
+const TableDarkContext = createContext<boolean | undefined>(undefined);
+
+/** Urutan: prop eksplisit di komponen ini > prop <Table> induk > tema. */
 function useDarkProp(dark?: boolean) {
   const { theme } = useTheme();
-  return dark ?? theme === "dark";
+  const inherited = useContext(TableDarkContext);
+  return dark ?? inherited ?? theme === "dark";
 }
 
 export const Table = forwardRef<
@@ -21,6 +28,7 @@ export const Table = forwardRef<
 >(({ className, dark: darkProp, ...props }, ref) => {
   const dark = useDarkProp(darkProp);
   return (
+  <TableDarkContext.Provider value={dark}>
   <div
     className={cn(
       "w-full overflow-x-auto rounded-xl border",
@@ -33,6 +41,7 @@ export const Table = forwardRef<
       {...props}
     />
   </div>
+  </TableDarkContext.Provider>
   );
 });
 Table.displayName = "Table";

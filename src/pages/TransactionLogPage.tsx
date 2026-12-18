@@ -609,7 +609,7 @@ export function TransactionLogPage() {
             </div>
             <div className="mt-4">
               <h3 className="mb-2 text-sm font-semibold">Rincian Barang</h3>
-              <Table>
+              <Table dark={false}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>SKU</TableHead>

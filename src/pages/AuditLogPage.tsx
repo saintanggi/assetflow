@@ -388,7 +388,7 @@ export function AuditLogPage() {
           </DialogDescription>
         </DialogHeader>
         {selected && action === "UPDATE" && changed.length > 0 && (
-          <Table>
+          <Table dark={false}>
             <TableHeader>
               <TableRow>
                 <TableHead>Field</TableHead>
@@ -421,7 +421,7 @@ export function AuditLogPage() {
             <h3 className="mb-2 text-sm font-semibold">
               {action === "DELETE" ? "Data yang dihapus" : "Data baru"}
             </h3>
-            <Table>
+            <Table dark={false}>
               <TableHeader>
                 <TableRow>
                   <TableHead>Field</TableHead>

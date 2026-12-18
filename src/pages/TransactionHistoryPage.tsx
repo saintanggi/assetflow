@@ -931,7 +931,7 @@ export function TransactionHistoryPage() {
               {detailLoading ? (
                 <p className="text-sm text-ink-500">Memuat rincian…</p>
               ) : (
-                <Table>
+                <Table dark={false}>
                   <TableHeader>
                     <TableRow>
                       <TableHead>SKU</TableHead>
