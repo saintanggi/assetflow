@@ -460,7 +460,10 @@ body {
   .agent-ring,
   .agent-eyes,
   .agent-antenna-dot,
-  .agent-online-dot {
+  .agent-online-dot,
+  .animate-bounce,
+  .animate-pulse,
+  .animate-ping {
     animation: none;
   }
   html {

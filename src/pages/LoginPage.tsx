@@ -272,7 +272,7 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 hover:text-ink-700"
+                    className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-ink-500 hover:text-ink-700"
                     aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -281,7 +281,7 @@ export function LoginPage() {
                 <div className="flex justify-end">
                   <Link
                     to="/lupa-password"
-                    className="text-xs font-bold text-brand-700 hover:text-brand-700"
+                    className="-my-2 px-1 py-3 text-xs font-bold text-brand-700 hover:text-brand-700"
                   >
                     Lupa kata sandi?
                   </Link>

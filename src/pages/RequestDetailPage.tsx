@@ -2,7 +2,7 @@ import { badgeDarkClass, requestItemStatusVariant, requestStatusVariant } from "
 import { useEffect, useMemo, useState } from "react";
 import type { HTMLAttributes } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, ClipboardPaste, PackageCheck, Pencil, Printer, ScanLine, Scissors, Send, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, Hourglass, ClipboardPaste, PackageCheck, Pencil, Printer, ScanLine, Scissors, Send, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { chunkArray } from "../lib/supabasePagination";
@@ -1312,8 +1312,9 @@ export function RequestDetailPage() {
                         </span>
                       </div>
                       {!selected && (
-                        <div className="mt-1 text-xs font-medium text-warn-100">
-                          ⏳ Tidak dikirim — masuk Sisa Belum Terkirim
+                        <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-warn-100">
+                          <Hourglass className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                          Tidak dikirim — masuk Sisa Belum Terkirim
                         </div>
                       )}
                     </div>
@@ -1843,8 +1844,9 @@ export function RequestDetailPage() {
                       {terkirim.length > 0 && (
                         <tr className="bg-ok-500/15">
                           <td colSpan={colSpan} className="py-2 pr-3">
-                            <span className="text-xs font-bold uppercase tracking-wide text-ok-100">
-                              ✅ Sudah Terkirim ({terkirim.length} item)
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ok-100">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                              Sudah Terkirim ({terkirim.length} item)
                             </span>
                           </td>
                         </tr>
@@ -1853,8 +1855,9 @@ export function RequestDetailPage() {
                       {belum.length > 0 && (
                         <tr className="bg-warn-500/15">
                           <td colSpan={colSpan} className="py-2 pr-3">
-                            <span className="text-xs font-bold uppercase tracking-wide text-warn-100">
-                              ⏳ Sisa Belum Terkirim ({belum.length} item)
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-warn-100">
+                              <Hourglass className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                              Sisa Belum Terkirim ({belum.length} item)
                             </span>
                           </td>
                         </tr>
