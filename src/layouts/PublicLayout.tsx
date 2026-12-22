@@ -20,14 +20,14 @@ export function PublicLayout() {
         }
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex min-h-11 items-center gap-2.5 py-1">
             <img
               src="/favicon.svg"
               alt="Logo Inventory Warehouse"
               className="h-9 w-9 rounded-xl ring-1 ring-brand-500/30"
             />
             <span
-              className={`font-display text-lg font-extrabold ${dark ? "text-white" : "text-[#1F2937]"}`}
+              className={`hidden whitespace-nowrap font-display text-base font-extrabold min-[420px]:inline min-[420px]:text-lg ${dark ? "text-white" : "text-[#1F2937]"}`}
             >
               Inventory Warehouse
             </span>
@@ -35,7 +35,7 @@ export function PublicLayout() {
           <nav className="flex items-center gap-2 sm:gap-4">
             <Link
               to="/publik"
-              className={`text-sm font-bold ${
+              className={`flex min-h-11 items-center whitespace-nowrap px-1 py-3 text-sm font-bold ${
                 dark ? "text-ink-300 hover:text-white" : "text-ink-500 hover:text-brand-700"
               }`}
             >
@@ -43,7 +43,7 @@ export function PublicLayout() {
             </Link>
             <Link
               to="/login"
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-colors"
+              className="flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-3 text-sm font-extrabold text-[#ffffff] transition-colors"
             >
               Masuk
             </Link>

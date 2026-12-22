@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ImageOff, PackageSearch, Search } from "lucide-react";
+import { ImageOff, PackageSearch, Search, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { Input } from "../components/ui/input";
@@ -8,6 +8,7 @@ import { Badge } from "../components/ui/badge";
 import { Skeleton } from "../components/ui/skeleton";
 import { Card, CardContent } from "../components/ui/card";
 import { PublicHeader } from "../components/PublicHeader";
+import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
 import type {
@@ -27,6 +28,7 @@ export function PublicDashboardPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 400);
@@ -69,8 +71,12 @@ export function PublicDashboardPage() {
     });
     if (error) {
       toast.error("Gagal memuat katalog aset");
-      if (!append) setAssets([]);
+      if (!append) {
+        setAssets([]);
+        setLoadError(true);
+      }
     } else {
+      setLoadError(false);
       const rows = (data ?? []) as PublicInventoryItem[];
       setAssets((prev) => (append ? [...prev, ...rows] : rows));
       setHasMore(rows.length === PAGE_SIZE);
@@ -123,7 +129,7 @@ export function PublicDashboardPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari nama, merek, atau model aset…"
-            className="border-white/10 bg-white/[0.05] pl-9 font-semibold text-white placeholder:text-ink-300 focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
+            className="h-11 border-white/10 bg-white/[0.05] pl-9 font-semibold text-white placeholder:text-ink-300 focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
           />
         </div>
         <div className="w-full sm:w-64">
@@ -132,7 +138,7 @@ export function PublicDashboardPage() {
             value={kategori}
             onValueChange={setKategori}
             options={categories.map((c) => ({ value: c.id, label: c.name }))}
-            className="border-white/10 bg-white/[0.05] font-semibold text-white focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
+            className="h-11 border-white/10 bg-white/[0.05] font-semibold text-white focus-visible:border-brand-500 focus-visible:ring-brand-500/25"
           />
         </div>
       </div>
@@ -152,12 +158,26 @@ export function PublicDashboardPage() {
       ) : assets.length === 0 ? (
         <Card>
           <CardContent>
-            <EmptyState
-              dark={false}
-              icon={PackageSearch}
-              title="Tidak ada aset ditemukan"
-              description="Coba ubah kata kunci pencarian atau filter kategori."
-            />
+            {loadError ? (
+              <EmptyState
+                dark={false}
+                icon={WifiOff}
+                title="Katalog gagal dimuat"
+                description="Koneksi ke server bermasalah. Ini bukan berarti katalog kosong."
+                action={
+                  <Button type="button" className="min-h-11" onClick={() => void loadAssets(0, false)}>
+                    Coba lagi
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                dark={false}
+                icon={PackageSearch}
+                title="Tidak ada aset ditemukan"
+                description="Coba ubah kata kunci pencarian atau filter kategori."
+              />
+            )}
           </CardContent>
         </Card>
       ) : (
