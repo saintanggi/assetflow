@@ -11,7 +11,7 @@ import { buildSearchPattern } from "./format.js";
 import { chunkArray, fetchAllPages } from "./supabasePagination.js";
 
 export const NIM_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
-export const NIM_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+export const NIM_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 
 const MAX_TOOL_ROUNDS = 3;
 const MAX_HISTORY = 10;
