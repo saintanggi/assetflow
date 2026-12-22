@@ -79,7 +79,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -759,7 +759,7 @@ export function StokKondisiPage({ kondisi }: { kondisi: KondisiStok }) {
           </div>
           <div className="space-y-1.5">
             <Label>Keterangan</Label>
-            <Input
+            <Input aria-label="Keterangan perpindahan stok"
               value={moveNotes}
               onChange={(e) => setMoveNotes(e.target.value)}
               placeholder="cth: Selesai perbaikan teknisi"

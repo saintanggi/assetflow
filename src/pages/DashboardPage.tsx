@@ -125,7 +125,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -214,7 +214,7 @@ function StatTile({
             <p className={cn("text-xs font-extrabold uppercase tracking-widest", toneClass)}>
               {label}
               {to && (
-                <ArrowUpRight className="ml-1 inline-block h-3.5 w-3.5 -translate-x-0.5 align-[-2px] text-ink-300 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
+                <ArrowUpRight className="ml-1 inline-block h-3.5 w-3.5 -translate-x-0.5 align-[-2px] text-ink-300 opacity-0 transition-[transform,opacity] duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
               )}
             </p>
             <p className="tnum mt-2 text-4xl font-extrabold tracking-tight text-white">
@@ -243,7 +243,7 @@ function StatTile({
     <Link
       to={to}
       aria-label={`${label} — lihat detail`}
-      className="group block h-full cursor-pointer rounded-xl transition-all duration-300 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 active:scale-[0.98]"
+      className="group block h-full cursor-pointer rounded-xl transition-[transform,box-shadow] duration-300 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 active:scale-[0.98]"
     >
       {card}
     </Link>
@@ -837,7 +837,7 @@ export function DashboardPage() {
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-brand-600 transition-all"
+                    className="h-full rounded-full bg-brand-600 transition-colors"
                     style={{ width: `${Math.max(4, (l.qty / maxLoc) * 100)}%` }}
                   />
                 </div>

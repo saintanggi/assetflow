@@ -49,7 +49,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -399,14 +399,14 @@ export function StockOpnamePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative w-full sm:w-56">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-                    <Input
+                    <Input aria-label="Filter SKU atau nama barang"
                       className="rounded-xl border-white/10 bg-white/10 pl-9 text-white placeholder:text-ink-300 font-semibold"
                       placeholder="Filter SKU / nama barang…"
                       value={lineFilter}
                       onChange={(e) => setLineFilter(e.target.value)}
                     />
                   </div>
-                  <Input
+                  <Input aria-label="Scan barcode atau SKU untuk tambah satu"
                     className="rounded-xl w-52 border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                     placeholder="Scan barcode / SKU (+1)…"
                     value={scanInput}

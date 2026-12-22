@@ -110,7 +110,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -722,7 +722,7 @@ export function ReportsPage() {
         (isSuperAdmin ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div>
-              <h2 className="mb-3 border-l-[3px] border-brand-600 pl-2 text-sm font-extrabold uppercase tracking-wide text-white">Per Kategori</h2>
+              <h2 className="mb-3 border-l-[3px] border-brand-600 pl-2 text-base font-extrabold text-white">Per Kategori</h2>
               <DataTable
                 loading={loading}
                 searchPlaceholder="Cari kategori…"
@@ -738,7 +738,7 @@ export function ReportsPage() {
               />
             </div>
             <div>
-              <h2 className="mb-3 border-l-[3px] border-brand-600 pl-2 text-sm font-extrabold uppercase tracking-wide text-white">Per Departemen</h2>
+              <h2 className="mb-3 border-l-[3px] border-brand-600 pl-2 text-base font-extrabold text-white">Per Departemen</h2>
               <DataTable
                 loading={loading}
                 searchPlaceholder="Cari departemen…"

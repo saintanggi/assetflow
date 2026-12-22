@@ -969,7 +969,7 @@ export function TransactionForm({
             className="grid gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-3 sm:grid-cols-[1fr_140px_44px]"
           >
             <div className="relative">
-              <Input
+              <Input aria-label="Cari SKU atau nama barang"
                 placeholder="Ketik SKU / nama barang…"
                 value={row.query}
                 onChange={(e) => handleQueryChange(row.key, e.target.value)}

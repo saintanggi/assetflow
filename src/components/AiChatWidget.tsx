@@ -40,7 +40,7 @@ function FileDownloadButton({ file }: { file: ChatFile }) {
           toast.error("Gagal memuat pustaka Excel. Periksa koneksi lalu coba lagi.")
         )
       }
-      className="mt-2 flex items-center gap-1.5 rounded-xl bg-brand-600 px-2.5 py-1.5 text-xs font-bold text-[#ffffff] transition-all"
+      className="mt-2 flex items-center gap-1.5 rounded-xl bg-brand-600 px-2.5 py-1.5 text-xs font-bold text-[#ffffff] transition-colors"
     >
       <Download className="h-3.5 w-3.5" />
       Unduh {file.nama_file} ({file.baris.length} baris)
@@ -213,7 +213,7 @@ export function AiChatWidget() {
               type="submit"
               disabled={sending || !input.trim()}
               aria-label="Kirim pertanyaan"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-[#ffffff] transition-all disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-[#ffffff] transition-[background-color,opacity] disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>

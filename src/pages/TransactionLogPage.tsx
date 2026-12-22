@@ -55,7 +55,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -648,7 +648,7 @@ export function TransactionLogPage() {
                         <TableCell>
                           {r.statusAset || r.jenisStokLabel || "—"}
                           {r.corrected && (
-                            <span className="ml-1 text-[10px] text-warn-100">(koreksi)</span>
+                            <span className="ml-1 text-[11px] font-semibold text-warn-100">(koreksi)</span>
                           )}
                         </TableCell>
                         <TableCell className="max-w-[160px] truncate" title={displayResi(r)}>
@@ -726,7 +726,7 @@ export function TransactionLogPage() {
           </div>
           <div>
             <Label>Alasan koreksi</Label>
-            <Textarea
+            <Textarea aria-label="Alasan koreksi"
               className="mt-1"
               rows={2}
               placeholder="cth: seharusnya ASSET RETUR sesuai permintaan A2610140956"

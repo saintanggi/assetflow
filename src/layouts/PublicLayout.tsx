@@ -43,7 +43,7 @@ export function PublicLayout() {
             </Link>
             <Link
               to="/login"
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-all"
+              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-colors"
             >
               Masuk
             </Link>

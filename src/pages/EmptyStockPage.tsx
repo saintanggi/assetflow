@@ -43,7 +43,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -253,7 +253,7 @@ export function EmptyStockPage() {
             <Badge className={MOVEMENT_BADGE_CLASS[row.original.movementClass]}>
               {MOVEMENT_SHORT_LABELS[row.original.movementClass]}
             </Badge>
-            <div className="max-w-[200px] text-[11px] leading-snug text-ink-300">
+            <div className="max-w-[200px] text-xs leading-snug text-ink-300">
               {getRestockAdvice(row.original)}
             </div>
           </div>
@@ -518,7 +518,7 @@ export function EmptyStockPage() {
             {/* Pencarian */}
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-              <Input
+              <Input aria-label="Cari SKU, nama, merek, atau kategori"
                 className="border-white/15 bg-white/10 pl-9 text-white placeholder:text-ink-300"
                 placeholder="Cari SKU, nama, merek, kategori…"
                 value={search}
@@ -587,7 +587,7 @@ export function EmptyStockPage() {
                     </span>
                   )}
                 </div>
-                <div className="text-[11px] text-ink-300">{getRestockAdvice(r)}</div>
+                <div className="text-xs font-semibold text-ink-300">{getRestockAdvice(r)}</div>
               </div>
             )}
           />

@@ -657,7 +657,7 @@ export function DaftarBarcodePage() {
                   )}
                   <div className="max-h-96 overflow-auto rounded-xl border border-white/10">
                     <table className="w-full text-left text-sm">
-                      <thead className="sticky top-0 bg-shell text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
+                      <thead className="sticky top-0 bg-shell text-xs font-extrabold uppercase tracking-widest text-ink-300">
                         <tr>
                           <th className="px-3 py-2">Baris</th>
                           <th className="px-3 py-2">Barang</th>
@@ -780,7 +780,7 @@ export function DaftarBarcodePage() {
           <div className={`${GLASS_CARD} mt-6 overflow-hidden`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/10 text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
+                <thead className="border-b border-white/10 text-xs font-extrabold uppercase tracking-widest text-ink-300">
                   <tr>
                     <th className="px-4 py-3">Barang</th>
                     <th className="px-4 py-3">Kondisi</th>
@@ -890,7 +890,7 @@ export function DaftarBarcodePage() {
                                 <div className="space-y-2">
                                   <div className="overflow-x-auto rounded-xl border border-white/10">
                                     <table className="w-full text-left text-sm">
-                                      <thead className="bg-shell text-[11px] font-extrabold uppercase tracking-widest text-ink-300">
+                                      <thead className="bg-shell text-xs font-extrabold uppercase tracking-widest text-ink-300">
                                         <tr>
                                           <th className="px-3 py-2">Barcode</th>
                                           <th className="px-3 py-2">Status</th>

@@ -92,7 +92,7 @@ export function RequestItemEditDialog({
       <div className="grid gap-4 px-1 py-2 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
           <Label>Nama Barang</Label>
-          <Input
+          <Input aria-label="Nama barang pengganti"
             value={eItemQuery}
             onChange={(e) => onItemQueryChange(e.target.value)}
             placeholder="Ketik nama atau SKU barang pengganti…"

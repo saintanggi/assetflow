@@ -65,7 +65,7 @@ export function RequestAddItemDialog({
       <div className="space-y-3">
         <div className="space-y-1.5">
           <Label>Cari Barang</Label>
-          <Input
+          <Input aria-label="Cari barang"
             value={addQuery}
             onChange={(e) => onAddQueryChange(e.target.value)}
             placeholder="Ketik nama atau SKU barang…"

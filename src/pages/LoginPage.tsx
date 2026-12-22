@@ -174,7 +174,7 @@ export function LoginPage() {
             <p className="font-display text-lg font-extrabold leading-tight text-white">
               Inventory Warehouse
             </p>
-            <p className="text-xs font-extrabold uppercase tracking-widest text-brand-100">
+            <p className="text-xs font-extrabold text-brand-100">
               Command Center
             </p>
           </div>
@@ -204,7 +204,7 @@ export function LoginPage() {
                 key={t}
                 className="rounded-xl border border-white/10 bg-white/[0.05] p-3"
               >
-                <p className="font-display text-sm font-extrabold uppercase tracking-widest text-brand-100">{t}</p>
+                <p className="font-display text-sm font-extrabold text-brand-100">{t}</p>
                 <p className="mt-1 text-xs font-semibold text-ink-300">{d}</p>
               </div>
             ))}
@@ -244,7 +244,7 @@ export function LoginPage() {
                   />
                   <Label
                     htmlFor="username"
-                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-all duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-brand-700 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
+                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-[top,transform,font-size,color] duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-brand-700 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
                   >
                     Username
                   </Label>
@@ -265,7 +265,7 @@ export function LoginPage() {
                   />
                   <Label
                     htmlFor="password"
-                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-all duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-brand-700 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
+                    className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm font-normal text-ink-500 transition-[top,transform,font-size,color] duration-200 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold peer-focus:text-brand-700 peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:font-semibold"
                   >
                     Kata sandi
                   </Label>
@@ -335,7 +335,7 @@ export function LoginPage() {
               ) : (
                 <Button
                   type="submit"
-                  className="h-12 w-full rounded-full bg-brand-600 text-base font-extrabold text-[#ffffff] transition-all duration-300 focus-visible:ring-brand-500"
+                  className="h-12 w-full rounded-full bg-brand-600 text-base font-extrabold text-[#ffffff] transition-[background-color,box-shadow] duration-300 focus-visible:ring-brand-500"
                   disabled={isSubmitting}
                 >
                   {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}

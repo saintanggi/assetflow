@@ -234,7 +234,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -698,7 +698,7 @@ export function LiveStockPage() {
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-4">
             <div className="space-y-1.5">
-              <Label htmlFor="ls-wh" className="text-[11px] font-extrabold uppercase tracking-widest text-ink-300">Gudang</Label>
+              <Label htmlFor="ls-wh" className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Gudang</Label>
               <Select
                 id="ls-wh"
                 className="border-white/15 bg-white/10 text-white"
@@ -709,7 +709,7 @@ export function LiveStockPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ls-start" className="text-[11px] font-extrabold uppercase tracking-widest text-ink-300">Dari Tanggal</Label>
+              <Label htmlFor="ls-start" className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Dari Tanggal</Label>
               <Input
                 id="ls-start"
                 type="date"
@@ -719,7 +719,7 @@ export function LiveStockPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ls-end" className="text-[11px] font-extrabold uppercase tracking-widest text-ink-300">Sampai Tanggal</Label>
+              <Label htmlFor="ls-end" className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Sampai Tanggal</Label>
               <Input
                 id="ls-end"
                 type="date"

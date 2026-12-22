@@ -148,7 +148,7 @@ export function MfaSetup() {
             )}
             <div>
               <Label className="text-white">Kode 6 digit dari authenticator</Label>
-              <Input
+              <Input aria-label="Kode 6 digit dari authenticator"
                 inputMode="numeric"
                 maxLength={6}
                 placeholder="123456"

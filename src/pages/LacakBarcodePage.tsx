@@ -257,7 +257,7 @@ export function LacakBarcodePage() {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-white/10 bg-white/[0.05] backdrop-blur-xl">
               <CardContent className="p-5">
-                <h3 className="text-sm font-extrabold uppercase tracking-widest text-ink-300">
+                <h3 className="text-base font-extrabold text-white">
                   Riwayat Masuk
                 </h3>
                 <div className="mt-2 divide-y divide-white/10">
@@ -274,7 +274,7 @@ export function LacakBarcodePage() {
 
             <div className="rounded-xl border border-white/10 bg-white/[0.05] backdrop-blur-xl">
               <CardContent className="p-5">
-                <h3 className="text-sm font-extrabold uppercase tracking-widest text-ink-300">
+                <h3 className="text-base font-extrabold text-white">
                   Riwayat Keluar
                 </h3>
                 <div className="mt-2 divide-y divide-white/10">

@@ -31,7 +31,7 @@ const accentTitle: Record<NonNullable<StatCardProps["accent"]>, string> = {
 
 export function StatCard({ title, value, description, icon: Icon, accent = "neutral" }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]">
+    <div className="rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(2,6,23,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]">
       <CardContent className="flex items-start justify-between gap-4 p-5">
         <div className="min-w-0 space-y-1">
           <p className={cn("text-xs font-extrabold uppercase tracking-widest", accentTitle[accent])}>{title}</p>

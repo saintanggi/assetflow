@@ -352,7 +352,7 @@ function SidebarContent({
             <p className="truncate font-display text-[15px] font-bold leading-tight text-white">
               Inventory Warehouse
             </p>
-            <p className="text-xs uppercase tracking-widest text-ink-300">
+            <p className="text-xs font-semibold text-ink-300">
               Command Center
             </p>
           </div>
@@ -439,7 +439,7 @@ function GlobalSearch() {
         }
       }}
     >
-      <input
+      <input aria-label="Cari barang, permintaan, atau SKU"
         ref={inputRef}
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -545,7 +545,7 @@ function BottomNav({
               to={item.to}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-bold",
+                "relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-bold",
                 isActive ? "text-white" : "text-white/70"
               )}
             >
@@ -711,7 +711,7 @@ export function AppLayout(): ReactNode {
       {/* Sidebar desktop */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-screen shrink-0 border-r border-white/10 bg-shell/60 backdrop-blur-xl transition-all duration-200 lg:block print:hidden",
+          "sticky top-0 hidden h-screen shrink-0 border-r border-white/10 bg-shell/60 backdrop-blur-xl transition-[width] duration-200 lg:block print:hidden",
           collapsed ? "w-[76px]" : "w-[252px]"
         )}
       >
@@ -721,7 +721,7 @@ export function AppLayout(): ReactNode {
       {/* Sidebar mobile */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden print:hidden">
-          <div className="absolute inset-0 bg-ink-800/60 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
+          <button type="button" aria-label="Tutup menu" className="absolute inset-0 cursor-default bg-ink-800/60 backdrop-blur-[2px]" onClick={() => setMobileOpen(false)} />
           <aside className="absolute left-0 top-0 h-full w-[272px] border-r border-white/10 bg-shell/95 backdrop-blur-xl shadow-pop">
             <button
               type="button"
@@ -824,7 +824,7 @@ export function AppLayout(): ReactNode {
               {notifOpen && (
                 <div className="absolute right-0 mt-2 w-72 rounded-xl border border-white/15 bg-shell/95 p-3 shadow-pop backdrop-blur-xl">
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-ink-300">
+                    <span className="text-sm font-extrabold text-white">
                       Antrean Operasional
                     </span>
                     <button

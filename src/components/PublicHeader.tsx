@@ -15,7 +15,7 @@ export function PublicHeader() {
             <p className="truncate font-display text-[15px] font-extrabold leading-tight text-white">
               Inventory Warehouse
             </p>
-            <p className="text-xs font-extrabold uppercase tracking-widest text-brand-100">
+            <p className="text-xs font-extrabold text-brand-100">
               Katalog Aset Publik
             </p>
           </div>

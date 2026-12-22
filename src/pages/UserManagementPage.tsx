@@ -217,16 +217,16 @@ export function UserManagementPage() {
         <div className="grid gap-4 px-1 py-2">
           <div className="space-y-1.5">
             <Label>Username</Label>
-            <Input value={fUsername} onChange={(e) => setFUsername(e.target.value.toLowerCase())} placeholder="cth: helper1" />
+            <Input aria-label="Username" value={fUsername} onChange={(e) => setFUsername(e.target.value.toLowerCase())} placeholder="cth: helper1" />
             <p className="text-xs text-ink-500">Huruf kecil, angka, _ . - (3-30 karakter)</p>
           </div>
           <div className="space-y-1.5">
             <Label>Nama Tampilan</Label>
-            <Input value={fName} onChange={(e) => setFName(e.target.value)} placeholder="cth: Budi Helper" />
+            <Input aria-label="Nama tampilan" value={fName} onChange={(e) => setFName(e.target.value)} placeholder="cth: Budi Helper" />
           </div>
           <div className="space-y-1.5">
             <Label>Password</Label>
-            <Input type="password" value={fPassword} onChange={(e) => setFPassword(e.target.value)} placeholder="Minimal 6 karakter" />
+            <Input aria-label="Password" type="password" value={fPassword} onChange={(e) => setFPassword(e.target.value)} placeholder="Minimal 6 karakter" />
           </div>
           <div className="space-y-1.5">
             <Label>Role</Label>

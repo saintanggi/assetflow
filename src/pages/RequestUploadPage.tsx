@@ -67,7 +67,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -1469,27 +1469,29 @@ export function RequestUploadPage() {
             <CardTitle className="font-display text-base font-extrabold text-white">File Excel</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div
+            <button
+              type="button"
+              aria-label="Pilih file Excel dokumen pengiriman"
               onClick={() => fileRef.current?.click()}
-              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/10 bg-white/[0.05] p-8 text-center transition hover:border-brand-500/50 hover:bg-brand-500/5"
+              className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-white/10 bg-white/[0.05] p-8 text-center transition-colors hover:border-brand-500/50 hover:bg-brand-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <FileSpreadsheet className="h-10 w-10 text-brand-200" />
-              <p className="text-sm text-white">
+              <span className="block text-sm text-white">
                 {fileName || "Klik untuk pilih file .xlsx"}
-              </p>
-              <p className="text-xs text-ink-300">Format mengikuti template dokumen pengiriman</p>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".xlsx,.xls"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleFile(f);
-                  e.target.value = "";
-                }}
-              />
-            </div>
+              </span>
+              <span className="block text-xs text-ink-300">Format mengikuti template dokumen pengiriman</span>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".xlsx,.xls"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleFile(f);
+                e.target.value = "";
+              }}
+            />
 
             {preview && (
               <div className="space-y-3 rounded-xl border border-white/10 p-4">
@@ -1541,23 +1543,23 @@ export function RequestUploadPage() {
                 <div className="grid grid-cols-4 gap-3 text-center">
                   <div>
                     <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">{preview.kept.length}</p>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Baris diimpor</p>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-ink-300">Baris diimpor</p>
                   </div>
                   <div>
                     <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">{preview.groups}</p>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Permintaan</p>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-ink-300">Permintaan</p>
                   </div>
                   <div>
                     <p className="tnum font-display text-[27px] font-extrabold leading-tight text-white">
                       {preview.lines.reduce((s, l) => s + l.qty, 0)}
                     </p>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Total qty</p>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-ink-300">Total qty</p>
                   </div>
                   <div>
                     <p className={`tnum font-display text-[27px] font-extrabold leading-tight ${preview.unmatched.length > 0 ? "text-warn-100" : "text-brand-100"}`}>
                       {preview.unmatched.length}
                     </p>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-300">Barang baru</p>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-ink-300">Barang baru</p>
                   </div>
                 </div>
 

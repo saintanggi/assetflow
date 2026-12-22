@@ -23,7 +23,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -308,7 +308,7 @@ export function PurchaseOrderDetailPage() {
           <CardTitle className="font-extrabold text-white">Item PO</CardTitle>
           {canReceive && (
             <div className="flex flex-wrap items-center gap-2">
-              <Input
+              <Input aria-label="Scan atau ketik SKU atau barcode"
                 className="rounded-xl w-56 border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                 placeholder="Scan / ketik SKU atau barcode…"
                 value={scanInput}

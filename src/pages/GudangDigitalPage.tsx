@@ -32,7 +32,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -63,23 +63,23 @@ function PodCard({
       to={to}
       aria-label={`${tag} — ${title}`}
       className={cn(
-        "absolute block w-[132px] rounded-xl border border-white/10 bg-white/[0.05] p-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-500/40 sm:w-[170px] sm:p-3 lg:w-[210px]",
+        "absolute block w-[132px] rounded-xl border border-white/10 bg-white/[0.05] p-2.5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-brand-500/40 sm:w-[170px] sm:p-3 lg:w-[210px]",
         className
       )}
     >
-      <p className="text-[9px] font-extrabold uppercase tracking-widest text-brand-100 sm:text-[10px]">
+      <p className="text-[11px] font-extrabold text-brand-100">
         {tag}
       </p>
       <p className="mt-0.5 text-[13px] font-extrabold leading-tight text-white sm:text-sm">
         {title}
       </p>
-      <div className="mt-1 space-y-0.5 text-[11px] font-semibold leading-snug text-ink-300 sm:text-xs">
+      <div className="mt-1 space-y-0.5 text-xs font-semibold leading-snug text-ink-300">
         {children}
       </div>
       {status && (
         <span
           className={cn(
-            "mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold sm:text-[11px]",
+            "mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:text-xs",
             tone === "warn" ? "bg-warn-500/15 text-warn-100" : "bg-ok-500/15 text-ok-100"
           )}
         >

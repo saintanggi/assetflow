@@ -84,7 +84,7 @@ export function ForgotPasswordPage() {
               </p>
               <Link
                 to="/login"
-                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-all"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-extrabold text-[#ffffff] transition-colors"
               >
                 Kembali ke halaman masuk
               </Link>

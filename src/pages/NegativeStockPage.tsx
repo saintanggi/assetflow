@@ -37,7 +37,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-white/25 hover:bg-white/[0.09]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-white/25 hover:bg-white/[0.09]",
         className
       )}
       {...props}
@@ -330,7 +330,7 @@ export function NegativeStockPage() {
             </p>
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-              <Input
+              <Input aria-label="Cari SKU, nama barang, atau lokasi"
                 className="border-white/15 bg-white/10 pl-9 font-semibold text-white placeholder:text-ink-300"
                 placeholder="Cari SKU, nama barang, lokasi…"
                 value={search}

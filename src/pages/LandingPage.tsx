@@ -70,7 +70,7 @@ export function LandingPage() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               to="/publik"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-base font-extrabold text-[#ffffff] transition-all"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-base font-extrabold text-[#ffffff] transition-colors"
             >
               Lihat Katalog Publik
               <ArrowRight className="h-4 w-4" />
@@ -143,7 +143,7 @@ export function LandingPage() {
           </p>
           <Link
             to="/publik"
-            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-base font-extrabold text-[#ffffff] transition-all"
+            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-base font-extrabold text-[#ffffff] transition-colors"
           >
             Buka Katalog Publik
             <ArrowRight className="h-4 w-4" />

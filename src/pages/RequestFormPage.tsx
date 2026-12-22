@@ -28,7 +28,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -294,7 +294,7 @@ export function RequestFormPage() {
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-extrabold uppercase tracking-wider text-white">No Tiket</Label>
-            <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+            <Input aria-label="No tiket" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               value={ticketNo}
               onChange={(e) => setTicketNo(e.target.value)}
               placeholder="cth: A2609281981"
@@ -302,7 +302,7 @@ export function RequestFormPage() {
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Cabang / Gerai</Label>
-            <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+            <Input aria-label="Cabang atau gerai" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               value={branchName}
               onChange={(e) => setBranchName(e.target.value)}
               placeholder="cth: Jakarta Sortation"
@@ -310,7 +310,7 @@ export function RequestFormPage() {
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Kode Gerai (opsional)</Label>
-            <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+            <Input aria-label="Kode gerai, opsional" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               value={branchCode}
               onChange={(e) => setBranchCode(e.target.value)}
               placeholder="cth: JKT-SRT-01"
@@ -318,7 +318,7 @@ export function RequestFormPage() {
           </div>
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
             <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Catatan (opsional)</Label>
-            <Textarea className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+            <Textarea aria-label="Catatan, opsional" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Keterangan tambahan untuk admin gudang…"
@@ -340,7 +340,7 @@ export function RequestFormPage() {
             >
               <div className="relative lg:col-span-4">
                 <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Barang #{i + 1}</Label>
-                <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                <Input aria-label={`Barang ${i + 1}`} className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   value={r.query}
                   onChange={(e) => handleQueryChange(r.key, e.target.value)}
                   onBlur={() => setTimeout(() => updateRow(r.key, { open: false }), 150)}
@@ -395,7 +395,7 @@ export function RequestFormPage() {
               </div>
               <div className="lg:col-span-1">
                 <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Qty</Label>
-                <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                <Input aria-label="Qty" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   type="number"
                   min="0"
                   value={r.qty}
@@ -405,7 +405,7 @@ export function RequestFormPage() {
               </div>
               <div className="lg:col-span-2">
                 <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Type Barang</Label>
-                <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                <Input aria-label="Type barang" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   value={r.itemType}
                   onChange={(e) => updateRow(r.key, { itemType: e.target.value })}
                   placeholder="cth: Elektronik"
@@ -426,7 +426,7 @@ export function RequestFormPage() {
               {r.statusRequest === "PINJAM" && (
                 <div className="lg:col-span-2">
                   <Label className="text-xs font-extrabold uppercase tracking-wider text-white" htmlFor={`dur-${r.key}`}>Durasi Pinjam</Label>
-                  <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                  <Input aria-label={`Durasi pinjam ${i + 1}`} className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                     id={`dur-${r.key}`}
                     value={r.durasiPinjam}
                     onChange={(e) => updateRow(r.key, { durasiPinjam: e.target.value })}
@@ -451,7 +451,7 @@ export function RequestFormPage() {
               </div>
               <div className="lg:col-span-2">
                 <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Serial Number (opsional)</Label>
-                <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                <Input aria-label="Serial number, opsional" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   value={r.serialNumber}
                   onChange={(e) => updateRow(r.key, { serialNumber: e.target.value })}
                   placeholder="SN…"
@@ -474,7 +474,7 @@ export function RequestFormPage() {
               </div>
               <div className="lg:col-span-16">
                 <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Keterangan baris (opsional)</Label>
-                <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                <Input aria-label="Keterangan baris, opsional" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   value={r.notes}
                   onChange={(e) => updateRow(r.key, { notes: e.target.value })}
                   placeholder="cth: untuk penggantian unit rusak…"

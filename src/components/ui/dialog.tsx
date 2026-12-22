@@ -27,8 +27,10 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <div
-        className="animate-overlay-in absolute inset-0 bg-ink-800/60 backdrop-blur-[2px]"
+      <button
+        type="button"
+        aria-label="Tutup dialog"
+        className="animate-overlay-in absolute inset-0 cursor-default bg-ink-800/60 backdrop-blur-[2px]"
         onClick={() => onOpenChange(false)}
       />
       <div

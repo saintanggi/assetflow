@@ -19,7 +19,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -242,7 +242,7 @@ export function PurchaseOrderFormPage() {
                   )}
                 </div>
                 <div className="relative mt-2">
-                  <Input className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                  <Input aria-label="Cari barang berdasarkan nama atau SKU" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                     placeholder="Cari barang (nama / SKU)…"
                     value={l.query}
                     onChange={(e) => onQueryChange(l.key, e.target.value)}
@@ -329,7 +329,7 @@ export function PurchaseOrderFormPage() {
             </div>
             <div>
               <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Catatan</Label>
-              <Textarea className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan untuk supplier…" />
+              <Textarea aria-label="Catatan purchase order" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan untuk supplier…" />
             </div>
             <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
               <p className="text-xs font-extrabold uppercase tracking-widest text-ink-300">Total PO</p>

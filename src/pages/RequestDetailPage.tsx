@@ -61,7 +61,7 @@ function GlassCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-all duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
+        "rounded-xl border border-white/10 bg-white/[0.05] shadow-[0_10px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors duration-300 hover:border-brand-500/30 hover:bg-white/[0.07]",
         className
       )}
       {...props}
@@ -1231,7 +1231,7 @@ export function RequestDetailPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label className="text-xs font-extrabold uppercase tracking-wider text-white">SN (opsional, satu per baris)</Label>
-                  <Textarea
+                  <Textarea aria-label="Serial number, opsional, satu per baris"
                     rows={4}
                     className="mt-1 border-white/10 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
                     placeholder={"21043B16261\n5J2021031387"}
@@ -1241,7 +1241,7 @@ export function RequestDetailPage() {
                 </div>
                 <div>
                   <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Barcode (satu per baris)</Label>
-                  <Textarea
+                  <Textarea aria-label="Barcode, satu per baris"
                     rows={4}
                     className="mt-1 border-white/10 bg-white/10 font-mono text-xs text-white placeholder:text-ink-300"
                     placeholder={"A0700026412\nA1100034380\nA0900011040"}
@@ -1425,7 +1425,7 @@ export function RequestDetailPage() {
             })}
             <div className="space-y-1.5 pt-2">
               <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Keterangan Gudang <span className="text-ink-300">(wajib bila ada yang disetujui sebagian)</span></Label>
-              <Textarea
+              <Textarea aria-label="Keterangan gudang"
                 rows={2}
                 value={warehouseNote}
                 onChange={(e) => setWarehouseNote(e.target.value)}
@@ -1444,7 +1444,7 @@ export function RequestDetailPage() {
             {showReject && (
               <div className="space-y-2 rounded-xl border border-brand-500/25 bg-brand-500/5 p-3">
                 <Label className="text-xs font-extrabold uppercase tracking-wider text-white">Alasan penolakan</Label>
-                <Textarea className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
+                <Textarea aria-label="Alasan penolakan" className="rounded-xl border-white/10 bg-white/10 text-white placeholder:text-ink-300 font-semibold"
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   placeholder="cth: stok kosong untuk semua item…"

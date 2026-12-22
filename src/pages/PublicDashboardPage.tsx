@@ -119,7 +119,7 @@ export function PublicDashboardPage() {
       <div className="mb-6 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-          <Input
+          <Input aria-label="Cari nama, merek, atau model aset"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari nama, merek, atau model aset…"
@@ -165,7 +165,7 @@ export function PublicDashboardPage() {
           {assets.map((asset, i) => (
             <Card
               key={asset.sku}
-              className="animate-glass-in overflow-hidden transition-all hover:-translate-y-1 hover:border-brand-500/50 hover:shadow-[0_16px_40px_rgba(0,0,0,0.40)]"
+              className="animate-glass-in overflow-hidden transition-[transform,border-color,box-shadow] hover:-translate-y-1 hover:border-brand-500/50 hover:shadow-[0_16px_40px_rgba(0,0,0,0.40)]"
               style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
             >
               <div className="aspect-[4/3] w-full bg-ink-100">
